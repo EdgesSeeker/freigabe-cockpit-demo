@@ -1,0 +1,32 @@
+# Wie dieses Projekt entstanden ist
+
+## 1. Eigenes Learning und Problem vor dem Code
+Ich kenne das Problem aus meiner eigenen täglichen Arbeit mit KI-Agenten. Sobald mehrere Agenten parallel liefern, werde ich als Mensch selbst zum Engpass und nicht das Modell. Wer jeden Tag dreißig kleine Meldungen wegklickt, übersieht irgendwann die eine Entscheidung, die Geld kostet oder Kunden direkt betrifft. Ich wollte deshalb zuerst die Regeln sauber schneiden und danach eine schlanke, laufende Demo bauen.
+
+## 2. Drei Risikostufen gegen Klick-Stress
+Ich habe die Freigabe-Logik in drei Stufen geteilt.
+Stufe 1 läuft automatisch und erscheint gebündelt im Wochen-Sammelbericht. Das gilt nur für interne, voll umkehrbare Aufgaben ohne Kosten. Tritt dort ein Fehler auf, meldet er sich sofort statt erst eine Woche später.
+Stufe 2 verlangt genau einen Klick. Das gilt für Änderungen mit Außenwirkung an Kunden oder auf Websites und für ungetestete Entwürfe.
+Stufe 3 verlangt einen Klick plus eine kurze schriftliche Begründung. Das gilt immer dann, wenn Geld im Spiel ist oder eine Aktion nicht einfach rückgängig gemacht werden kann. Fehlt eine Risikoangabe ganz, stuft das System sicherheitshalber auf Stufe 3 hoch.
+
+## 3. Warum Python, JSON und eine statische Oberfläche
+Ich wollte keinen offenen API-Schlüssel im Browser und keinen unnötigen Server für eine Demo.
+Deshalb trenne ich das Projekt in vier klare Teile.
+Die Datei `rules.py` enthält nur reine Entscheidungsregeln ohne Dateien und ohne Oberfläche.
+Die Datei `eval_check.py` prüft diese Regeln mit 16 festen Testfällen in unter einer Sekunde.
+Die Datei `generate_data.py` schickt die erfundenen Beispiel-Fälle durch `rules.py` und schreibt `data/cockpit.json`.
+Die Datei `index.html` liest dieses JSON, zeigt oben nur die offenen Entscheidungen und speichert Klicks in der Demo lokal im Browser. Im echten Betrieb würde an dieser Stelle eine kleine Datenbank hinter einem Webhook oder MCP-Tool sitzen.
+
+## 4. Datenqualität und Nachprüfung
+In Berichten trenne ich fehlende Daten streng von einer echten Null. Fällt eine Schnittstelle drei Tage aus, steht im Bericht ausdrücklich, dass Daten fehlen, statt einen falschen Einbruch zu behaupten.
+Jede Freigabe wandert mit Diff, Zeitpunkt und Notiz ins Protokoll und erhält eine automatische Wiedervorlage nach 7 oder 14 Tagen. So bleibt jede Entscheidung mit Vorher- und Nachher-Werten sichtbar. Zwei Kennzahlen über dem Cockpit zeigen zusätzlich, wie oft der Mensch der Empfehlung folgt und wie oft sich die Zielzahl danach wirklich verbessert.
+
+## 5. Bewusst weggelassen
+Ich habe bewusst keine echten Schnittstellen, keinen Login, keine Live-KI im Browser und keine echten Kundendaten eingebaut. Alle Mandanten, Pakete und Messwerte sind frei erfunden.
+
+## 6. So würde es im echten Betrieb weitergehen
+Das bisherige System läuft bewusst schlank als statische Demo ohne offenen API-Schlüssel. Wenn ich dieses Cockpit im nächsten Schritt in den echten Betrieb überführen würde, sähe die Anbindung so aus.
+Erstens schickt jeder Agent oder n8n-Ablauf seinen Vorschlag als festes JSON an einen eigenen Endpunkt. Dort prüft `rules.py` die Risikostufe und speichert offene Fälle in einer Datenbank.
+Zweitens sendet das Cockpit nach einem Klick ein unterschriebenes Übergabe-JSON per Webhook an den ausführenden Agenten. Ein Beispiel dafür liegt im Protokoll unter jedem Eintrag. Erst mit diesem Signal darf eine Änderung live gehen.
+Drittens prüft ein täglicher Zeitplan alle fälligen Wiedervorlagen, zieht die frischen Kennzahlen aus GA4, Ads oder der GEO-Messung und legt die Nachprüfung automatisch ins Cockpit.
+
