@@ -833,6 +833,63 @@
       line-height: 1.4;
     }
 
+    /* Aufklappbare Technik-Fragen im Architektur-Tab */
+    .faq-section {
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .faq-heading {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+      margin-bottom: 10px;
+    }
+
+    .faq-item {
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .faq-item:last-child { border-bottom: none; }
+
+    .faq-item summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 12px 0;
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .faq-item summary::-webkit-details-marker { display: none; }
+
+    .faq-item summary::after {
+      content: "+";
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--marine);
+      flex-shrink: 0;
+    }
+
+    .faq-item[open] summary::after { content: "−"; }
+
+    .faq-item summary:hover { color: var(--marine); }
+
+    .faq-body {
+      margin: 0 0 14px;
+      font-size: 14px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+      max-width: 72ch;
+    }
+
     /* Nachprüfung */
     .compare-grid {
       display: grid;
@@ -1692,6 +1749,22 @@
                 <span class="fact-label">Übergabe-JSON (Webhook)</span>
                 <div class="webhook-box open" style="margin-top: 0;">${escapeHtml(beispielPayload)}</div>
               </div>
+            </div>
+
+            <div class="faq-section">
+              <div class="faq-heading">Drei Technik-Fragen für den Produktivbetrieb</div>
+              <details class="faq-item">
+                <summary>Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen?</summary>
+                <p class="faq-body">Im echten Betrieb schätzt kein Agent sein eigenes Risiko ein. Jeder angebundene Konnektor und jedes Werkzeug wird beim Anschließen einmal fest einer Risikoklasse zugeordnet, zum Beispiel setzt <code>google_ads.set_budget</code> im Workflow immer <code>kostet_geld</code> auf wahr. Fehlt bei einem neuen Werkzeug diese Zuordnung, greift <code>rules.py</code> sicherheitshalber sofort mit Stufe 3.</p>
+              </details>
+              <details class="faq-item">
+                <summary>Wie verhindert das System, dass ein Agent am Cockpit vorbei direkt live ändert?</summary>
+                <p class="faq-body">Nach dem Prinzip minimaler Rechte hat der planende Agent nur Leserechte und darf Vorschläge ins Cockpit schicken. Schreibrechte auf Google Ads, CMS oder Mail-Versand liegen ausschließlich beim nachgelagerten Ausführungs-Workflow, der erst nach dem freigegebenen Übergabe-JSON startet.</p>
+              </details>
+              <details class="faq-item">
+                <summary>Was ersetzt im Betrieb die JSON-Datei und was passiert bei einem Doppelklick?</summary>
+                <p class="faq-body">Im Betrieb ersetzt eine Datenbank wie PostgreSQL die lokale JSON-Datei für offene Fälle, Protokoll und Ablehnungs-Sperren. Jede Freigabe trägt eine eindeutige Vorgangs-ID, damit ein doppelter Klick oder ein wiederholter Webhook dieselbe Budget-Änderung nie zweimal ausführt.</p>
+              </details>
             </div>
           </article>
         </div>

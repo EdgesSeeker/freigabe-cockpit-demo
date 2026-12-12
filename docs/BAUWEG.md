@@ -31,3 +31,10 @@ Zweitens sendet das Cockpit nach einem Klick ein unterschriebenes Übergabe-JSON
 Drittens prüft ein täglicher Zeitplan alle fälligen Wiedervorlagen, zieht die frischen Kennzahlen aus GA4, Ads oder der GEO-Messung und legt die Nachprüfung automatisch ins Cockpit.
 Für Datenschutz und Sicherheit gilt dabei immer das Prinzip minimaler Rechte. Kein Agent erhält mehr Zugriff als nötig, jede Aktion wird protokolliert und Änderungen an Regeln laufen vor dem Livegang durch feste automatische Prüfungen.
 
+## 7. Drei Technik-Fragen für den Produktivbetrieb
+Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen? Im echten Betrieb schätzt kein Agent sein eigenes Risiko ein. Jeder angebundene Konnektor und jedes Werkzeug wird beim Anschließen einmal fest einer Risikoklasse zugeordnet, zum Beispiel setzt `google_ads.set_budget` im Workflow immer `kostet_geld` auf wahr. Fehlt bei einem neuen Werkzeug diese Zuordnung, greift `rules.py` sicherheitshalber sofort mit Stufe 3.
+
+Wie verhindert das System, dass ein Agent am Cockpit vorbei direkt live ändert? Nach dem Prinzip minimaler Rechte hat der planende Agent nur Leserechte und darf Vorschläge ins Cockpit schicken. Schreibrechte auf Google Ads, CMS oder Mail-Versand liegen ausschließlich beim nachgelagerten Ausführungs-Workflow, der erst nach dem freigegebenen Übergabe-JSON startet.
+
+Was ersetzt im Betrieb die JSON-Datei und was passiert bei einem Doppelklick? Im Betrieb ersetzt eine Datenbank wie PostgreSQL die lokale JSON-Datei für offene Fälle, Protokoll und Ablehnungs-Sperren. Jede Freigabe trägt eine eindeutige Vorgangs-ID, damit ein doppelter Klick oder ein wiederholter Webhook dieselbe Budget-Änderung nie zweimal ausführt.
+
