@@ -1,10 +1,10 @@
 # Wie dieses Projekt entstanden ist
 
-## 1. Eigenes Learning und Problem vor dem Code
-Ich kenne das Problem aus meiner eigenen täglichen Arbeit mit KI-Agenten. Sobald mehrere Agenten parallel liefern, werde ich als Mensch selbst zum Engpass und nicht das Modell. Wer jeden Tag dreißig kleine Meldungen wegklickt, übersieht irgendwann die eine Entscheidung, die Geld kostet oder Kunden direkt betrifft. Ich wollte deshalb zuerst die Regeln sauber schneiden und danach eine schlanke, laufende Demo bauen.
+## 1. Zuerst fragen, ob sich der Bau überhaupt lohnt
+Bevor ich einen Ablauf automatisiere, stelle ich drei einfache Fragen. Brauchen wir diesen Prozess überhaupt, löst er den echten Engpass und was passiert, wenn der Agent sich irrt. Ich kenne das Problem aus meiner eigenen täglichen Arbeit mit KI-Agenten. Sobald mehrere Agenten parallel liefern, werde ich als Mensch selbst zum Engpass und nicht das Modell. Wer jeden Tag dreißig kleine Meldungen wegklickt, übersieht irgendwann die eine Entscheidung, die Geld kostet oder Kunden direkt betrifft. Ich wollte deshalb zuerst die Regeln sauber schneiden und danach eine schlanke, laufende Demo bauen.
 
-## 2. Drei Risikostufen gegen Klick-Stress
-Ich habe die Freigabe-Logik in drei Stufen geteilt.
+## 2. Drei Risikostufen und Prüfregeln vor dem Code
+Ich verlasse mich bei Agenten nicht auf reine Text-Bitten, sondern auf feste Prüfregeln im Code. Deshalb habe ich die Freigabe-Logik vor der ersten Codezeile in drei Stufen geteilt.
 Stufe 1 läuft automatisch und erscheint gebündelt im Wochen-Sammelbericht. Das gilt nur für interne, voll umkehrbare Aufgaben ohne Kosten. Tritt dort ein Fehler auf, meldet er sich sofort statt erst eine Woche später.
 Stufe 2 verlangt genau einen Klick. Das gilt für Änderungen mit Außenwirkung an Kunden oder auf Websites und für ungetestete Entwürfe.
 Stufe 3 verlangt einen Klick plus eine kurze schriftliche Begründung. Das gilt immer dann, wenn Geld im Spiel ist oder eine Aktion nicht einfach rückgängig gemacht werden kann. Fehlt eine Risikoangabe ganz, stuft das System sicherheitshalber auf Stufe 3 hoch.
@@ -29,4 +29,5 @@ Das bisherige System läuft bewusst schlank als statische Demo ohne offenen API-
 Erstens schickt jeder Agent oder n8n-Ablauf seinen Vorschlag als festes JSON an einen eigenen Endpunkt. Dort prüft `rules.py` die Risikostufe und speichert offene Fälle in einer Datenbank.
 Zweitens sendet das Cockpit nach einem Klick ein unterschriebenes Übergabe-JSON per Webhook an den ausführenden Agenten. Ein Beispiel dafür liegt im Protokoll unter jedem Eintrag. Erst mit diesem Signal darf eine Änderung live gehen.
 Drittens prüft ein täglicher Zeitplan alle fälligen Wiedervorlagen, zieht die frischen Kennzahlen aus GA4, Ads oder der GEO-Messung und legt die Nachprüfung automatisch ins Cockpit.
+Für Datenschutz und Sicherheit gilt dabei immer das Prinzip minimaler Rechte. Kein Agent erhält mehr Zugriff als nötig, jede Aktion wird protokolliert und Änderungen an Regeln laufen vor dem Livegang durch feste automatische Prüfungen.
 
