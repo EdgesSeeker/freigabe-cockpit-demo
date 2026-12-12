@@ -1,12 +1,12 @@
 """
-Eval-Set (16 feste Prüffälle) für das Freigabe-Cockpit.
+Automatische Prüffälle (17 feste Tests) für das Freigabe-Cockpit.
 
 Prüft nach jeder Änderung automatisch:
 1. Risiko-Stufen (R1-R5)
 2. Fehlende Daten sind fehlend, nicht null (D1-D3)
 3. Sperre für abgelehnte Vorschläge inkl. Schreibweise (S1-S3)
 4. Agenten-Score über das Protokoll (A1-A2)
-5. Fail-Closed und Regel-Grenzen aus der Praxis (F1-F3)
+5. Fail-Closed und Regel-Grenzen aus der Praxis (F1-F4)
 
 Aufruf: python eval_check.py
 """
@@ -98,7 +98,7 @@ def laufe_evals() -> int:
                 "wirkung_pct": 67,
             },
         ),
-        # --- Gruppe 5: Fail-Closed und Regel-Grenzen aus der Praxis (3 Fälle) ---
+        # --- Gruppe 5: Fail-Closed und Regel-Grenzen aus der Praxis (4 Fälle) ---
         (
             "F1: Fehlendes Risikofeld (kostet_geld fehlt) -> Fail-Closed auf Stufe 3",
             bewerte_risiko({"unumkehrbar": False, "oeffentlich_oder_kunde": False, "ungetestet": False})["stufe"] == 3,
@@ -112,6 +112,10 @@ def laufe_evals() -> int:
             "F3: Fehler im Routine-Lauf eskaliert sofort auf Stufe 2 (nicht im Sammelbericht)",
             bewerte_risiko({"kostet_geld": False, "unumkehrbar": False, "oeffentlich_oder_kunde": False, "ungetestet": False, "fehler": True})["stufe"] == 2,
         ),
+        (
+            "F4: Fehler bei Budget-Aktion stuft niemals von Stufe 3 auf Stufe 2 herunter",
+            bewerte_risiko({"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False, "fehler": True})["stufe"] == 3,
+        ),
     ]
 
     bestanden = 0
@@ -121,7 +125,7 @@ def laufe_evals() -> int:
         if ok:
             bestanden += 1
 
-    print(f"\nErgebnis: {bestanden}/{len(faelle)} Evals bestanden.")
+    print(f"\nErgebnis: {bestanden}/{len(faelle)} Prüffälle bestanden.")
     return 0 if bestanden == len(faelle) else 1
 
 

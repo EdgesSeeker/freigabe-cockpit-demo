@@ -265,7 +265,7 @@
       line-height: 1.5;
     }
 
-    /* Übersichtsseite (Start-Erlebnis für Oskar) */
+    /* Übersichtsseite */
     .hero-card {
       background: var(--bg-card);
       border-radius: var(--radius-card);
@@ -420,39 +420,6 @@
       font-size: 12.5px;
       color: var(--text-tertiary);
       margin-top: 2px;
-    }
-
-    /* Quittung nach Klick */
-    .toast {
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: var(--bg-card);
-      border: 1px solid rgba(21, 128, 61, 0.28);
-      border-radius: 16px;
-      box-shadow: var(--shadow-card);
-      padding: 14px 18px;
-      margin-bottom: 16px;
-      font-size: 14px;
-    }
-
-    .toast.show { display: flex; }
-    .toast.reject { border-color: var(--danger-border); }
-
-    .toast-text { font-weight: 600; color: var(--text-primary); }
-    .toast-sub { display: block; font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
-
-    .toast-link {
-      background: transparent;
-      border: none;
-      color: var(--marine);
-      font-family: var(--font);
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-      padding: 6px 4px;
     }
 
     /* Weiße Hauptkarte */
@@ -1029,18 +996,10 @@
       </button>
     </nav>
 
-    <div class="toast" id="toast" role="status" aria-live="polite">
-      <div>
-        <span class="toast-text" id="toast-text"></span>
-        <span class="toast-sub" id="toast-sub"></span>
-      </div>
-      <button class="toast-link" id="toast-link" type="button">Im Protokoll zeigen</button>
-    </div>
-
     <main id="view-container"></main>
 
     <footer>
-      <span>Logik in <code>rules.py</code>, Daten aus <code>generate_data.py</code>, 16 Evals in <code>eval_check.py</code>.</span>
+      <span>Logik in <code>rules.py</code>, Daten aus <code>generate_data.py</code>, 17 Prüffälle in <code>eval_check.py</code>.</span>
       <span>Keine Live-KI und kein API-Schlüssel im Browser.</span>
     </footer>
   </div>
@@ -1048,7 +1007,7 @@
   <!-- Lokaler Fallback für Doppelklick per file:// -->
   <script src="data/cockpit-data.js"></script>
   <script>
-    const STORAGE_KEY = "bestcom_freigabe_demo_v5";
+    const STORAGE_KEY = "freigabe_cockpit_demo_v6";
     let baseData = null;
     let activeTab = "uebersicht";
     let state = {
@@ -1085,14 +1044,6 @@
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
-    }
-
-    function zeigeQuittung(titel, detail, isReject = false) {
-      const toast = document.getElementById("toast");
-      document.getElementById("toast-text").textContent = titel;
-      document.getElementById("toast-sub").textContent = detail;
-      toast.classList.toggle("reject", isReject);
-      toast.classList.add("show");
     }
 
     function berechneScore(protokoll) {
@@ -1216,7 +1167,7 @@
       rec.maxAlternatives = 1;
 
       micBtn.classList.add("recording");
-      if (statusEl) statusEl.textContent = "Ich höre zu ... bitte sprich deine Begründung.";
+      if (statusEl) statusEl.textContent = "Ich höre zu ... bitte sprechen Sie Ihre Begründung.";
 
       rec.onresult = (event) => {
         const text = event.results[0][0].transcript;
@@ -1328,7 +1279,7 @@
         offene.length === 0
           ? `<div class="empty-state" style="margin-bottom: 16px;">
               <strong>Alle wichtigen Freigaben für heute sind erledigt.</strong>
-              Jede Entscheidung steht direkt unten bestätigt und im Protokoll. Über „Zurücksetzen“ startest du den Durchlauf neu.
+              Jede Entscheidung steht direkt unten bestätigt und im Protokoll. Über „Zurücksetzen“ starten Sie den Durchlauf neu.
             </div>`
           : "";
 
@@ -1596,10 +1547,14 @@
           const payload = JSON.stringify(
             {
               event: "freigabe.entschieden",
+              vorgangs_id: `fg-${p.id}-${String(idx + 1).padStart(3, "0")}`,
               id: p.id,
               mandant: p.mandant || "Demo-Mandant",
               agent: p.agent,
               entscheidung: p.entscheidung,
+              freigegeben_von: "account-team@agentur.example",
+              fassung_hash: `sha256:demo-${p.id.slice(0, 8)}`,
+              signatur_modus: "hmac-sha256 (Produktivbetrieb)",
               ausfuehren_erlaubt: ok,
               gesperrt_gegen_wiederholung: Boolean(p.gesperrt),
               notiz: p.notiz,
@@ -1642,10 +1597,14 @@
       const beispielPayload = JSON.stringify(
         {
           event: "freigabe.entschieden",
+          vorgangs_id: "fg-ads-budget-alpenblick-001",
           id: "ads-budget-alpenblick",
           mandant: "Alpenblick Hotel",
           agent: "Ad-Ops-Agent",
           entscheidung: "freigegeben",
+          freigegeben_von: "account-team@agentur.example",
+          fassung_hash: "sha256:demo-ads-budg",
+          signatur_modus: "hmac-sha256 (Produktivbetrieb)",
           ausfuehren_erlaubt: true,
           gesperrt_gegen_wiederholung: false,
           notiz: "Budget-Deckel für 7 Tage freigegeben",
@@ -1689,8 +1648,8 @@
               <div class="bauweg-item">
                 <span class="bauweg-nr">4</span>
                 <div>
-                  <strong>16 feste Prüffälle (Evals) statt Bauchgefühl gebaut</strong>
-                  <p>Mit <code>eval_check.py</code> prüfe ich automatisch Randfälle, die im Alltag sonst durchrutschen. Dazu gehören fehlende Risikofelder (Fail-Closed auf Stufe 3), fehlende Daten statt 0, gesperrte Wiederholungen und sofortige Eskalation bei Routine-Fehlern.</p>
+                  <strong>17 feste Prüffälle statt Bauchgefühl gebaut</strong>
+                  <p>Mit <code>eval_check.py</code> prüfe ich automatisch Randfälle, die im Alltag sonst durchrutschen. Dazu gehören fehlende Risikofelder (Fail-Closed auf Stufe 3), fehlende Daten statt 0, gesperrte Wiederholungen, sofortige Eskalation bei Routine-Fehlern und der Schutz davor, dass ein Fehler eine Stufe-3-Aktion herunterstuft.</p>
                 </div>
               </div>
               <div class="bauweg-item">
@@ -1706,7 +1665,7 @@
           <article class="card">
             <div class="card-meta">
               <span class="client-name">Ausblick und technische Architektur</span>
-              <span class="stufe-chip s1">16 von 16 Evals grün</span>
+              <span class="stufe-chip s1">17 von 17 Prüffällen grün</span>
             </div>
             <h2 class="card-title">So würde es im echten Betrieb weitergehen</h2>
             <p class="hero-text" style="margin-bottom: 20px; font-size: 14.5px;">
@@ -1739,7 +1698,7 @@
             <div class="facts">
               <div class="fact-row">
                 <span class="fact-label">Reine Logik</span>
-                <p class="fact-text"><code>rules.py</code> kennt weder Browser noch Netzwerk. Deshalb prüft <code>eval_check.py</code> alle 16 Fälle in unter einer Sekunde gegen genau dieselbe Wahrheit.</p>
+                <p class="fact-text"><code>rules.py</code> kennt weder Browser noch Netzwerk. Deshalb prüft <code>eval_check.py</code> alle 17 Prüffälle in unter einer Sekunde gegen genau dieselbe Wahrheit.</p>
               </div>
               <div class="fact-row">
                 <span class="fact-label">Kein API-Key im Browser</span>
@@ -1882,12 +1841,6 @@
       render();
     };
 
-    document.getElementById("toast-link").onclick = () => {
-      activeTab = "protokoll";
-      document.getElementById("toast").classList.remove("show");
-      render();
-    };
-
     document.getElementById("reset-btn").onclick = () => {
       state = {
         erledigteIds: [],
@@ -1898,7 +1851,6 @@
         extraGeblockt: 0,
       };
       try { localStorage.removeItem(STORAGE_KEY); } catch {}
-      document.getElementById("toast").classList.remove("show");
       activeTab = "uebersicht";
       render();
     };

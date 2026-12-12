@@ -336,7 +336,7 @@ def baue_demo_daten() -> dict:
     return {
         "meta": {
             "titel": "Freigabe-Cockpit",
-            "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 16 Evals in eval_check.py.",
+            "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 17 automatische Prüffälle in eval_check.py.",
             "erzeugt_am": "2026-12-12",
             "geblockte_wiederholungen": geblockte_wiederholungen,
         },

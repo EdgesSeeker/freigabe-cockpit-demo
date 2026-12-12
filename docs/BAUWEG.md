@@ -13,7 +13,7 @@ Stufe 3 verlangt einen Klick plus eine kurze schriftliche Begründung. Das gilt 
 Ich wollte keinen offenen API-Schlüssel im Browser und keinen unnötigen Server für eine Demo.
 Deshalb trenne ich das Projekt in vier klare Teile.
 Die Datei `rules.py` enthält nur reine Entscheidungsregeln ohne Dateien und ohne Oberfläche.
-Die Datei `eval_check.py` prüft diese Regeln mit 16 festen Testfällen in unter einer Sekunde.
+Die Datei `eval_check.py` prüft diese Regeln mit 17 festen Prüffällen in unter einer Sekunde, einschließlich Fail-Closed bei fehlenden Risikofeldern und Schutz davor, dass ein Fehler eine Stufe-3-Aktion auf Stufe 2 herunterstuft.
 Die Datei `generate_data.py` schickt die erfundenen Beispiel-Fälle durch `rules.py` und schreibt `data/cockpit.json`.
 Die Datei `index.html` liest dieses JSON, zeigt oben nur die offenen Entscheidungen und speichert Klicks in der Demo lokal im Browser. Im echten Betrieb würde an dieser Stelle eine kleine Datenbank hinter einem Webhook oder MCP-Tool sitzen.
 

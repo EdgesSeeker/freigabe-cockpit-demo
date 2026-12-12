@@ -3,7 +3,7 @@ Reine Entscheidungs- und Prüfregeln für das Freigabe-Cockpit.
 
 Architektur-Prinzip:
 Diese Datei enthält nur reine Logik (keine Dateien, kein Netzwerk, keine UI).
-Dadurch prüft eval_check.py alle 16 Fälle direkt und reproduzierbar gegen
+Dadurch prüft eval_check.py alle 17 Prüffälle direkt und reproduzierbar gegen
 dieselbe Wahrheit, die auch der Daten-Generator nutzt.
 """
 
@@ -36,14 +36,6 @@ def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
             ),
         }
 
-    if fall.get("fehler"):
-        return {
-            "stufe": 2,
-            "modus": "ein_klick",
-            "label": "Stufe 2, Sofort-Prüfung (Fehler)",
-            "begruendung": "Fehler im automatischen Lauf. Meldet sich sofort statt im Wochenbericht.",
-        }
-
     gruende: list[str] = []
     if fall["kostet_geld"]:
         gruende.append("verändert Budget oder löst Kosten aus")
@@ -51,11 +43,21 @@ def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
         gruende.append("lässt sich nicht einfach rückgängig machen")
 
     if gruende:
+        if fall.get("fehler"):
+            gruende.append("zusätzlich Fehler im Lauf gemeldet")
         return {
             "stufe": 3,
             "modus": "klick_mit_notiz",
             "label": "Stufe 3, Klick mit Pflicht-Notiz",
             "begruendung": " und ".join(gruende).capitalize() + ".",
+        }
+
+    if fall.get("fehler"):
+        return {
+            "stufe": 2,
+            "modus": "ein_klick",
+            "label": "Stufe 2, Sofort-Prüfung (Fehler)",
+            "begruendung": "Fehler im automatischen Lauf. Meldet sich sofort statt im Wochenbericht.",
         }
 
     if fall["oeffentlich_oder_kunde"]:
