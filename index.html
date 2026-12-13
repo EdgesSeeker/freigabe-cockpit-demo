@@ -1495,7 +1495,7 @@
     }
 
     function basisPrueffaelle() {
-      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 22;
+      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 34;
     }
 
     function erzeugeVorgangsId(prefix) {
@@ -2027,7 +2027,7 @@
               ${observeBlock}
 
               <div class="diff-box open" id="diff-${escapeHtml(k.id)}">
-                ${k.vorpruefung ? `<div class="preflight-strip"><span>Vorab-Prüfung: ${escapeHtml(k.vorpruefung)}</span><span>Diff zuerst (Anti-Überredung)</span></div>` : ""}
+                ${k.vorpruefung ? `<div class="preflight-strip"><span>Vorab-Prüfung: ${escapeHtml(k.vorpruefung)}</span></div>` : ""}
                 <div class="diff-file">${escapeHtml(k.diff.datei)}</div>
                 ${diffLines}
               </div>
@@ -2446,22 +2446,22 @@
               <div class="bauweg-item">
                 <span class="bauweg-nr">3</span>
                 <div>
-                  <strong>Logik, Daten und Oberfläche sauber getrennt</strong>
-                  <p>Ich wollte keinen offenen API-Schlüssel im Browser und keinen unnötigen Server. Deshalb liegen alle Prüfregeln rein in <code>rules.py</code>, <code>generate_data.py</code> erzeugt daraus statisches JSON und <code>index.html</code> zeigt es nur an.</p>
+                  <strong>Logik, Krypto-Bindung, Gate und Oberfläche sauber getrennt</strong>
+                  <p>Ich wollte keinen offenen API-Schlüssel im Browser und keine Installations-Hürde beim Prüfen. Deshalb laufen alle Regeln in <code>rules.py</code>, das HMAC-Siegel in <code>handoff.py</code> und das lokale SQLite-Gate in <code>gate_core.py</code> mit reiner Python-Standardbibliothek, während <code>index.html</code> auf GitHub Pages ohne Server sofort klickbar bleibt.</p>
                 </div>
               </div>
               <div class="bauweg-item">
                 <span class="bauweg-nr">4</span>
                 <div>
-                  <strong>${anzahlPrueffaelle} feste Prüffälle statt Bauchgefühl gebaut</strong>
-                  <p>Mit <code>eval_check.py</code> prüfe ich automatisch Randfälle, die im Alltag sonst durchrutschen. Dazu gehören fehlende Risikofelder (Fail-Closed auf Stufe 3), fehlende Daten statt 0, gesperrte Wiederholungen, die 20/20-Schwelle im Observe Mode, die gezielte Notbremse einzelner Stufe-1-Regeln und Freigaben mit Auflage.</p>
+                  <strong>${anzahlPrueffaelle} feste Prüffälle und 13 HTTP-Szenarien statt Bauchgefühl gebaut</strong>
+                  <p>Mit <code>eval_check.py</code> prüfe ich automatisch Randfälle, Positiv- und Negativ-Pärchen für die vier Agentur-Fallen sowie Angriffs-Tests auf <code>handoff.py</code> (TOCTOU, Ablaufzeit, State-Witness, Typ-Tricks). Zusätzlich beweist <code>demo_connector.py</code> 13 echte HTTP- und SQLite-Szenarien in GitHub Actions CI.</p>
                 </div>
               </div>
               <div class="bauweg-item">
                 <span class="bauweg-nr">5</span>
                 <div>
-                  <strong>Selbst durchgeklickt und um Observe Mode und Outer Loop erweitert</strong>
-                  <p>Nach dem ersten Entwurf habe ich die Demo selbst getestet und in Runden geschärft. Neben Start-Übersicht, klappbaren Detail-Berichten und 7-Tage-Nachprüfung kamen der Observe Mode für neue Automatik-Regeln, eine gezielte Notbremse im Sammelbericht und Freigaben mit direkter Auflage hinzu.</p>
+                  <strong>In drei Runden vom statischen Cockpit zum echten Durchsetzungs-Gate geschärft</strong>
+                  <p>Nach der Basis-Demo (V1) kamen Observe Mode, gezielte Notbremse und Auflagen (V2) und schließlich das echte HMAC- und SQLite-Gate mit Diff-zuerst-Ansicht und ehrlicher 7-Tage-Frühwarnung (V3) hinzu.</p>
                 </div>
               </div>
             </div>

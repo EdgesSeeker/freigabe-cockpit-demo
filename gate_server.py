@@ -25,6 +25,9 @@ from gate_core import DEMO_AGENT_TOKEN, DEMO_HMAC_SECRET, DEMO_REVIEWER_TOKEN, F
 DECIDE_PATTERN = re.compile(r"^/v1/proposals/([a-zA-Z0-9_-]+)/decide$")
 
 
+MAX_BODY_BYTES = 65_536
+
+
 def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 8787) -> ThreadingHTTPServer:
     """Erstellt einen ThreadingHTTPServer, der direkt mit dem uebergebenen FreigabeGate spricht."""
 
@@ -43,8 +46,13 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             self.wfile.write(raw)
 
         def _lese_json_body(self) -> tuple[dict[str, Any] | None, str | None]:
-            laenge = int(self.headers.get("Content-Length", "0"))
-            if laenge <= 0:
+            try:
+                laenge = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return None, "Ungueltiger Content-Length-Header."
+            if laenge < 0 or laenge > MAX_BODY_BYTES:
+                return None, "Request-Body ueberschreitet die zulaessige Groesse."
+            if laenge == 0:
                 return {}, None
             raw = self.rfile.read(laenge)
             try:
@@ -60,6 +68,11 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 self._sende_json(200, {"status": "ok", "service": "freigabe-cockpit-gate-v3"})
                 return
             if self.path == "/v1/audit":
+                token = self.headers.get("X-Api-Token")
+                akteur = gate.identifiziere_akteur(token)
+                if not akteur or akteur[0] != "reviewer":
+                    self._sende_json(401, {"error": "unauthorized", "grund": "Audit-Log erfordert ein gueltiges Reviewer-Token."})
+                    return
                 self._sende_json(200, {"eintraege": gate.lese_audit_log()})
                 return
             self._sende_json(404, {"error": "not_found"})

@@ -1,6 +1,6 @@
 """Zustandsbehafteter Gate-Kern mit SQLite, getrennten Rollen-Tokens und append-only Audit-Log.
 
-Reine Python-3.12-Standardbibliothek (sqlite3, json, secrets, time).
+Reine Python-3.12-Standardbibliothek (sqlite3, json, hmac, time, uuid).
 Wird vom HTTP-Server (gate_server.py) aufgerufen und erzwingt:
 - Serverseitige Rollen-Trennung (AGENT_TOKEN vs. REVIEWER_TOKEN gegen Selbstfreigabe)
 - Idempotenz bei /v1/proposals ueber idempotency_key
@@ -12,6 +12,7 @@ Wird vom HTTP-Server (gate_server.py) aufgerufen und erzwingt:
 from __future__ import annotations
 
 from contextlib import contextmanager
+import hmac
 import json
 import sqlite3
 import time
@@ -185,18 +186,20 @@ class FreigabeGate:
         return [json.loads(z) for z in zeilen if z.strip()]
 
     def identifiziere_akteur(self, token: str | None) -> tuple[str, str] | None:
-        """Ermittelt Rolle und ID serverseitig anhand getrennter Demo-Tokens."""
+        """Ermittelt Rolle und ID serverseitig anhand getrennter Demo-Tokens (zeitkonstant)."""
         if not token:
             return None
-        if token == self.agent_token:
+        if hmac.compare_digest(token, self.agent_token):
             return ("agent", "ad-ops-agent")
-        if token == self.reviewer_token:
+        if hmac.compare_digest(token, self.reviewer_token):
             return ("reviewer", "account-team@agentur.example")
         return None
 
     def lese_ziel_zustand(self, mandant_id: str, campaign_id: str) -> dict[str, Any]:
         """Liest den aktuellen simulierten Zustand einer Google-Ads-Kampagne aus SQLite."""
-        key = f"{mandant_id}:{campaign_id}"
+        m_id = mandant_id.strip().lower()
+        c_id = campaign_id.strip().lower()
+        key = f"{m_id}:{c_id}"
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT state_json FROM target_state WHERE resource_key = ?",
@@ -205,18 +208,39 @@ class FreigabeGate:
         if row:
             return json.loads(row["state_json"])
         return {
-            "mandant_id": mandant_id,
-            "campaign_id": campaign_id,
+            "mandant_id": m_id,
+            "campaign_id": c_id,
             "campaign_status": "NEW",
             "daily_budget_eur": 0,
             "currency": "EUR",
+            "last_budget_change_at": None,
+        }
+
+    def _lese_ziel_zustand_in_conn(self, conn: sqlite3.Connection, mandant_id: str, campaign_id: str) -> dict[str, Any]:
+        m_id = mandant_id.strip().lower()
+        c_id = campaign_id.strip().lower()
+        row = conn.execute(
+            "SELECT state_json FROM target_state WHERE resource_key = ?",
+            (f"{m_id}:{c_id}",),
+        ).fetchone()
+        if row:
+            return json.loads(row["state_json"])
+        return {
+            "mandant_id": m_id,
+            "campaign_id": c_id,
+            "campaign_status": "NEW",
+            "daily_budget_eur": 0,
+            "currency": "EUR",
+            "last_budget_change_at": None,
         }
 
     def simuliere_externe_aenderung(self, mandant_id: str, campaign_id: str, neues_budget_eur: int) -> dict[str, Any]:
         """Simuliert einen Kollegen, der ausserhalb des Cockpits direkt in Google Ads aendert (State-Witness-Test)."""
-        zustand = self.lese_ziel_zustand(mandant_id, campaign_id)
+        m_id = mandant_id.strip().lower()
+        c_id = campaign_id.strip().lower()
+        zustand = self.lese_ziel_zustand(m_id, c_id)
         zustand["daily_budget_eur"] = int(neues_budget_eur)
-        key = f"{mandant_id}:{campaign_id}"
+        key = f"{m_id}:{c_id}"
         with self._connect() as conn:
             conn.execute(
                 """
@@ -224,7 +248,7 @@ class FreigabeGate:
                 VALUES (?, ?, ?, ?)
                 ON CONFLICT(resource_key) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at
                 """,
-                (key, mandant_id, json.dumps(zustand), int(time.time())),
+                (key, m_id, json.dumps(zustand), int(time.time())),
             )
         return zustand
 
@@ -276,16 +300,20 @@ class FreigabeGate:
             return 403, {"error": "forbidden", "grund": "Nur Agenten duerfen Vorschlaege einreichen."}
 
         now = int(time.time() if jetzt_ts is None else jetzt_ts)
-        mandant_id = str(daten.get("mandant_id", "")).strip()
+        mandant_id = str(daten.get("mandant_id", "")).strip().lower()
         tool_name = str(daten.get("tool_name", "")).strip()
         vorschlag_id = str(daten.get("vorschlag_id", "")).strip()
         idempotency_key = str(daten.get("idempotency_key", "")).strip() or f"idem-{uuid.uuid4().hex[:10]}"
-        args = daten.get("args")
+        raw_args = daten.get("args")
         risiko_faktoren = daten.get("risiko_faktoren")
         frist_sek = int(daten.get("proposal_ttl_seconds", 3600))
 
-        if not mandant_id or not tool_name or not vorschlag_id or not isinstance(args, dict):
+        if not mandant_id or not tool_name or not vorschlag_id or not isinstance(raw_args, dict):
             return 400, {"error": "bad_request", "grund": "Pflichtfelder mandant_id, tool_name, vorschlag_id oder args fehlen."}
+
+        args = dict(raw_args)
+        if "campaign_id" in args and isinstance(args["campaign_id"], str):
+            args["campaign_id"] = args["campaign_id"].strip().lower()
 
         # 0. Mandanten-Allowlist (Fail-Closed gegen Mandanten-Verwechslung)
         mandant_check = pruefe_mandanten_allowlist(mandant_id, self.erlaubte_mandanten)
@@ -536,10 +564,42 @@ class FreigabeGate:
                 if not isinstance(edited_args, dict) or not edited_args:
                     return 400, {"error": "bad_request", "grund": "Bei decision='edit' muss edited_args ein JSON-Objekt sein."}
                 final_args.update(edited_args)
+                if "campaign_id" in final_args and isinstance(final_args["campaign_id"], str):
+                    final_args["campaign_id"] = final_args["campaign_id"].strip().lower()
                 wurde_editiert = True
 
-            campaign_id = str(final_args.get("campaign_id", "skiurlaub-tirol"))
-            aktueller_zustand = self.lese_ziel_zustand(prop["mandant_id"], campaign_id)
+            campaign_id = str(final_args.get("campaign_id", "skiurlaub-tirol")).strip().lower()
+            aktueller_zustand = self._lese_ziel_zustand_in_conn(conn, prop["mandant_id"], campaign_id)
+
+            # Prueft State-Witness gegen gespeicherten Ausgangszustand (falls Zielsystem vor Reviewer-Klick geaendert wurde)
+            if not wurde_editiert or campaign_id == str(original_args.get("campaign_id", "skiurlaub-tirol")).strip().lower():
+                aktueller_witness = erzeuge_state_witness(aktueller_zustand)
+                if not hmac.compare_digest(aktueller_witness, str(prop["state_witness_hash"])):
+                    self._log_audit(
+                        event="decision.precondition_failed",
+                        status_code=409,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={"proposal_id": proposal_id, "grund": "Zielsystem wurde vor der Freigabe extern geaendert."},
+                        jetzt_ts=now,
+                    )
+                    return 409, {
+                        "error": "agent.precondition_failed",
+                        "grund": "Zielzustand hat sich seit dem Vorschlag geaendert. Bitte Vorschlag mit aktuellen Zahlen neu einreichen.",
+                    }
+
+            # Bei Edit muessen Cooldown und validate_only erneut geprueft werden
+            if wurde_editiert and prop["tool_name"] == "google_ads.set_budget":
+                letzte_ts = aktueller_zustand.get("last_budget_change_at")
+                stunden_her = ((now - int(letzte_ts)) / 3600.0) if letzte_ts is not None else None
+                cooldown = pruefe_ads_budget_cooldown(stunden_her, mindest_stunden=12.0)
+                if not cooldown["erlaubt"]:
+                    return 409, {"error": cooldown["code"], "grund": cooldown["grund"]}
+                dry_run_edit = self._google_ads_validate_only(aktueller_zustand, final_args)
+                dry_check_edit = pruefe_validate_only_ergebnis(dry_run_edit.get("validate_only_ok"), str(dry_run_edit.get("grund", "")))
+                if not dry_check_edit["erlaubt"]:
+                    return 400, {"error": dry_check_edit["code"], "grund": dry_check_edit["grund"]}
+
             ticket_ttl = int(daten.get("ticket_ttl_seconds", 300))
 
             ticket = signiere_ticket(
@@ -599,17 +659,27 @@ class FreigabeGate:
         *,
         jetzt_ts: float | None = None,
     ) -> tuple[int, dict[str, Any]]:
-        """POST /v1/execute — Erzwingt gueltiges HMAC-Siegel, State-Witness und atomaren Einmal-Verbrauch."""
+        """POST /v1/execute — Erzwingt Token-Auth, HMAC-Siegel, State-Witness und atomaren Einmal-Verbrauch."""
         akteur = self.identifiziere_akteur(token)
-        rolle, akteur_id = akteur if akteur else ("unbekannt", "unbekannt")
         now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        if not akteur:
+            self._log_audit(
+                event="execute.unauthorized",
+                status_code=401,
+                akteur_rolle="unbekannt",
+                akteur_id="unbekannt",
+                details={"grund": "Ungueltiges oder fehlendes API-Token bei /v1/execute."},
+                jetzt_ts=now,
+            )
+            return 401, {"error": "unauthorized", "grund": "Gueltiges API-Token fuer /v1/execute erforderlich."}
 
+        rolle, akteur_id = akteur
         ticket = daten.get("ticket")
-        mandant_id = str(daten.get("mandant_id", "")).strip()
+        mandant_id = str(daten.get("mandant_id", "")).strip().lower()
         tool_name = str(daten.get("tool_name", "")).strip()
-        args = daten.get("args")
+        raw_args = daten.get("args")
 
-        if not ticket or not isinstance(args, dict):
+        if not ticket or not isinstance(raw_args, dict):
             self._log_audit(
                 event="execute.blocked_no_ticket",
                 status_code=403,
@@ -623,61 +693,67 @@ class FreigabeGate:
                 "grund": "Schreibaufruf ohne gueltiges HMAC-Freigabe-Siegel hart blockiert (403).",
             }
 
-        campaign_id = str(args.get("campaign_id", "skiurlaub-tirol"))
-        aktueller_zustand = self.lese_ziel_zustand(mandant_id, campaign_id)
+        args = dict(raw_args)
+        if "campaign_id" in args and isinstance(args["campaign_id"], str):
+            args["campaign_id"] = args["campaign_id"].strip().lower()
+        campaign_id = str(args.get("campaign_id", "skiurlaub-tirol")).strip().lower()
 
-        # 1. Kryptografische Pruefung (Signatur, Frist, TOCTOU, State-Witness)
-        check = pruefe_ticket(
-            ticket=ticket,
-            laufzeit_mandant_id=mandant_id,
-            laufzeit_tool_name=tool_name,
-            laufzeit_args=args,
-            aktueller_ziel_zustand=aktueller_zustand,
-            secret=self.hmac_secret,
-            jetzt_ts=now,
-        )
+        # Eine einzige BEGIN-IMMEDIATE-Transaktion schliesst jedes TOCTOU-Fenster zwischen Lesen, Pruefen und Buchen
+        conn = sqlite3.connect(self.db_pfad, timeout=10.0, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            aktueller_zustand = self._lese_ziel_zustand_in_conn(conn, mandant_id, campaign_id)
 
-        # Falls das Ticket nur am State-Witness scheitert, pruefen wir zuerst, ob es bereits verbraucht (Replay) wurde.
-        if not check["gueltig"] and check["code"] == "agent.precondition_failed" and isinstance(ticket, dict):
-            proposal_id_vorab = str(ticket.get("proposal_id", ""))
-            with self._connect() as conn:
+            check = pruefe_ticket(
+                ticket=ticket,
+                laufzeit_mandant_id=mandant_id,
+                laufzeit_tool_name=tool_name,
+                laufzeit_args=args,
+                aktueller_ziel_zustand=aktueller_zustand,
+                secret=self.hmac_secret,
+                jetzt_ts=now,
+            )
+
+            # Falls das Ticket nur am State-Witness scheitert, pruefen wir zuerst, ob es bereits verbraucht (Replay) wurde.
+            if not check["gueltig"] and check["code"] == "agent.precondition_failed" and isinstance(ticket, dict):
+                proposal_id_vorab = str(ticket.get("proposal_id", ""))
                 vorher = conn.execute(
                     "SELECT status FROM approvals WHERE proposal_id = ?",
                     (proposal_id_vorab,),
                 ).fetchone()
-            if vorher and vorher["status"] == "CONSUMED":
+                if vorher and vorher["status"] == "CONSUMED":
+                    conn.execute("ROLLBACK")
+                    self._log_audit(
+                        event="execute.blocked_replay",
+                        status_code=409,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={"proposal_id": proposal_id_vorab, "grund": "Ticket wurde bereits verbraucht (Replay geblockt)."},
+                        jetzt_ts=now,
+                    )
+                    return 409, {
+                        "error": "replay_blocked",
+                        "grund": "Freigabe-Ticket wurde bereits einmalig verbraucht (Replay geblockt).",
+                    }
+
+            if not check["gueltig"]:
+                conn.execute("ROLLBACK")
                 self._log_audit(
-                    event="execute.blocked_replay",
-                    status_code=409,
+                    event=f"execute.blocked_{check['code']}",
+                    status_code=check["status_code"],
                     akteur_rolle=rolle,
                     akteur_id=akteur_id,
-                    details={"proposal_id": proposal_id_vorab, "grund": "Ticket wurde bereits verbraucht (Replay geblockt)."},
+                    details={
+                        "proposal_id": ticket.get("proposal_id") if isinstance(ticket, dict) else None,
+                        "code": check["code"],
+                        "grund": check["grund"],
+                    },
                     jetzt_ts=now,
                 )
-                return 409, {
-                    "error": "replay_blocked",
-                    "grund": "Freigabe-Ticket wurde bereits einmalig verbraucht (Replay geblockt).",
-                }
+                return check["status_code"], {"error": check["code"], "grund": check["grund"]}
 
-        if not check["gueltig"]:
-            self._log_audit(
-                event=f"execute.blocked_{check['code']}",
-                status_code=check["status_code"],
-                akteur_rolle=rolle,
-                akteur_id=akteur_id,
-                details={
-                    "proposal_id": ticket.get("proposal_id") if isinstance(ticket, dict) else None,
-                    "code": check["code"],
-                    "grund": check["grund"],
-                },
-                jetzt_ts=now,
-            )
-            return check["status_code"], {"error": check["code"], "grund": check["grund"]}
-
-        proposal_id = str(ticket["proposal_id"])
-
-        # 2. Atomarer Einmal-Verbrauch in SQLite (verhindert Replay & parallele Doppel-Ausfuehrung)
-        with self._connect() as conn:
+            proposal_id = str(ticket["proposal_id"])
             cursor = conn.execute(
                 """
                 UPDATE approvals
@@ -687,6 +763,7 @@ class FreigabeGate:
                 (now, proposal_id),
             )
             if cursor.rowcount != 1:
+                conn.execute("ROLLBACK")
                 self._log_audit(
                     event="execute.blocked_replay",
                     status_code=409,
@@ -700,7 +777,6 @@ class FreigabeGate:
                     "grund": "Freigabe-Ticket wurde bereits einmalig verbraucht (Replay geblockt).",
                 }
 
-            # 3. Simulierte Schreibausfuehrung genau 1x im Zielsystem
             neuer_zustand = dict(aktueller_zustand)
             if tool_name == "google_ads.set_budget":
                 neuer_zustand["daily_budget_eur"] = int(args["daily_budget_eur"])
@@ -717,6 +793,12 @@ class FreigabeGate:
                 (key, mandant_id, json.dumps(neuer_zustand), now),
             )
             conn.execute("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?", (proposal_id,))
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
 
         self._log_audit(
             event="execute.succeeded",

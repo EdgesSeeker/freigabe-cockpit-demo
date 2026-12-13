@@ -35,7 +35,7 @@ Zweitens sendet das Cockpit nach einem Klick ein unterschriebenes Übergabe-JSON
 Drittens prüft ein täglicher Zeitplan alle fälligen Wiedervorlagen, zieht die frischen Kennzahlen aus GA4, Ads oder der GEO-Messung und legt die Nachprüfung automatisch ins Cockpit.
 Für Datenschutz und Sicherheit gilt dabei immer das Prinzip minimaler Rechte. Kein Agent erhält mehr Zugriff als nötig, jede Aktion wird protokolliert und Änderungen an Regeln laufen vor dem Livegang durch feste automatische Prüfungen.
 
-## 7. Vier Technik-Fragen für den Produktivbetrieb
+## 7. Fünf Technik-Fragen für den Produktivbetrieb
 Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen? Im echten Betrieb schätzt kein Agent sein eigenes Risiko ein. Jeder angebundene Konnektor und jedes Werkzeug wird beim Anschließen einmal fest einer Risikoklasse zugeordnet, zum Beispiel setzt `google_ads.set_budget` im Workflow immer `kostet_geld` auf wahr. Fehlt bei einem neuen Werkzeug diese Zuordnung, greift `rules.py` sicherheitshalber sofort mit Stufe 3.
 
 Wie verhindert das System, dass ein Agent am Cockpit vorbei direkt live ändert? Nach dem Prinzip minimaler Rechte hat der planende Agent nur Leserechte und darf Vorschläge ins Cockpit schicken. Schreibrechte auf Google Ads, CMS oder Mail-Versand liegen ausschließlich beim nachgelagerten Ausführungs-Workflow, der erst nach dem freigegebenen Übergabe-JSON startet.
@@ -43,4 +43,6 @@ Wie verhindert das System, dass ein Agent am Cockpit vorbei direkt live ändert?
 Was ersetzt im Betrieb die JSON-Datei und was passiert bei einem Doppelklick? Im Betrieb ersetzen vier PostgreSQL-Tabellen (`regeln`, `vorgaenge`, `nachpruefungen`, `vorfaelle_evals`) die lokale JSON-Datei. Jede Freigabe trägt eine eindeutige Vorgangs-ID, damit ein doppelter Klick oder ein wiederholter Webhook dieselbe Budget-Änderung nie zweimal ausführt.
 
 Wie wächst Stufe 1 sicher und was passiert bei einem echten Fehler? Jede neue Automatik-Regel fährt zuerst im Observe Mode mit und wird erst nach 20 von 20 Treffern ohne Abweichung für Stufe 1 vorgeschlagen. Tritt später ein echter Fehler auf, stuft die Notbremse wie eine einzelne Sicherung genau diese eine Regel zurück auf Stufe 2 und speichert den Fund als neuen Prüffall, während alle übrigen Stufe-1-Regeln weiterlaufen.
+
+Warum ist die 7- oder 14-Tage-Nachprüfung eine Frühwarnung und kein automatischer Erfolgs-Optimizer? Kurzfristige 7-Tage-Zahlen beweisen bei Ads, SEO oder GEO noch keinen kausalen Erfolg, zeigen aber sofort akute Schäden wie Tracking-Ausfälle, Indexierungsverlust oder Budget-Ausreißer. Deshalb schreibt kein Sprachmodell blind `rules.py` um, sondern echte Fehler wandern als Positiv- und Negativ-Prüffall über einen Pull Request in `eval_check.py`.
 

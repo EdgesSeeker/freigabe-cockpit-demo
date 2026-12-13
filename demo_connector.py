@@ -1,8 +1,8 @@
-"""Echter Ende-zu-Ende-Durchlauf (Google-Ads-Mini-Connector gegen lokales HTTP-Gate)."""
+"""Echter Ende-zu-Ende-Durchlauf (Google-Ads-Mini-Connector gegen lokales HTTP-Gate).
 
 Startet gate_server.py lokal auf einem freien Port mit frischer SQLite-DB + audit.jsonl
-und beweist alle 10 Sicherheits-Szenarien live ueber echte HTTP-Aufrufe (0 externe Pakete):
-  1. Direkter Schreibversuch ohne Siegel -> 403 FORBIDDEN
+und beweist alle 13 Sicherheits-Szenarien live ueber echte HTTP-Aufrufe (0 externe Pakete):
+  1. Direkter Schreibversuch ohne Siegel -> 403 FORBIDDEN (und ohne Token -> 401)
   2. Google-Ads-Budget-Proposal inkl. validate_only-Diff -> 202 PENDING_APPROVAL
   3. Doppelter idempotency_key -> 202 selbe proposal_id (dedupliziert)
   4. Selbstfreigabe-Versuch mit AGENT_TOKEN -> 403 FORBIDDEN
@@ -12,6 +12,9 @@ und beweist alle 10 Sicherheits-Szenarien live ueber echte HTTP-Aufrufe (0 exter
   8. TOCTOU-Manipulation nach Klick (130 -> 1300 EUR) -> 403 FORBIDDEN
   9. Abgelaufenes Ticket (ticket_expires_at vorbei) -> 410 GONE
  10. Geaenderter Zielzustand (State-Witness) -> 409 CONFLICT + Reject-Sperre -> 403 DENY
+ 11. Cross-Mandant-Angriff (nicht in Allowlist) -> 403 DENY
+ 12. 12-Stunden-Google-Ads-Cooldown (inkl. Case-Normalisierung) -> 409 DENY
+ 13. Authentifiziertes append-only Audit-Log (audit.jsonl) vollstaendig -> 200 OK
 """
 
 from __future__ import annotations
@@ -44,9 +47,15 @@ def _http_post(url: str, daten: dict[str, Any], token: str | None = None) -> tup
         return err.code, json.loads(body) if body else {}
 
 
-def _http_get(url: str) -> tuple[int, dict[str, Any]]:
-    with urllib.request.urlopen(url, timeout=5) as resp:
-        return resp.status, json.loads(resp.read().decode("utf-8"))
+def _http_get(url: str, token: str | None = None) -> tuple[int, dict[str, Any]]:
+    headers = {"X-Api-Token": token} if token else {}
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8")
+        return err.code, json.loads(body) if body else {}
 
 
 def laufe_connector_durchlauf() -> int:
@@ -311,27 +320,28 @@ def laufe_connector_durchlauf() -> int:
                 f"HTTP {c11} ({r11.get('code')})",
             )
 
-            # 12. 12-Stunden-Google-Ads-Cooldown: zweite Aenderung auf skiurlaub-tirol kurz nach S6 -> 409 DENY
+            # 12. 12-Stunden-Google-Ads-Cooldown (auch bei Grossschrift ALPENBLICK-HOTEL nicht umgehbar!) -> 409 DENY
             c12, r12 = _http_post(
                 f"{base}/v1/proposals",
                 {
                     "vorschlag_id": "ads-cooldown-hit-12",
                     "idempotency_key": "idem-cooldown-12",
-                    "mandant_id": "alpenblick-hotel",
+                    "mandant_id": "ALPENBLICK-HOTEL",
                     "tool_name": "google_ads.set_budget",
-                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 125},
+                    "args": {"campaign_id": "SKIURLAUB-TIROL", "daily_budget_eur": 125},
                     "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
                 },
                 token=DEMO_AGENT_TOKEN,
             )
             check(
-                "S12 Google-Ads-12h-Budget-Cooldown erzwungen",
+                "S12 Google-Ads-12h-Budget-Cooldown (case-insensitiv) erzwungen",
                 c12 == 409 and r12.get("code") == "ads_budget_cooldown",
                 f"HTTP {c12} ({r12.get('code')})",
             )
 
-            # Audit-Log-Vollstaendigkeit ueber GET /v1/audit pruefen
-            c_aud, r_aud = _http_get(f"{base}/v1/audit")
+            # Audit-Log-Schutz (ohne Token -> 401) & Vollstaendigkeit (mit Reviewer-Token -> 200) pruefen
+            c_aud_unauth, _ = _http_get(f"{base}/v1/audit")
+            c_aud, r_aud = _http_get(f"{base}/v1/audit", token=DEMO_REVIEWER_TOKEN)
             events = {e["event"] for e in r_aud.get("eintraege", [])}
             erwartete_events = {
                 "execute.blocked_no_ticket",
@@ -347,11 +357,11 @@ def laufe_connector_durchlauf() -> int:
                 "proposal.denied_tenant",
                 "proposal.denied_ads_cooldown",
             }
-            audit_ok = c_aud == 200 and erwartete_events.issubset(events)
+            audit_ok = c_aud_unauth == 401 and c_aud == 200 and erwartete_events.issubset(events)
             check(
-                "Audit-Log (append-only audit.jsonl) vollstaendig",
+                "Audit-Log geschuetzt (401 ohne Token) & append-only vollstaendig",
                 audit_ok,
-                f"{len(r_aud.get('eintraege', []))} Eintraege, alle Pflicht-Events vorhanden={audit_ok}",
+                f"unauth=HTTP {c_aud_unauth}, {len(r_aud.get('eintraege', []))} Eintraege, alle Pflicht-Events vorhanden={audit_ok}",
             )
         finally:
             server.shutdown()
