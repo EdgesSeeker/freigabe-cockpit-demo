@@ -12,6 +12,7 @@ import json
 
 from rules import (
     berechne_agenten_score,
+    bewerte_observe_status,
     bewerte_risiko,
     darf_vorgeschlagen_werden,
     pruefe_messwert,
@@ -146,6 +147,53 @@ def baue_demo_daten() -> dict:
             },
         },
         {
+            "id": "observe-alt-texte-alpenblick",
+            "agent": "Redaktions-Agent",
+            "mandant": "Alpenblick Hotel",
+            "paket": "Retainer Komplett, 2.500 EUR/Mo",
+            "titel": "Bild-Alt-Texte für 6 neue Zimmerfotos im Entwurf ergänzen",
+            "was_getan": "Sechs neu hochgeladene Zimmerfotos der Winter-Galerie im CMS-Entwurf geprüft und beschreibende Alt-Texte für Barrierefreiheit und Bildsuche vorgeschlagen.",
+            "was_freizugeben": "Sechs Alt-Texte im Entwurfs-Ordner speichern. Keine Live-Schaltung ohne Redaktions-Check.",
+            "empfehlung": "freigeben",
+            "empfehlung_text": "Freigeben. Dies ist Fall 20 von 20 in der Probefahrt (Observe Mode) für automatische Stufe-1-Freischaltung.",
+            "risiko_faktoren": {
+                "kostet_geld": False,
+                "unumkehrbar": False,
+                "oeffentlich_oder_kunde": True,
+                "ungetestet": False,
+            },
+            "observe": {
+                "regel_id": "regel-bild-alt-texte-hotel",
+                "regel_name": "Bild-Alt-Texte im CMS-Entwurf ergänzen",
+                "schatten_urteil": "Hätte ohne Klick (Stufe 1) durchgewunken",
+                "uebereinstimmungen": 19,
+                "gesamt": 19,
+                "schwelle": 20,
+                "status_info": bewerte_observe_status(19, 19, schwelle=20),
+            },
+            "diff": {
+                "datei": "cms/alpenblick-winter-galerie-alt.json",
+                "entfernt": [
+                    '  "zimmer-suite-sued.jpg": ""',
+                ],
+                "hinzugefuegt": [
+                    '  "zimmer-suite-sued.jpg": "Helle Süd-Suite mit Holzbalkon und Blick auf die Tiroler Alpen im Winter"',
+                ],
+            },
+            "daten_check": pruefe_messwert(6, tage_ausfall=0),
+            "nachpruefung_tage": 7,
+            "nachpruefung_datum": "19.12.2026",
+            "bericht": {
+                "quelle": "CMS-Mediathek Alpenblick Hotel (Entwurfs-Ordner, 6 Bilder), 12.12.2026",
+                "schritte": [
+                    "09:10 Sechs neue Zimmerfotos ohne Alt-Text im Entwurfs-Ordner erkannt.",
+                    "09:11 Beschreibende Alt-Texte gegen Längen- und Markenregeln geprüft.",
+                    "09:12 Regel 'regel-bild-alt-texte-hotel' steht im Observe-Modus (19/19 Übereinstimmungen mit dem Menschen). Schatten-Urteil = Stufe 1, zur Sicherheit noch 1-Klick-Prüfung bis 20/20.",
+                ],
+                "begruendung_lang": "Neue Automatik-Regeln laufen zuerst im Beobachtungsmodus (Observe Mode) mit. Erst bei 20 von 20 Übereinstimmungen ohne Abweichung schlägt das Cockpit vor, diese Regel auf Stufe 1 (automatisch im Wochenbericht) scharfzuschalten.",
+            },
+        },
+        {
             # Bereits abgelehnt -> wird durch rules.py dauerhaft ausgefiltert
             "id": "demo-popups-blog-01",
             "agent": "Conversion-Agent",
@@ -193,6 +241,10 @@ def baue_demo_daten() -> dict:
     roh_routine = [
         {
             "id": "routine-broken-links",
+            "regel_id": "regel-broken-links",
+            "regel_name": "Defekte Links in Entwürfen markieren",
+            "regel_status": "aktiv",
+            "kpi_ziel": "0 Fehler und 0 Korrekturen in 7 Tagen",
             "mandant": "Alpenblick Hotel",
             "agent": "QA-Agent",
             "titel": "3 defekte interne Links in unveröffentlichten Blog-Entwürfen markiert",
@@ -211,6 +263,10 @@ def baue_demo_daten() -> dict:
         },
         {
             "id": "routine-geo-prompts",
+            "regel_id": "regel-geo-prompts",
+            "regel_name": "Wöchentliche GEO-Testfragen archivieren",
+            "regel_status": "aktiv",
+            "kpi_ziel": "20/20 Antworten vollständig ohne Ausfall",
             "mandant": "Beide Demo-Mandanten",
             "agent": "GEO-Mess-Agent",
             "titel": "20 wöchentliche GEO-Testfragen ausgeführt und im Archiv gespeichert",
@@ -229,6 +285,10 @@ def baue_demo_daten() -> dict:
         },
         {
             "id": "routine-alt-texte",
+            "regel_id": "regel-alt-texte-sport",
+            "regel_name": "Alt-Texte in Sport-Mediathek ergänzen",
+            "regel_status": "aktiv",
+            "kpi_ziel": "0 Fehler und 0 Rücknahmen in 7 Tagen",
             "mandant": "Bergwerk Sport",
             "agent": "Redaktions-Agent",
             "titel": "6 fehlende Bild-Alt-Texte in Entwurfs-Mediathek ergänzt",
@@ -336,8 +396,9 @@ def baue_demo_daten() -> dict:
     return {
         "meta": {
             "titel": "Freigabe-Cockpit",
-            "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 17 automatische Prüffälle in eval_check.py.",
-            "erzeugt_am": "2026-12-12",
+            "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 22 automatische Prüffälle in eval_check.py.",
+            "erzeugt_am": "2026-12-13",
+            "prueffaelle_anzahl": 22,
             "geblockte_wiederholungen": geblockte_wiederholungen,
         },
         "abgelehnte_ids": abgelehnte_ids,
@@ -346,6 +407,28 @@ def baue_demo_daten() -> dict:
         "wochen_sammelbericht": sammelbericht,
         "protokoll": protokoll,
         "agenten_score": berechne_agenten_score(protokoll),
+        "datenmodell_tabellen": [
+            {
+                "name": "regeln",
+                "zweck": "Speichert Werkzeug, vier Risikofelder, Status (observe, aktiv, pausiert_nach_fehler) und Observe-Trefferzähler.",
+                "felder": "regel_id, werkzeug, risiko_felder, status, aktive_stufe, observe_treffer, schwelle",
+            },
+            {
+                "name": "vorgaenge",
+                "zweck": "Speichert offene und entschiedene Karten inklusive Vorgangs-ID gegen Doppelklicks, Hash und optionaler Auflage.",
+                "felder": "vorgangs_id, mandant_id, regel_id, stufe, schatten_urteil, entscheidung, auflage, freigegeben_von, fassung_hash",
+            },
+            {
+                "name": "nachpruefungen",
+                "zweck": "Steuert den Outer Loop nach 24 Stunden, 7 oder 14 Tagen mit klarem Vorher-Nachher-Vergleich je KPI.",
+                "felder": "vorgangs_id, faellig_am, kpi_name, wert_vorher, wert_nachher, ergebnis",
+            },
+            {
+                "name": "vorfaelle_evals",
+                "zweck": "Hält jeden echten Fehler, Revert oder jede Ablehnung dauerhaft als neuen automatischen Prüffall fest.",
+                "felder": "vorfall_id, regel_id, ursache, erwartete_stufe, erstellt_am",
+            },
+        ],
     }
 
 

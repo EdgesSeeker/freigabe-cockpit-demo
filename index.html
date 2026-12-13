@@ -469,6 +469,270 @@
     .stufe-chip.s3 { background: var(--danger-soft); color: var(--danger); }
     .stufe-chip.s2 { background: var(--marine-soft); color: var(--marine); }
     .stufe-chip.s1 { background: var(--ok-soft); color: var(--ok); }
+    .stufe-chip.warn { background: var(--warn-soft); color: var(--warn); }
+
+    /* Subtile V2-Mikro-Animationen (ruhiges Feedback ohne Kitsch) */
+    @keyframes observePulse {
+      0% { box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.28); }
+      70% { box-shadow: 0 0 0 8px rgba(21, 128, 61, 0); }
+      100% { box-shadow: var(--shadow-card); }
+    }
+
+    @keyframes breakerPulse {
+      0% { box-shadow: 0 0 0 0 rgba(185, 28, 28, 0.26); }
+      70% { box-shadow: 0 0 0 8px rgba(185, 28, 28, 0); }
+      100% { box-shadow: none; }
+    }
+
+    .pulse-ok { animation: observePulse 900ms ease-out; }
+    .pulse-danger { animation: breakerPulse 850ms ease-out; }
+
+    /* Observe Mode (Probefahrt) Box */
+    .observe-box {
+      background: var(--marine-soft);
+      border: 1px solid rgba(36, 66, 107, 0.16);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+
+    .observe-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .observe-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--marine);
+    }
+
+    .observe-count {
+      font-size: 13px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--marine);
+    }
+
+    .observe-bar {
+      width: 100%;
+      height: 8px;
+      background: rgba(36, 66, 107, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .observe-fill {
+      height: 100%;
+      background: var(--marine);
+      border-radius: 999px;
+      transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1), background-color 300ms ease;
+    }
+
+    .observe-fill.complete {
+      background: var(--ok);
+    }
+
+    .observe-sub {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .observe-ready-banner {
+      margin-top: 12px;
+      padding: 14px 16px;
+      background: var(--ok-soft);
+      border: 1px solid rgba(21, 128, 61, 0.25);
+      border-radius: var(--radius-md);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .observe-ready-text {
+      font-size: 13.5px;
+      color: var(--text-primary);
+      line-height: 1.45;
+      flex: 1 1 260px;
+    }
+
+    .observe-ready-text strong {
+      display: block;
+      color: var(--ok);
+      margin-bottom: 2px;
+    }
+
+    .btn-compact {
+      background: var(--marine);
+      color: #FFFFFF;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 10px 16px;
+      min-height: 40px;
+      font-family: var(--font);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 140ms ease, transform 120ms ease;
+    }
+
+    .btn-compact:hover:not(:disabled) { background: var(--marine-hover); }
+    .btn-compact:active:not(:disabled) { transform: scale(0.985); }
+    .btn-compact:disabled {
+      background: #E4E7EC;
+      color: #98A2B3;
+      cursor: not-allowed;
+    }
+
+    /* Auflage-Eingabefeld für Stufe-2-Karten */
+    .auflage-box {
+      display: none;
+      background: #FAFBFD;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+
+    .auflage-box.open { display: block; }
+
+    .auflage-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .auflage-input {
+      flex: 1 1 260px;
+      min-height: 42px;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: var(--font);
+      font-size: 14px;
+      padding: 8px 12px;
+    }
+
+    .auflage-input:focus {
+      outline: none;
+      border-color: var(--marine);
+    }
+
+    .auflage-hint {
+      font-size: 12.5px;
+      color: var(--text-tertiary);
+      margin-top: 6px;
+    }
+
+    /* Circuit Breaker (Sicherung) im Sammelbericht & Warn-Karte */
+    .card.breaker-warn {
+      border: 1.5px solid var(--danger-border);
+    }
+
+    .list-row.tripped {
+      background: #FFF9F9;
+    }
+
+    .routine-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .kpi-pill {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      background: var(--bg-surface);
+      padding: 4px 10px;
+      border-radius: 8px;
+      display: inline-block;
+      margin-bottom: 8px;
+    }
+
+    .breaker-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border-default);
+      color: var(--text-secondary);
+      font-family: var(--font);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+    }
+
+    .breaker-btn:hover {
+      border-color: var(--danger-border);
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .breaker-notice {
+      margin-top: 10px;
+      padding: 11px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 13px;
+      line-height: 1.45;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* 4-Tabellen-Datenmodell im Architektur-Tab */
+    .db-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-top: 10px;
+      margin-bottom: 20px;
+    }
+
+    .db-card {
+      background: var(--bg-surface);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .db-name {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--marine);
+      margin-bottom: 4px;
+    }
+
+    .db-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+      margin: 0 0 8px;
+    }
+
+    .db-fields {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+      line-height: 1.4;
+      word-break: break-word;
+    }
 
     .card-title {
       margin: 0 0 16px;
@@ -951,6 +1215,7 @@
       .overview-grid { grid-template-columns: 1fr; }
       .metrics-grid { grid-template-columns: 1fr; }
       .arch-flow { grid-template-columns: 1fr 1fr; }
+      .db-grid { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 640px) {
@@ -999,7 +1264,7 @@
     <main id="view-container"></main>
 
     <footer>
-      <span>Logik in <code>rules.py</code>, Daten aus <code>generate_data.py</code>, 17 Prüffälle in <code>eval_check.py</code>.</span>
+      <span>Logik in <code>rules.py</code>, Daten aus <code>generate_data.py</code>, <span id="footer-eval-count">22</span> Prüffälle in <code>eval_check.py</code>.</span>
       <span>Keine Live-KI und kein API-Schlüssel im Browser.</span>
     </footer>
   </div>
@@ -1007,7 +1272,7 @@
   <!-- Lokaler Fallback für Doppelklick per file:// -->
   <script src="data/cockpit-data.js"></script>
   <script>
-    const STORAGE_KEY = "freigabe_cockpit_demo_v6";
+    const STORAGE_KEY = "freigabe_cockpit_demo_v7";
     let baseData = null;
     let activeTab = "uebersicht";
     let state = {
@@ -1017,7 +1282,29 @@
       nachpruefungMap: {},
       neueProtokolle: [],
       extraGeblockt: 0,
+      scharfgeschalteteRegeln: [],
+      extraSammelbericht: [],
+      gezogeneSicherungen: {},
+      warnKarten: [],
+      neueVorfallPrueffaelle: 0,
     };
+    let letzteAnimationId = null;
+
+    function standardState() {
+      return {
+        erledigteIds: [],
+        entscheidungenMap: {},
+        erledigteNachpruefungen: [],
+        nachpruefungMap: {},
+        neueProtokolle: [],
+        extraGeblockt: 0,
+        scharfgeschalteteRegeln: [],
+        extraSammelbericht: [],
+        gezogeneSicherungen: {},
+        warnKarten: [],
+        neueVorfallPrueffaelle: 0,
+      };
+    }
 
     function ladeState() {
       try {
@@ -1047,14 +1334,24 @@
     }
 
     function berechneScore(protokoll) {
-      const entschieden = protokoll.filter((e) => e.entscheidung === "freigegeben" || e.entscheidung === "abgelehnt");
+      const entschieden = protokoll.filter(
+        (e) =>
+          e.entscheidung === "freigegeben" ||
+          e.entscheidung === "freigegeben_mit_auflage" ||
+          e.entscheidung === "abgelehnt"
+      );
       const treffer = entschieden.filter(
         (e) =>
-          (e.empfehlung === "freigeben" && e.entscheidung === "freigegeben") ||
+          (e.empfehlung === "freigeben" &&
+            (e.entscheidung === "freigegeben" || e.entscheidung === "freigegeben_mit_auflage")) ||
           (e.empfehlung === "ablehnen" && e.entscheidung === "abgelehnt")
       ).length;
       const nachgeprueft = protokoll.filter(
-        (e) => e.entscheidung === "freigegeben" && e.live === true && e.messwert_verbessert !== null && e.messwert_verbessert !== undefined
+        (e) =>
+          (e.entscheidung === "freigegeben" || e.entscheidung === "freigegeben_mit_auflage") &&
+          e.live === true &&
+          e.messwert_verbessert !== null &&
+          e.messwert_verbessert !== undefined
       );
       const verbessert = nachgeprueft.filter((e) => e.messwert_verbessert === true).length;
 
@@ -1066,16 +1363,37 @@
       };
     }
 
-    function entscheide(karteId, typ) {
-      const karte = baseData.freigabe_karten.find((k) => k.id === karteId);
+    function alleFreigabeKarten() {
+      return [...(state.warnKarten || []), ...baseData.freigabe_karten];
+    }
+
+    function alleSammelberichtEintraege() {
+      return [...(state.extraSammelbericht || []), ...baseData.wochen_sammelbericht];
+    }
+
+    function gesamtPrueffaelle() {
+      const basis = (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 22;
+      return basis + (state.neueVorfallPrueffaelle || 0);
+    }
+
+    function entscheide(karteId, typ, auflageText = "") {
+      const karte = alleFreigabeKarten().find((k) => k.id === karteId);
       if (!karte) return;
 
       const noteEl = document.getElementById(`note-${karteId}`);
       const notiz = noteEl ? noteEl.value.trim() : "";
+      const auflage = auflageText.trim();
 
       if (typ === "freigegeben" && karte.risiko.stufe === 3 && notiz.length < 5) {
         return;
       }
+      if (typ === "freigegeben_mit_auflage" && auflage.length < 5) {
+        return;
+      }
+
+      const istFreigabe = typ === "freigegeben" || typ === "freigegeben_mit_auflage";
+      const observeReif = Boolean(karte.observe && typ === "freigegeben");
+      const observeAbweichung = Boolean(karte.observe && typ !== "freigegeben");
 
       const eintrag = {
         id: karte.id,
@@ -1084,26 +1402,182 @@
         agent: karte.agent,
         empfehlung: karte.empfehlung,
         entscheidung: typ,
-        notiz: notiz || (typ === "freigegeben" ? "Per Klick freigegeben." : "Abgelehnt ohne Zusatznotiz."),
-        live: typ === "freigegeben",
+        auflage: typ === "freigegeben_mit_auflage" ? auflage : null,
+        kein_zweiter_klick_bei_gleichem_scope: typ === "freigegeben_mit_auflage",
+        notiz:
+          typ === "freigegeben_mit_auflage"
+            ? `Auflage: ${auflage}`
+            : notiz || (typ === "freigegeben" ? "Per Klick freigegeben." : "Abgelehnt ohne Zusatznotiz."),
+        live: istFreigabe,
         zeitpunkt: jetztString(),
         diff_kurz: `${karte.diff.datei} (${karte.diff.entfernt.length} entfernt, ${karte.diff.hinzugefuegt.length} neu)`,
         messwert_vorher: "Ausgangswert erfasst",
-        messwert_nachher: typ === "freigegeben" ? `Wiedervorlage am ${karte.nachpruefung_datum}` : "keine Messung",
+        messwert_nachher: istFreigabe ? `Wiedervorlage am ${karte.nachpruefung_datum}` : "keine Messung",
         messwert_verbessert: null,
-        wiedervorlage: typ === "freigegeben" ? `Automatisch am ${karte.nachpruefung_datum}` : "Dauerhaft gesperrt",
+        wiedervorlage: istFreigabe ? `Automatisch am ${karte.nachpruefung_datum}` : "Dauerhaft gesperrt",
         gesperrt: typ === "abgelehnt",
       };
 
       state.erledigteIds.push(karteId);
       state.entscheidungenMap[karteId] = {
         typ,
-        wiedervorlage: typ === "freigegeben"
-          ? `Automatische Nachprüfung am ${karte.nachpruefung_datum} eingeplant.`
-          : "Dauerhaft gesperrt, wird nicht erneut vorgelegt.",
+        auflage: typ === "freigegeben_mit_auflage" ? auflage : null,
+        observeReif,
+        observeAbweichung,
+        regelId: karte.observe ? karte.observe.regel_id : null,
+        regelName: karte.observe ? karte.observe.regel_name : null,
+        wiedervorlage:
+          typ === "freigegeben_mit_auflage"
+            ? `Auflage gespeichert („${auflage}“). Der Agent setzt sie direkt um, kein zweiter Klick bei gleichem Umfang nötig.`
+            : typ === "freigegeben"
+            ? `Automatische Nachprüfung am ${karte.nachpruefung_datum} eingeplant.`
+            : "Dauerhaft gesperrt, wird nicht erneut vorgelegt.",
       };
       state.neueProtokolle.unshift(eintrag);
       if (typ === "abgelehnt") state.extraGeblockt += 1;
+      letzteAnimationId = karteId;
+      speichereState();
+      render();
+    }
+
+    function schalteObserveRegelScharf(karteId) {
+      const karte = baseData.freigabe_karten.find((k) => k.id === karteId);
+      if (!karte || !karte.observe) return;
+      const regelId = karte.observe.regel_id;
+      if (state.scharfgeschalteteRegeln.includes(regelId)) return;
+
+      state.scharfgeschalteteRegeln.push(regelId);
+      state.extraSammelbericht.unshift({
+        id: `routine-aktiv-${regelId}`,
+        regel_id: regelId,
+        regel_name: karte.observe.regel_name,
+        regel_status: "aktiv",
+        kpi_ziel: "0 Fehler und 0 Rücknahmen in 7 Tagen",
+        mandant: karte.mandant,
+        agent: karte.agent,
+        titel: `${karte.observe.regel_name} (neu auf Stufe 1 scharfgeschaltet)`,
+        zeitpunkt: jetztString(),
+        details: {
+          quelle: "Observe Mode (Probefahrt abgeschlossen mit 20 von 20 Treffern)",
+          befund: "Nach 20 übereinstimmenden Entscheidungen ohne Abweichung vom Menschen auf Stufe 1 freigeschaltet. Künftige Fälle laufen still im Wochenbericht mit gezielter Notbremse.",
+          rueckweg: "Bei jedem Fehler zieht das System automatisch die Sicherung und stuft diese Regel zurück auf Stufe 2.",
+        },
+        risiko: {
+          stufe: 1,
+          modus: "automatisch",
+          label: "Stufe 1, Automatisch im Sammelbericht",
+          begruendung: "Im Observe Mode mit 20/20 Treffern bestätigt, voll umkehrbar im Entwurf.",
+        },
+      });
+
+      state.neueProtokolle.unshift({
+        id: `activate-${regelId}`,
+        event_typ: "regel.scharfgeschaltet",
+        mandant: karte.mandant,
+        titel: `Regel auf Stufe 1 scharfgeschaltet: ${karte.observe.regel_name}`,
+        agent: "Regel-Motor (rules.py)",
+        empfehlung: "freigeben",
+        entscheidung: "freigegeben",
+        notiz: "Observe Mode bestanden (20 von 20 Übereinstimmungen). Läuft ab sofort automatisch im Sammelbericht.",
+        live: true,
+        zeitpunkt: jetztString(),
+        diff_kurz: `regeln.${regelId}: status observe -> aktiv (Stufe 1)`,
+        messwert_vorher: "19/20 Probefahrt",
+        messwert_nachher: "20/20 bestätigt, Stufe 1 aktiv",
+        messwert_verbessert: null,
+        wiedervorlage: "Laufende Outer-Loop-Wache",
+        gesperrt: false,
+      });
+
+      letzteAnimationId = karteId;
+      speichereState();
+      render();
+    }
+
+    function loeseNotbremseImSammelberichtAus(regelId) {
+      if (state.gezogeneSicherungen[regelId]) return;
+      const item = alleSammelberichtEintraege().find((r) => r.regel_id === regelId);
+      if (!item) return;
+
+      const zeit = jetztString();
+      const vorfallNr = gesamtPrueffaelle() + 1;
+      state.gezogeneSicherungen[regelId] = {
+        regel_name: item.regel_name || item.titel,
+        mandant: item.mandant,
+        zeitpunkt: zeit,
+        vorfall_nr: vorfallNr,
+      };
+      state.neueVorfallPrueffaelle = (state.neueVorfallPrueffaelle || 0) + 1;
+
+      const warnId = `breaker-${regelId}`;
+      state.warnKarten.unshift({
+        id: warnId,
+        ist_notbremse_warnung: true,
+        agent: "Outer-Loop-Wache (rules.py)",
+        mandant: item.mandant,
+        paket: "Notbremse ausgelöst, Nachbar-Regeln laufen weiter",
+        titel: `Sicherung gezogen: ${item.regel_name || item.titel}`,
+        was_getan: `Im Sammelbericht wurde ein Fehler für „${item.titel}“ gemeldet und zurückgerollt. Nur diese eine Regel (${regelId}) wurde von Stufe 1 zurück auf Stufe 2 gestellt.`,
+        was_freizugeben: `Rücknahme bestätigen und Regel „${item.regel_name || item.titel}“ im Beobachtungsmodus (Stufe 2) weiter prüfen. Alle anderen Stufe-1-Regeln laufen ungestört weiter.`,
+        empfehlung: "freigeben",
+        empfehlung_text: "Bestätigen, damit der Vorfall als neuer Prüffall (#" + vorfallNr + ") dauerhaft abgesichert bleibt.",
+        risiko: {
+          stufe: 2,
+          modus: "ein_klick",
+          label: "Stufe 2, Sicherung gezogen",
+          begruendung: "Automatik-Regel nach gemeldetem Fehler gezielt auf Stufe 2 zurückgestuft.",
+        },
+        diff: {
+          datei: `rules/status-${regelId}.json`,
+          entfernt: [
+            `  "regel_id": "${regelId}",`,
+            `  "status": "aktiv",`,
+            `  "aktive_stufe": 1`,
+          ],
+          hinzugefuegt: [
+            `  "regel_id": "${regelId}",`,
+            `  "status": "pausiert_nach_fehler",`,
+            `  "aktive_stufe": 2,`,
+            `  "neuer_vorfall_prueffall": "eval-vorfall-${vorfallNr}"`,
+          ],
+        },
+        daten_check: {
+          status: "gemessen",
+          warnung: false,
+          grund: "Vorfall sauber erfasst.",
+        },
+        nachpruefung_datum: "19.12.2026",
+        bericht: {
+          quelle: `Outer-Loop-Sammelbericht (${zeit})`,
+          schritte: [
+            `Fehler für Regel '${regelId}' gemeldet und Änderung zurückgerollt.`,
+            "loese_notbremse_aus() in rules.py sperrt gezielt nur diese eine Regel auf Stufe 2.",
+            `Neuer Vorfall-Prüffall #${vorfallNr} in vorfaelle_evals vermerkt. Alle übrigen Stufe-1-Regeln bleiben aktiv.`,
+          ],
+          begruendung_lang: "Statt das ganze System anzuhalten, reagiert die gezielte Notbremse wie eine einzelne Küchen-Sicherung. Nur die betroffene Regel fällt zurück auf Stufe 2, während das übrige Cockpit normal weiterarbeitet.",
+        },
+      });
+
+      state.neueProtokolle.unshift({
+        id: `notbremse-${regelId}`,
+        event_typ: "notbremse.ausgeloest",
+        mandant: item.mandant,
+        titel: `Notbremse gezogen: ${item.regel_name || item.titel}`,
+        agent: "Outer-Loop-Wache (rules.py)",
+        empfehlung: "ablehnen",
+        entscheidung: "pausiert_nach_fehler",
+        notiz: `Regel ${regelId} von Stufe 1 auf Stufe 2 zurückgestuft. Nachbar-Regeln bleiben aktiv. Prüffall #${vorfallNr} angelegt.`,
+        live: false,
+        zeitpunkt: zeit,
+        diff_kurz: `regeln.${regelId}: aktiv (Stufe 1) -> pausiert_nach_fehler (Stufe 2)`,
+        messwert_vorher: "Stufe 1 · Aktiv",
+        messwert_nachher: "Zurückgerollt · Stufe 2",
+        messwert_verbessert: false,
+        wiedervorlage: "Warn-Karte in Offene Freigaben",
+        gesperrt: false,
+      });
+
+      letzteAnimationId = regelId;
       speichereState();
       render();
     }
@@ -1225,7 +1699,7 @@
               <span class="tile-arrow">Öffnen</span>
             </div>
             <div class="tile-title">Offene Freigaben</div>
-            <div class="tile-desc">Nur Stufe 2 (Klick) und Stufe 3 (Budget mit Pflicht-Notiz), inklusive Diff und Agenten-Bericht.</div>
+            <div class="tile-desc">Stufe 2 (Klick, Auflage oder Observe-Probefahrt) und Stufe 3 (Budget mit Pflicht-Notiz), inklusive Diff und Agenten-Bericht.</div>
           </button>
 
           <button class="nav-tile" type="button" data-goto="nachpruefung">
@@ -1239,11 +1713,11 @@
 
           <button class="nav-tile" type="button" data-goto="routine">
             <div class="tile-top">
-              <span class="tile-num">${baseData.wochen_sammelbericht.length}</span>
+              <span class="tile-num">${alleSammelberichtEintraege().length}</span>
               <span class="tile-arrow">Öffnen</span>
             </div>
             <div class="tile-title">Automatisch erledigt</div>
-            <div class="tile-desc">Umkehrbare Routine (Stufe 1) läuft ohne Klick durch und landet gebündelt im Wochenbericht.</div>
+            <div class="tile-desc">Umkehrbare Routine (Stufe 1) läuft ohne Klick durch und landet mit gezielter Notbremse im Wochenbericht.</div>
           </button>
         </section>
 
@@ -1274,7 +1748,7 @@
     }
 
     function renderOffeneKarten(offene) {
-      const alleKarten = baseData.freigabe_karten;
+      const alleKarten = alleFreigabeKarten();
       const erledigtHinweis =
         offene.length === 0
           ? `<div class="empty-state" style="margin-bottom: 16px;">
@@ -1291,28 +1765,99 @@
               typ: "freigegeben",
               wiedervorlage: "Im Protokoll gespeichert.",
             };
-            const ok = info.typ === "freigegeben";
+            const ok = info.typ === "freigegeben" || info.typ === "freigegeben_mit_auflage";
+            const chipText =
+              info.typ === "freigegeben_mit_auflage"
+                ? "Freigegeben mit Auflage"
+                : info.typ === "freigegeben"
+                ? "Freigegeben"
+                : "Abgelehnt, gesperrt";
+            const pulseClass = letzteAnimationId === k.id ? "pulse-ok" : "";
+            const istScharf = Boolean(info.regelId && state.scharfgeschalteteRegeln.includes(info.regelId));
+
+            let observeBanner = "";
+            if (info.observeReif && !istScharf) {
+              observeBanner = `
+                <div class="observe-ready-banner" style="width: 100%;">
+                  <div class="observe-ready-text">
+                    <strong>Probefahrt bestanden: 20 von 20 Treffern (100 %)</strong>
+                    Die Regel „${escapeHtml(info.regelName)}“ stimmt in allen 20 Fällen mit Ihrer Entscheidung überein und ist bereit für Stufe 1.
+                    <div class="observe-bar" style="margin-top: 8px; margin-bottom: 0;">
+                      <div class="observe-fill complete" style="width: 100%;"></div>
+                    </div>
+                  </div>
+                  <button class="btn-compact" type="button" data-activate-observe="${escapeHtml(k.id)}">
+                    Regel jetzt auf Stufe 1 scharfschalten
+                  </button>
+                </div>
+              `;
+            } else if (info.observeReif && istScharf) {
+              observeBanner = `
+                <div class="observe-ready-banner" style="width: 100%;">
+                  <div class="observe-ready-text">
+                    <strong>Aktiv auf Stufe 1 · läuft ab jetzt still im Sammelbericht</strong>
+                    Die Regel „${escapeHtml(info.regelName)}“ wurde im Regel-Motor freigeschaltet und steht bereits mit Notbremse im Sammelbericht.
+                  </div>
+                  <button class="inline-link" type="button" data-goto="routine">Im Sammelbericht ansehen</button>
+                </div>
+              `;
+            } else if (info.observeAbweichung) {
+              observeBanner = `
+                <div class="data-notice" style="width: 100%; margin-top: 10px; margin-bottom: 0;">
+                  Abweichung zum Schatten-Urteil erfasst (19/20). Die Regel bleibt sicherheitshalber auf Stufe 2 im Observe-Modus.
+                </div>
+              `;
+            }
+
             return `
-              <article class="card-done ${ok ? "" : "rejected"}">
+              <article class="card-done ${ok ? "" : "rejected"} ${pulseClass}">
                 <div class="card-done-main">
                   <div class="card-done-top">
-                    <span class="stufe-chip ${ok ? "s1" : "s3"}">${ok ? "Freigegeben" : "Abgelehnt, gesperrt"}</span>
+                    <span class="stufe-chip ${ok ? "s1" : "s3"}">${chipText}</span>
                     <span class="client-name">${escapeHtml(k.mandant)}</span>
                     <span class="card-done-title">${escapeHtml(k.titel)}</span>
                   </div>
                   <div class="card-done-sub">${escapeHtml(info.wiedervorlage)}</div>
                 </div>
                 <button class="inline-link" type="button" data-goto="protokoll">Im Protokoll ansehen</button>
+                ${observeBanner}
               </article>
             `;
           }
 
           const isS3 = k.risiko.stufe === 3;
-          const chipClass = isS3 ? "s3" : "s2";
-          const stufeKurz = isS3 ? "Stufe 3, Pflicht-Notiz" : "Stufe 2, 1 Klick";
+          const isWarn = Boolean(k.ist_notbremse_warnung);
+          const chipClass = isS3 || isWarn ? "s3" : "s2";
+          const stufeKurz = isWarn
+            ? "Stufe 2, Sicherung gezogen"
+            : isS3
+            ? "Stufe 3, Pflicht-Notiz"
+            : k.observe
+            ? "Stufe 2 · Observe (19/20)"
+            : "Stufe 2, 1 Klick";
 
           const datenHinweis = k.daten_check && k.daten_check.warnung
             ? `<div class="data-notice">Hinweis Datenqualität: ${escapeHtml(k.daten_check.grund)}</div>`
+            : "";
+
+          const observeBlock = k.observe
+            ? (() => {
+                const pct = Math.min(100, Math.round((k.observe.uebereinstimmungen / k.observe.schwelle) * 100));
+                return `
+                  <div class="observe-box">
+                    <div class="observe-top">
+                      <span class="observe-label">Probefahrt (Observe Mode) · ${escapeHtml(k.observe.regel_name)}</span>
+                      <span class="observe-count">${k.observe.uebereinstimmungen} / ${k.observe.schwelle} Treffer (${pct} %)</span>
+                    </div>
+                    <div class="observe-bar">
+                      <div class="observe-fill" style="width: ${pct}%;"></div>
+                    </div>
+                    <div class="observe-sub">
+                      <strong>Schatten-Urteil:</strong> ${escapeHtml(k.observe.schatten_urteil)}. Noch 1 bestätigter Fall, dann schlägt das Cockpit die Scharfschaltung auf Stufe 1 vor.
+                    </div>
+                  </div>
+                `;
+              })()
             : "";
 
           const diffLines = [
@@ -1321,7 +1866,7 @@
           ].join("");
 
           return `
-            <article class="card">
+            <article class="card ${isWarn ? "breaker-warn" : ""}">
               <div class="card-meta">
                 <div class="client-line">
                   <span class="client-name">${escapeHtml(k.mandant)}</span>
@@ -1333,6 +1878,7 @@
               <h2 class="card-title">${escapeHtml(k.titel)}</h2>
 
               ${datenHinweis}
+              ${observeBlock}
 
               <div class="facts">
                 <div class="fact-row">
@@ -1401,6 +1947,33 @@
                 <div class="mic-status" id="mic-status-${escapeHtml(k.id)}"></div>
               </div>
 
+              ${!isS3 ? `
+                <div class="auflage-box" id="auflage-box-${escapeHtml(k.id)}">
+                  <label class="note-label" for="auflage-input-${escapeHtml(k.id)}">
+                    Konkrete Auflage für den Agenten (mind. 5 Zeichen, kein zweiter Klick bei gleichem Umfang nötig)
+                  </label>
+                  <div class="auflage-row">
+                    <input
+                      class="auflage-input"
+                      id="auflage-input-${escapeHtml(k.id)}"
+                      data-auflage-for="${escapeHtml(k.id)}"
+                      type="text"
+                      placeholder="z. B. Öffnungszeit als 08:00 bis 18:30 Uhr übernehmen"
+                    />
+                    <button
+                      class="btn-compact"
+                      id="auflage-confirm-${escapeHtml(k.id)}"
+                      type="button"
+                      disabled
+                      data-auflage-submit="${escapeHtml(k.id)}"
+                    >
+                      Mit dieser Auflage freigeben
+                    </button>
+                  </div>
+                  <div class="auflage-hint">Übergibt die Auflage direkt im signierten Übergabe-JSON an den Ausführungs-Workflow.</div>
+                </div>
+              ` : ""}
+
               <div class="actions">
                 <button
                   class="btn-primary"
@@ -1412,6 +1985,11 @@
                 >
                   ${isS3 ? "Mit Begründung freigeben" : "Freigeben"}
                 </button>
+                ${!isS3 ? `
+                  <button class="btn-secondary" type="button" data-auflage-toggle="${escapeHtml(k.id)}">
+                    Mit Auflage freigeben
+                  </button>
+                ` : ""}
                 <button class="btn-secondary reject" type="button" data-action="abgelehnt" data-id="${escapeHtml(k.id)}">
                   Ablehnen
                 </button>
@@ -1511,18 +2089,44 @@
     }
 
     function renderSammelbericht() {
-      const items = baseData.wochen_sammelbericht
-        .map(
-          (r, idx) => `
-          <div class="list-row">
+      const eintraege = alleSammelberichtEintraege();
+      const items = eintraege
+        .map((r, idx) => {
+          const regelId = r.regel_id || r.id;
+          const gezogen = state.gezogeneSicherungen && state.gezogeneSicherungen[regelId];
+          const pulseClass = letzteAnimationId === regelId ? "pulse-danger" : "";
+          return `
+          <div class="list-row ${gezogen ? "tripped" : ""} ${pulseClass}">
             <div class="list-top">
               <span class="list-title">${escapeHtml(r.titel)}</span>
-              <span class="status-text ok">Automatisch (Stufe 1)</span>
+              <span class="stufe-chip ${gezogen ? "s3" : "s1"}">
+                ${gezogen ? "Sicherung gezogen · wieder Stufe 2" : "Stufe 1 · Aktiv"}
+              </span>
             </div>
             <div class="list-sub">${escapeHtml(r.mandant)}, ${escapeHtml(r.agent)}, ${escapeHtml(r.zeitpunkt)}</div>
-            <div style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 8px;">${escapeHtml(r.risiko.begruendung)}</div>
+            ${r.kpi_ziel ? `<div class="kpi-pill">Ziel-KPI (Outer Loop): ${escapeHtml(r.kpi_ziel)}</div>` : ""}
+            <div style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 6px;">${escapeHtml(r.risiko.begruendung)}</div>
+            <div class="routine-footer">
+              <div>
+                ${r.details ? `<button class="inline-link" type="button" data-routine-detail="${idx}">Details des Agenten anzeigen</button>` : ""}
+              </div>
+              ${!gezogen ? `
+                <button class="breaker-btn" type="button" data-breaker="${escapeHtml(regelId)}">
+                  Fehler melden &amp; zurückrollen
+                </button>
+              ` : ""}
+            </div>
+            ${gezogen ? `
+              <div class="breaker-notice">
+                <span>
+                  Nur diese Regel (<code>${escapeHtml(regelId)}</code>) wurde zurückgerollt und auf Stufe 2 gesperrt. Alle übrigen Stufe-1-Regeln laufen ungestört weiter. Vorfall-Prüffall #${gezogen.vorfall_nr} angelegt.
+                </span>
+                <button class="inline-link" type="button" data-goto="offen" style="color: var(--danger); text-decoration-color: var(--danger);">
+                  Warn-Karte in Offene Freigaben öffnen
+                </button>
+              </div>
+            ` : ""}
             ${r.details ? `
-              <button class="inline-link" type="button" data-routine-detail="${idx}">Details des Agenten anzeigen</button>
               <div class="report-box" id="routine-detail-${idx}" style="margin-top: 10px; margin-bottom: 0;">
                 <h4>Quelle und Umfang</h4>
                 <p>${escapeHtml(r.details.quelle)}</p>
@@ -1533,8 +2137,8 @@
               </div>
             ` : ""}
           </div>
-        `
-        )
+        `;
+        })
         .join("");
 
       return `<div class="focus-wrap"><div class="list-card">${items}</div></div>`;
@@ -1543,33 +2147,44 @@
     function renderProtokoll(alleProtokolle) {
       const items = alleProtokolle
         .map((p, idx) => {
-          const ok = p.entscheidung === "freigegeben";
-          const payload = JSON.stringify(
-            {
-              event: "freigabe.entschieden",
-              vorgangs_id: `fg-${p.id}-${String(idx + 1).padStart(3, "0")}`,
-              id: p.id,
-              mandant: p.mandant || "Demo-Mandant",
-              agent: p.agent,
-              entscheidung: p.entscheidung,
-              freigegeben_von: "account-team@agentur.example",
-              fassung_hash: `sha256:demo-${p.id.slice(0, 8)}`,
-              signatur_modus: "hmac-sha256 (Produktivbetrieb)",
-              ausfuehren_erlaubt: ok,
-              gesperrt_gegen_wiederholung: Boolean(p.gesperrt),
-              notiz: p.notiz,
-              zeitpunkt: p.zeitpunkt,
-              wiedervorlage: p.wiedervorlage || (p.gesperrt ? "Dauerhaft gesperrt" : "Regulär"),
-            },
-            null,
-            2
-          );
+          const ok = p.entscheidung === "freigegeben" || p.entscheidung === "freigegeben_mit_auflage";
+          const statusLabel =
+            p.entscheidung === "freigegeben_mit_auflage"
+              ? "Freigegeben mit Auflage"
+              : p.entscheidung === "pausiert_nach_fehler"
+              ? "Sicherung gezogen (Stufe 2)"
+              : ok
+              ? "Freigegeben"
+              : "Abgelehnt (gesperrt)";
+
+          const payloadObj = {
+            event: p.event_typ || "freigabe.entschieden",
+            vorgangs_id: `fg-${p.id}-${String(idx + 1).padStart(3, "0")}`,
+            id: p.id,
+            mandant: p.mandant || "Demo-Mandant",
+            agent: p.agent,
+            entscheidung: p.entscheidung,
+            freigegeben_von: "account-team@agentur.example",
+            fassung_hash: `sha256:demo-${p.id.slice(0, 8)}`,
+            signatur_modus: "hmac-sha256 (Produktivbetrieb)",
+            ausfuehren_erlaubt: ok,
+            gesperrt_gegen_wiederholung: Boolean(p.gesperrt),
+            notiz: p.notiz,
+            zeitpunkt: p.zeitpunkt,
+            wiedervorlage: p.wiedervorlage || (p.gesperrt ? "Dauerhaft gesperrt" : "Regulär"),
+          };
+          if (p.auflage) {
+            payloadObj.auflage = p.auflage;
+            payloadObj.kein_zweiter_klick_bei_gleichem_scope = true;
+          }
+          const payload = JSON.stringify(payloadObj, null, 2);
+
           return `
             <div class="list-row">
               <div class="list-top">
                 <span class="list-title">${escapeHtml(p.titel)}</span>
                 <span class="status-text ${ok ? "ok" : "no"}">
-                  ${ok ? "Freigegeben" : "Abgelehnt (gesperrt)"}
+                  ${statusLabel}
                 </span>
               </div>
               <div class="list-sub">${escapeHtml(p.mandant || "Demo-Mandant")}, ${escapeHtml(p.agent)}, ${escapeHtml(p.zeitpunkt)}</div>
@@ -1594,6 +2209,8 @@
     }
 
     function renderArchitektur() {
+      const anzahlPrueffaelle = gesamtPrueffaelle();
+      const tabellen = baseData.datenmodell_tabellen || [];
       const beispielPayload = JSON.stringify(
         {
           event: "freigabe.entschieden",
@@ -1635,7 +2252,7 @@
                 <span class="bauweg-nr">2</span>
                 <div>
                   <strong>Ablauf, Sicherheit und Risikostufen vor der ersten Zeile Code festlegen</strong>
-                  <p>Vor dem Code schneide ich den Ablauf, die Grenzen und vier harte Risikokriterien. Ich verlasse mich bei Agenten nicht auf reine Text-Bitten, sondern auf feste Prüfregeln im Code. Interne, umkehrbare Routine läuft automatisch im Sammelbericht. Außenwirkung braucht einen Klick. Alles mit Geld oder ohne Rückweg verlangt eine kurze Begründung.</p>
+                  <p>Vor dem Code schneide ich den Ablauf, die Grenzen und vier harte Risikokriterien. Ich verlasse mich bei Agenten nicht auf reine Text-Bitten, sondern auf feste Prüfregeln im Code. Interne, umkehrbare Routine läuft automatisch im Sammelbericht. Außenwirkung braucht einen Klick oder eine direkte Auflage. Alles mit Geld oder ohne Rückweg verlangt eine kurze Begründung.</p>
                 </div>
               </div>
               <div class="bauweg-item">
@@ -1648,15 +2265,15 @@
               <div class="bauweg-item">
                 <span class="bauweg-nr">4</span>
                 <div>
-                  <strong>17 feste Prüffälle statt Bauchgefühl gebaut</strong>
-                  <p>Mit <code>eval_check.py</code> prüfe ich automatisch Randfälle, die im Alltag sonst durchrutschen. Dazu gehören fehlende Risikofelder (Fail-Closed auf Stufe 3), fehlende Daten statt 0, gesperrte Wiederholungen, sofortige Eskalation bei Routine-Fehlern und der Schutz davor, dass ein Fehler eine Stufe-3-Aktion herunterstuft.</p>
+                  <strong>${anzahlPrueffaelle} feste Prüffälle statt Bauchgefühl gebaut</strong>
+                  <p>Mit <code>eval_check.py</code> prüfe ich automatisch Randfälle, die im Alltag sonst durchrutschen. Dazu gehören fehlende Risikofelder (Fail-Closed auf Stufe 3), fehlende Daten statt 0, gesperrte Wiederholungen, die 20/20-Schwelle im Observe Mode, die gezielte Notbremse einzelner Stufe-1-Regeln und Freigaben mit Auflage.</p>
                 </div>
               </div>
               <div class="bauweg-item">
                 <span class="bauweg-nr">5</span>
                 <div>
-                  <strong>Selbst durchgeklickt und in mehreren Runden geschärft</strong>
-                  <p>Nach dem ersten Entwurf habe ich die Demo selbst getestet und gezielt umgebaut. Ich habe Mandant und Paket nach oben geholt, die Start-Übersicht für einen schnellen Einstieg ergänzt, jede erledigte Karte direkt an Ort und Stelle bestätigt, die 7-Tage-Nachprüfung eingebaut und überall Detail-Berichte aufklappbar gemacht.</p>
+                  <strong>Selbst durchgeklickt und um Observe Mode und Outer Loop erweitert</strong>
+                  <p>Nach dem ersten Entwurf habe ich die Demo selbst getestet und in Runden geschärft. Neben Start-Übersicht, klappbaren Detail-Berichten und 7-Tage-Nachprüfung kamen der Observe Mode für neue Automatik-Regeln, eine gezielte Notbremse im Sammelbericht und Freigaben mit direkter Auflage hinzu.</p>
                 </div>
               </div>
             </div>
@@ -1665,11 +2282,11 @@
           <article class="card">
             <div class="card-meta">
               <span class="client-name">Ausblick und technische Architektur</span>
-              <span class="stufe-chip s1">17 von 17 Prüffällen grün</span>
+              <span class="stufe-chip s1">${anzahlPrueffaelle} von ${anzahlPrueffaelle} Prüffällen grün</span>
             </div>
             <h2 class="card-title">So würde es im echten Betrieb weitergehen</h2>
             <p class="hero-text" style="margin-bottom: 20px; font-size: 14.5px;">
-              Das bisherige System läuft bewusst schlank als statische Demo ohne offenen API-Schlüssel. Wenn ich dieses Cockpit im nächsten Schritt in den echten Betrieb mit Agenten und n8n überführen würde, sähe der Ablauf so aus. Für Sicherheit und Datenschutz gilt dabei immer das Prinzip minimaler Rechte, jeder Aufruf wird protokolliert und neue Regeln laufen vor dem Livegang durch feste Prüfungen.
+              Das bisherige System läuft bewusst schlank als statische Demo ohne offenen API-Schlüssel. Wenn ich dieses Cockpit im nächsten Schritt in den echten Betrieb mit Agenten und n8n überführen würde, sähe der Ablauf so aus. Für Sicherheit und Datenschutz gilt dabei immer das Prinzip minimaler Rechte, jeder Aufruf wird protokolliert und neue Regeln laufen vor der Automatik durch den Observe Mode.
             </p>
 
             <div class="arch-flow">
@@ -1681,28 +2298,45 @@
               <div class="arch-step">
                 <div class="arch-num">Schritt 2</div>
                 <div class="arch-title">rules.py prüft</div>
-                <div class="arch-desc">Stuft in Stufe 1, 2 oder 3 ein, trennt fehlende Daten von 0 und sperrt Abgelehntes.</div>
+                <div class="arch-desc">Stuft in Stufe 1, 2 oder 3 ein, prüft Observe-Stand, trennt fehlende Daten von 0 und sperrt Abgelehntes.</div>
               </div>
               <div class="arch-step">
                 <div class="arch-num">Schritt 3</div>
                 <div class="arch-title">Mensch entscheidet</div>
-                <div class="arch-desc">Nur Stufe 2 und 3 erscheinen oben. Stufe 1 landet still im Wochenbericht.</div>
+                <div class="arch-desc">Nur Stufe 2 und 3 erscheinen oben. Stufe 1 landet still im Wochenbericht mit gezielter Notbremse.</div>
               </div>
               <div class="arch-step">
                 <div class="arch-num">Schritt 4</div>
-                <div class="arch-title">Webhook und Rücklauf</div>
-                <div class="arch-desc">Klick feuert Übergabe-JSON an den Ausführungs-Agenten und plant die Wiedervorlage.</div>
+                <div class="arch-title">Webhook und Outer Loop</div>
+                <div class="arch-desc">Klick feuert Übergabe-JSON (inkl. möglicher Auflage), plant die Nachprüfung und speichert Fehler als neuen Prüffall.</div>
               </div>
             </div>
+
+            ${tabellen.length ? `
+              <div class="faq-heading" style="margin-top: 6px;">Datenmodell im Produktivbetrieb (4 Tabellen in PostgreSQL)</div>
+              <div class="db-grid">
+                ${tabellen
+                  .map(
+                    (t) => `
+                    <div class="db-card">
+                      <div class="db-name">${escapeHtml(t.name)}</div>
+                      <p class="db-desc">${escapeHtml(t.zweck)}</p>
+                      <div class="db-fields">${escapeHtml(t.felder)}</div>
+                    </div>
+                  `
+                  )
+                  .join("")}
+              </div>
+            ` : ""}
 
             <div class="facts">
               <div class="fact-row">
                 <span class="fact-label">Reine Logik</span>
-                <p class="fact-text"><code>rules.py</code> kennt weder Browser noch Netzwerk. Deshalb prüft <code>eval_check.py</code> alle 17 Prüffälle in unter einer Sekunde gegen genau dieselbe Wahrheit.</p>
+                <p class="fact-text"><code>rules.py</code> kennt weder Browser noch Netzwerk. Deshalb prüft <code>eval_check.py</code> alle ${anzahlPrueffaelle} Prüffälle in unter einer Sekunde gegen genau dieselbe Wahrheit.</p>
               </div>
               <div class="fact-row">
                 <span class="fact-label">Kein API-Key im Browser</span>
-                <p class="fact-text">In dieser Demo schreibt <code>generate_data.py</code> ein statisches JSON. Im Produktivbetrieb liegt dazwischen eine Datenbank hinter einem Webhook oder MCP-Tool.</p>
+                <p class="fact-text">In dieser Demo schreibt <code>generate_data.py</code> ein statisches JSON. Im Produktivbetrieb liegt dazwischen die PostgreSQL-Datenbank hinter einem Webhook oder MCP-Tool.</p>
               </div>
               <div class="fact-row">
                 <span class="fact-label">Übergabe-JSON (Webhook)</span>
@@ -1711,7 +2345,7 @@
             </div>
 
             <div class="faq-section">
-              <div class="faq-heading">Drei Technik-Fragen für den Produktivbetrieb</div>
+              <div class="faq-heading">Vier Technik-Fragen für den Produktivbetrieb</div>
               <details class="faq-item">
                 <summary>Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen?</summary>
                 <p class="faq-body">Im echten Betrieb schätzt kein Agent sein eigenes Risiko ein. Jeder angebundene Konnektor und jedes Werkzeug wird beim Anschließen einmal fest einer Risikoklasse zugeordnet, zum Beispiel setzt <code>google_ads.set_budget</code> im Workflow immer <code>kostet_geld</code> auf wahr. Fehlt bei einem neuen Werkzeug diese Zuordnung, greift <code>rules.py</code> sicherheitshalber sofort mit Stufe 3.</p>
@@ -1722,7 +2356,11 @@
               </details>
               <details class="faq-item">
                 <summary>Was ersetzt im Betrieb die JSON-Datei und was passiert bei einem Doppelklick?</summary>
-                <p class="faq-body">Im Betrieb ersetzt eine Datenbank wie PostgreSQL die lokale JSON-Datei für offene Fälle, Protokoll und Ablehnungs-Sperren. Jede Freigabe trägt eine eindeutige Vorgangs-ID, damit ein doppelter Klick oder ein wiederholter Webhook dieselbe Budget-Änderung nie zweimal ausführt.</p>
+                <p class="faq-body">Im Betrieb ersetzen die vier PostgreSQL-Tabellen oben die lokale JSON-Datei für Regeln, Vorgänge, Nachprüfungen und Vorfall-Prüffälle. Jede Freigabe trägt eine eindeutige Vorgangs-ID, damit ein doppelter Klick oder ein wiederholter Webhook dieselbe Budget-Änderung nie zweimal ausführt.</p>
+              </details>
+              <details class="faq-item">
+                <summary>Wie wächst Stufe 1 sicher und was passiert bei einem echten Fehler?</summary>
+                <p class="faq-body">Jede neue Automatik-Regel fährt zuerst im Observe Mode mit, rechnet still ihr Schatten-Urteil und wird erst nach 20 von 20 Treffern ohne Abweichung zur Scharfschaltung vorgeschlagen. Tritt später im Sammelbericht ein echter Fehler auf, zieht die Notbremse wie eine einzelne Sicherung genau diese eine Regel zurück auf Stufe 2 und legt einen neuen Vorfall-Prüffall an, während alle Nachbar-Regeln weiterlaufen.</p>
               </details>
             </div>
           </article>
@@ -1732,7 +2370,7 @@
 
     function render() {
       const alleProtokolle = [...state.neueProtokolle, ...baseData.protokoll];
-      const offene = baseData.freigabe_karten.filter((k) => !state.erledigteIds.includes(k.id));
+      const offene = alleFreigabeKarten().filter((k) => !state.erledigteIds.includes(k.id));
       const offeneReviews = (baseData.faellige_nachpruefungen || []).filter(
         (r) => !state.erledigteNachpruefungen.includes(r.id)
       );
@@ -1740,8 +2378,10 @@
 
       document.getElementById("cnt-offen").textContent = String(offene.length);
       document.getElementById("cnt-nach").textContent = String(offeneReviews.length);
-      document.getElementById("cnt-routine").textContent = String(baseData.wochen_sammelbericht.length);
+      document.getElementById("cnt-routine").textContent = String(alleSammelberichtEintraege().length);
       document.getElementById("cnt-log").textContent = String(alleProtokolle.length);
+      const footerEvalEl = document.getElementById("footer-eval-count");
+      if (footerEvalEl) footerEvalEl.textContent = String(gesamtPrueffaelle());
 
       document.querySelectorAll(".tab").forEach((t) => {
         t.classList.toggle("active", t.dataset.tab === activeTab);
@@ -1756,6 +2396,7 @@
       else container.innerHTML = renderProtokoll(alleProtokolle);
 
       bindEvents();
+      letzteAnimationId = null;
     }
 
     function bindEvents() {
@@ -1827,6 +2468,43 @@
       document.querySelectorAll("button[data-review-id]").forEach((btn) => {
         btn.onclick = () => schliesseNachpruefung(btn.dataset.reviewId, btn.dataset.keep === "true");
       });
+
+      document.querySelectorAll("[data-activate-observe]").forEach((btn) => {
+        btn.onclick = () => schalteObserveRegelScharf(btn.dataset.activateObserve);
+      });
+
+      document.querySelectorAll("[data-breaker]").forEach((btn) => {
+        btn.onclick = () => loeseNotbremseImSammelberichtAus(btn.dataset.breaker);
+      });
+
+      document.querySelectorAll("[data-auflage-toggle]").forEach((btn) => {
+        btn.onclick = () => {
+          const id = btn.dataset.auflageToggle;
+          const box = document.getElementById(`auflage-box-${id}`);
+          if (!box) return;
+          const open = box.classList.toggle("open");
+          if (open) {
+            const inp = document.getElementById(`auflage-input-${id}`);
+            if (inp) inp.focus();
+          }
+        };
+      });
+
+      document.querySelectorAll("input[data-auflage-for]").forEach((inp) => {
+        inp.oninput = () => {
+          const submitBtn = document.getElementById(`auflage-confirm-${inp.dataset.auflageFor}`);
+          if (submitBtn) submitBtn.disabled = inp.value.trim().length < 5;
+        };
+      });
+
+      document.querySelectorAll("[data-auflage-submit]").forEach((btn) => {
+        btn.onclick = () => {
+          const id = btn.dataset.auflageSubmit;
+          const inp = document.getElementById(`auflage-input-${id}`);
+          if (!inp) return;
+          entscheide(id, "freigegeben_mit_auflage", inp.value);
+        };
+      });
     }
 
     document.querySelectorAll(".tab").forEach((t) => {
@@ -1842,14 +2520,8 @@
     };
 
     document.getElementById("reset-btn").onclick = () => {
-      state = {
-        erledigteIds: [],
-        entscheidungenMap: {},
-        erledigteNachpruefungen: [],
-        nachpruefungMap: {},
-        neueProtokolle: [],
-        extraGeblockt: 0,
-      };
+      state = standardState();
+      letzteAnimationId = null;
       try { localStorage.removeItem(STORAGE_KEY); } catch {}
       activeTab = "uebersicht";
       render();

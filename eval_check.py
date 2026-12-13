@@ -1,5 +1,5 @@
 """
-Automatische Prüffälle (17 feste Tests) für das Freigabe-Cockpit.
+Automatische Prüffälle (22 feste Tests) für das Freigabe-Cockpit (V2).
 
 Prüft nach jeder Änderung automatisch:
 1. Risiko-Stufen (R1-R5)
@@ -7,6 +7,7 @@ Prüft nach jeder Änderung automatisch:
 3. Sperre für abgelehnte Vorschläge inkl. Schreibweise (S1-S3)
 4. Agenten-Score über das Protokoll (A1-A2)
 5. Fail-Closed und Regel-Grenzen aus der Praxis (F1-F4)
+6. Outer Loop, Observe Mode, Circuit Breaker und Auflage (O1-O5)
 
 Aufruf: python eval_check.py
 """
@@ -15,8 +16,10 @@ import sys
 
 from rules import (
     berechne_agenten_score,
+    bewerte_observe_status,
     bewerte_risiko,
     darf_vorgeschlagen_werden,
+    loese_notbremse_aus,
     pruefe_freigabe_entscheidung,
     pruefe_messwert,
 )
@@ -115,6 +118,46 @@ def laufe_evals() -> int:
         (
             "F4: Fehler bei Budget-Aktion stuft niemals von Stufe 3 auf Stufe 2 herunter",
             bewerte_risiko({"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False, "fehler": True})["stufe"] == 3,
+        ),
+        # --- Gruppe 6: Outer Loop, Observe Mode, Circuit Breaker & Auflage (5 Fälle) ---
+        (
+            "O1: Observe-Modus bei 19/20 Treffern -> noch in Beobachtung (nicht Stufe 1)",
+            bewerte_observe_status(19, 19, schwelle=20)["reif_fuer_stufe_1"] is False
+            and bewerte_observe_status(19, 19, schwelle=20)["fehlend"] == 1,
+        ),
+        (
+            "O2: Observe-Modus bei 20/20 ohne Abweichung -> bereit für Stufe 1",
+            bewerte_observe_status(20, 20, schwelle=20)["reif_fuer_stufe_1"] is True
+            and bewerte_observe_status(20, 20, schwelle=20)["status"] == "bereit_fuer_stufe_1",
+        ),
+        (
+            "O3: Observe-Modus mit 1 Abweichung (19/20) -> bleibt gesperrt auf Stufe 2",
+            bewerte_observe_status(19, 20, schwelle=20)["reif_fuer_stufe_1"] is False,
+        ),
+        (
+            "O4: Gezielte Notbremse (Circuit Breaker) bremst nur 1 Regel, Nachbar bleibt Stufe 1",
+            (
+                lambda res: res["ausgeloest"] is True
+                and res["regeln"][0]["status"] == "pausiert_nach_fehler"
+                and res["regeln"][0]["aktive_stufe"] == 2
+                and res["regeln"][1]["status"] == "aktiv"
+                and res["regeln"][1]["aktive_stufe"] == 1
+                and res["neuer_vorfall_prueffall"] is not None
+            )(
+                loese_notbremse_aus(
+                    [
+                        {"regel_id": "regel-alt-texte", "status": "aktiv", "aktive_stufe": 1},
+                        {"regel_id": "regel-broken-links", "status": "aktiv", "aktive_stufe": 1},
+                    ],
+                    "regel-alt-texte",
+                    "Fehlerhafter Alt-Text im Nachlauf zurückgerollt",
+                )
+            ),
+        ),
+        (
+            "O5: Freigabe mit Auflage verlangt echte Vorgabe in Python ('ok' geblockt)",
+            pruefe_freigabe_entscheidung(2, "freigegeben_mit_auflage", "", auflage="ok")["erlaubt"] is False
+            and pruefe_freigabe_entscheidung(2, "freigegeben_mit_auflage", "", auflage="Deckel auf 120 EUR setzen")["erlaubt"] is True,
         ),
     ]
 

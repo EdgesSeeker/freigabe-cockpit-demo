@@ -3,7 +3,7 @@ Reine Entscheidungs- und Prüfregeln für das Freigabe-Cockpit.
 
 Architektur-Prinzip:
 Diese Datei enthält nur reine Logik (keine Dateien, kein Netzwerk, keine UI).
-Dadurch prüft eval_check.py alle 17 Prüffälle direkt und reproduzierbar gegen
+Dadurch prüft eval_check.py alle 22 Prüffälle direkt und reproduzierbar gegen
 dieselbe Wahrheit, die auch der Daten-Generator nutzt.
 """
 
@@ -81,15 +81,111 @@ def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def pruefe_freigabe_entscheidung(stufe: int, entscheidung: str, notiz: str) -> dict[str, Any]:
+def pruefe_freigabe_entscheidung(
+    stufe: int,
+    entscheidung: str,
+    notiz: str,
+    auflage: str = "",
+) -> dict[str, Any]:
     """Prüft auch auf Regel-Ebene (nicht nur am UI-Knopf), ob eine Freigabe zulässig ist."""
     bereinigt = (notiz or "").strip()
+    auflage_bereinigt = (auflage or "").strip()
+
+    if entscheidung == "freigegeben_mit_auflage":
+        if len(auflage_bereinigt) < 5:
+            return {
+                "erlaubt": False,
+                "grund": "Freigabe mit Auflage verlangt eine klare Vorgabe (mindestens 5 Zeichen).",
+            }
+        return {
+            "erlaubt": True,
+            "grund": "Zulässig mit Auflage. Kein zweiter Klick nötig, solange der Agent im selben Scope bleibt.",
+            "kein_zweiter_klick_bei_gleichem_scope": True,
+        }
+
     if entscheidung == "freigegeben" and stufe >= 3 and len(bereinigt) < 5:
         return {
             "erlaubt": False,
             "grund": "Stufe 3 verlangt eine kurze Begründung (mindestens 5 Zeichen).",
         }
     return {"erlaubt": True, "grund": "Zulässig."}
+
+
+def bewerte_observe_status(
+    uebereinstimmungen: int,
+    gesamt: int,
+    schwelle: int = 20,
+) -> dict[str, Any]:
+    """Prüft für eine Regel im Schattenmodus (Observe Mode), ob sie reif für Stufe 1 ist.
+
+    Nur 100 % Übereinstimmung zwischen Schatten-Urteil und Mensch über mindestens
+    `schwelle` Fälle erlaubt den Vorschlag zur Scharfschaltung auf Stufe 1.
+    """
+    if gesamt < 0 or uebereinstimmungen < 0 or uebereinstimmungen > gesamt:
+        return {
+            "status": "ungueltig",
+            "reif_fuer_stufe_1": False,
+            "quote_pct": None,
+            "fehlend": schwelle,
+            "hinweis": "Ungültige Zählwerte im Observe-Modus. Bleibt sicherheitshalber auf Stufe 2.",
+        }
+
+    quote_pct = round((uebereinstimmungen / gesamt) * 100) if gesamt > 0 else None
+    abweichungen = gesamt - uebereinstimmungen
+    reif = gesamt >= schwelle and abweichungen == 0
+
+    if reif:
+        hinweis = f"{uebereinstimmungen}/{gesamt} ohne Abweichung. Bereit zur Scharfschaltung auf Stufe 1."
+    elif abweichungen > 0:
+        hinweis = f"{uebereinstimmungen}/{gesamt} ({abweichungen} Abweichung). Noch nicht reif für Stufe 1."
+    else:
+        hinweis = f"{uebereinstimmungen}/{schwelle} Übereinstimmungen. Noch {schwelle - gesamt} Fall bis zur Prüfung."
+
+    return {
+        "status": "bereit_fuer_stufe_1" if reif else "in_beobachtung",
+        "reif_fuer_stufe_1": reif,
+        "quote_pct": quote_pct,
+        "fehlend": max(0, schwelle - gesamt),
+        "hinweis": hinweis,
+    }
+
+
+def loese_notbremse_aus(
+    regeln: list[dict[str, Any]],
+    betroffene_regel_id: str,
+    grund: str,
+) -> dict[str, Any]:
+    """Gezielter Circuit Breaker (Küchen-Sicherung statt Stromausfall).
+
+    Stuft ausschließlich die betroffene Regel von Stufe 1 auf Stufe 2 zurück
+    (`pausiert_nach_fehler`) und lässt alle anderen Regeln unberührt weiterlaufen.
+    Erzeugt gleichzeitig einen neuen Outcome-Vorfall-Prüffall.
+    """
+    ziel = (betroffene_regel_id or "").strip().lower()
+    aktualisiert: list[dict[str, Any]] = []
+    ausgeloest = False
+
+    for regel in regeln:
+        kopie = dict(regel)
+        if (kopie.get("regel_id") or "").strip().lower() == ziel:
+            kopie["status"] = "pausiert_nach_fehler"
+            kopie["aktive_stufe"] = 2
+            kopie["letzter_fehler"] = (grund or "Fehler im Nachlauf gemeldet.").strip()
+            ausgeloest = True
+        aktualisiert.append(kopie)
+
+    return {
+        "ausgeloest": ausgeloest,
+        "betroffene_regel_id": betroffene_regel_id,
+        "regeln": aktualisiert,
+        "neuer_vorfall_prueffall": {
+            "regel_id": betroffene_regel_id,
+            "grund": (grund or "Fehler im Nachlauf gemeldet.").strip(),
+            "erwartete_stufe_ab_sofort": 2,
+        }
+        if ausgeloest
+        else None,
+    }
 
 
 def pruefe_messwert(wert: Optional[float], tage_ausfall: int = 0) -> dict[str, Any]:
