@@ -2840,12 +2840,15 @@
               <span class="stufe-chip s2">Version 1 → Version 2 → Version 3</span>
             </div>
             <h2 class="card-title">In drei Ausbaustufen gewachsen – Details bei Bedarf aufklappen</h2>
+            <p class="hero-text" style="margin-bottom: 18px; font-size: 14px;">
+              Bestehende Agenten-Frameworks pausieren zwar Tool-Aufrufe, lassen Teams aber oft bei kryptografischer Bindung und Audit allein; reine Sicherheits-Gateways kennen umgekehrt weder Sammelberichte gegen Abnick-Müdigkeit noch Agentur-Fallen. Ich habe diese Lücke gezielt in drei festen Shape-Up-Runden mit klarem Appetit und jeweils eigener Prüfrunde geschlossen.
+            </p>
 
             <div class="version-grid">
               <div class="version-card">
                 <div class="version-head">
                   <span class="version-title">Version 1 · Basis</span>
-                  <span class="stufe-chip s1">17 Tests</span>
+                  <span class="stufe-chip s1">1 Runde · 17 Tests</span>
                 </div>
                 <ul class="version-list">
                   <li>3 Risikostufen in <code>rules.py</code>, Fail-Closed auf Stufe 3</li>
@@ -2856,7 +2859,7 @@
               <div class="version-card">
                 <div class="version-head">
                   <span class="version-title">Version 2 · Outer Loop</span>
-                  <span class="stufe-chip s1">22 Tests</span>
+                  <span class="stufe-chip s1">2 Runden · 22 Tests</span>
                 </div>
                 <ul class="version-list">
                   <li>Observe Mode (20/20 Probefahrt vor Stufe 1)</li>
@@ -2867,7 +2870,7 @@
               <div class="version-card current">
                 <div class="version-head">
                   <span class="version-title">Version 3 · Echtes Gate</span>
-                  <span class="stufe-chip s2">34 + 13 Tests</span>
+                  <span class="stufe-chip s2">3 Runden · 34 + 13 Tests</span>
                 </div>
                 <ul class="version-list">
                   <li><code>handoff.py</code> mit HMAC-Siegel, Ablaufzeit und State-Witness</li>
@@ -2925,6 +2928,13 @@
                 <summary>Wie wächst Stufe 1 sicher – und warum ist die 7-Tage-Prüfung eine Frühwarnung statt eines Optimizers?</summary>
                 <div class="faq-body">
                   Neue Automatik-Regeln laufen zuerst im Observe Mode auf Stufe 2 mit und werden erst nach 20 von 20 Treffern ohne Abweichung für Stufe 1 vorgeschlagen. Tritt später im Sammelbericht ein Fehler auf, zieht die Notbremse nur diese eine Regel zurück auf Stufe 2. Die 7-/14-Tage-Nachprüfung dient bewusst als Schadens- und Anomalie-Frühwarnung (Tracking-Ausfall, Indexierungsverlust, Spend-Ausreißer) und nicht als automatischer Erfolgsbeweis, weil kurzfristige Zahlen bei Ads/SEO/GEO täuschen und automatisches Regel-Umschreiben über Goodhart’s Law Sicherheitslücken öffnet.
+                </div>
+              </details>
+
+              <details class="faq-item">
+                <summary>Ausblick auf Version 4 (bewusst als nächste eigene Wette geplant)</summary>
+                <div class="faq-body">
+                  Nach dem Shape-Up-Prinzip („Wann aufhören“) bleibt V3 bewusst schlank und ohne Fremdpakete. Für die nächste Ausbaustufe sind genau zwei gezielte Erweiterungen geplant: ein dünner <strong>MCP-Proxy / n8n-Workflow-Export</strong>, damit echte Coding- oder Agentur-Agenten live gegen <code>gate_server.py</code> anklopfen, sowie ein kleines <strong>Shadow-Mode-Replay-Werkzeug (<code>replay_policy.py</code>)</strong>, das geänderte Regeln vor dem Livegang gegen das historische <code>audit.jsonl</code> abspielt und zusätzliche geblockte Risiken gegen zusätzliche Prüf-Klicks abwägt.
                 </div>
               </details>
             </div>
