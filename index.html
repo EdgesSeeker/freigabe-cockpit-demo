@@ -2271,7 +2271,7 @@
             }
 
             return `
-              <article class="card-done ${ok ? "" : "rejected"} ${pulseClass}">
+              <article class="card-done ${ok ? "" : "rejected"} ${pulseClass}" id="card-${escapeHtml(k.id)}">
                 <div class="card-done-head">
                   <div class="card-done-meta">
                     <span class="stufe-chip ${ok ? "s1" : "s3"}">${ok ? `<span class="${istFrisch ? "check-pop" : ""}">✓</span> ` : ""}${chipText}</span>
@@ -2329,7 +2329,7 @@
           ].join("");
 
           return `
-            <article class="card ${isWarn ? "breaker-warn" : ""}">
+            <article class="card ${isWarn ? "breaker-warn" : ""}" id="card-${escapeHtml(k.id)}">
               <div class="card-meta">
                 <div class="client-line">
                   <span class="client-name">${escapeHtml(k.mandant)}</span>
@@ -2569,7 +2569,7 @@
           const gezogen = state.gezogeneSicherungen && state.gezogeneSicherungen[regelId];
           const pulseClass = letzteAnimationId === regelId ? "pulse-danger" : "";
           return `
-          <div class="list-row ${gezogen ? "tripped" : ""} ${pulseClass}">
+          <div class="list-row ${gezogen ? "tripped" : ""} ${pulseClass}" id="card-${escapeHtml(regelId)}">
             <div class="list-top">
               <span class="list-title">${escapeHtml(r.titel)}</span>
               <span class="stufe-chip ${gezogen ? "s3" : "s1"}">
@@ -3031,6 +3031,13 @@
       bindEvents();
       if (activeTab === "architektur") {
         requestAnimationFrame(zeichneLoopGrafik);
+      }
+      if (letzteAnimationId) {
+        const fokusId = `card-${letzteAnimationId}`;
+        requestAnimationFrame(() => {
+          const el = document.getElementById(fokusId);
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
       }
       letzteAnimationId = null;
     }
