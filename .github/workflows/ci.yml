@@ -1,0 +1,26 @@
+name: Freigabe-Cockpit Prueflauf
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Demo-Daten frisch erzeugen
+        run: python generate_data.py
+
+      - name: 34 Regel- und Sicherheits-Prueffaelle ausfuehren
+        run: python eval_check.py
+
+      - name: 13 echte HTTP- und SQLite-Gate-Szenarien ausfuehren
+        run: python demo_connector.py

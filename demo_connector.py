@@ -1,4 +1,4 @@
-"""Echter Ende-zu-Ende-Durchlauf fuer Scheibe 1 (Google-Ads-Mini-Connector gegen lokales HTTP-Gate).
+"""Echter Ende-zu-Ende-Durchlauf (Google-Ads-Mini-Connector gegen lokales HTTP-Gate)."""
 
 Startet gate_server.py lokal auf einem freien Port mit frischer SQLite-DB + audit.jsonl
 und beweist alle 10 Sicherheits-Szenarien live ueber echte HTTP-Aufrufe (0 externe Pakete):
@@ -166,7 +166,7 @@ def laufe_connector_durchlauf() -> int:
             )
             check("S7 Replay desselben Tickets geblockt", c7 == 409 and r7.get("error") == "replay_blocked", f"HTTP {c7} ({r7.get('error')})")
 
-            # 8. TOCTOU-Angriff: Ticket fuer 130 EUR, Laufzeit aendert heimlich auf 1300 EUR -> 403
+            # 8. TOCTOU-Angriff (auf zweiter Kampagne winter-spa-tirol): Ticket fuer 130 EUR, Laufzeit aendert heimlich auf 1300 EUR -> 403
             _, p8 = _http_post(
                 f"{base}/v1/proposals",
                 {
@@ -174,7 +174,7 @@ def laufe_connector_durchlauf() -> int:
                     "idempotency_key": "idem-toctou-130",
                     "mandant_id": "alpenblick-hotel",
                     "tool_name": "google_ads.set_budget",
-                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 130},
+                    "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 130},
                     "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
                 },
                 token=DEMO_AGENT_TOKEN,
@@ -189,7 +189,7 @@ def laufe_connector_durchlauf() -> int:
                 {
                     "mandant_id": "alpenblick-hotel",
                     "tool_name": "google_ads.set_budget",
-                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 1300},
+                    "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 1300},
                     "ticket": d8.get("ticket"),
                 },
                 token=DEMO_AGENT_TOKEN,
@@ -204,7 +204,7 @@ def laufe_connector_durchlauf() -> int:
                     "idempotency_key": "idem-expired-135",
                     "mandant_id": "alpenblick-hotel",
                     "tool_name": "google_ads.set_budget",
-                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 135},
+                    "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 135},
                     "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
                 },
                 token=DEMO_AGENT_TOKEN,
@@ -219,7 +219,7 @@ def laufe_connector_durchlauf() -> int:
                 {
                     "mandant_id": "alpenblick-hotel",
                     "tool_name": "google_ads.set_budget",
-                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 135},
+                    "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 135},
                     "ticket": d9.get("ticket"),
                 },
                 token=DEMO_AGENT_TOKEN,
@@ -234,7 +234,7 @@ def laufe_connector_durchlauf() -> int:
                     "idempotency_key": "idem-witness-145",
                     "mandant_id": "alpenblick-hotel",
                     "tool_name": "google_ads.set_budget",
-                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 145},
+                    "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 145},
                     "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
                 },
                 token=DEMO_AGENT_TOKEN,
@@ -244,13 +244,13 @@ def laufe_connector_durchlauf() -> int:
                 {"decision": "approve", "notiz": "Freigabe vor externer Aenderung"},
                 token=DEMO_REVIEWER_TOKEN,
             )
-            gate.simuliere_externe_aenderung("alpenblick-hotel", "skiurlaub-tirol", 95)
+            gate.simuliere_externe_aenderung("alpenblick-hotel", "winter-spa-tirol", 95)
             c10a, r10a = _http_post(
                 f"{base}/v1/execute",
                 {
                     "mandant_id": "alpenblick-hotel",
                     "tool_name": "google_ads.set_budget",
-                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 145},
+                    "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 145},
                     "ticket": d10.get("ticket"),
                 },
                 token=DEMO_AGENT_TOKEN,
@@ -264,7 +264,7 @@ def laufe_connector_durchlauf() -> int:
                     "idempotency_key": "idem-rej-1",
                     "mandant_id": "alpenblick-hotel",
                     "tool_name": "google_ads.set_budget",
-                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 200},
+                    "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 200},
                     "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
                 },
                 token=DEMO_AGENT_TOKEN,
@@ -281,7 +281,7 @@ def laufe_connector_durchlauf() -> int:
                     "idempotency_key": "idem-rej-2",
                     "mandant_id": "alpenblick-hotel",
                     "tool_name": "google_ads.set_budget",
-                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 200},
+                    "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 200},
                     "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
                 },
                 token=DEMO_AGENT_TOKEN,
@@ -290,6 +290,44 @@ def laufe_connector_durchlauf() -> int:
                 "S10 State-Witness (409) & dauerhafte Ablehnungs-Sperre (403)",
                 c10a == 409 and r10a.get("error") == "agent.precondition_failed" and c_rej == 200 and c_rep == 403,
                 f"Witness=HTTP {c10a} ({r10a.get('error')}), Sperre=HTTP {c_rep} ({r_rep.get('code')})",
+            )
+
+            # 11. Mandanten-Allowlist: unbekannter Mandant -> 403 DENY (Fail-Closed)
+            c11, r11 = _http_post(
+                f"{base}/v1/proposals",
+                {
+                    "vorschlag_id": "ads-cross-tenant-11",
+                    "idempotency_key": "idem-cross-tenant",
+                    "mandant_id": "fremder-kunde-gmbh",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "hauptkampagne", "daily_budget_eur": 100},
+                    "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            check(
+                "S11 Cross-Mandant-Angriff durch Allowlist geblockt",
+                c11 == 403 and r11.get("code") == "mandant_nicht_erlaubt",
+                f"HTTP {c11} ({r11.get('code')})",
+            )
+
+            # 12. 12-Stunden-Google-Ads-Cooldown: zweite Aenderung auf skiurlaub-tirol kurz nach S6 -> 409 DENY
+            c12, r12 = _http_post(
+                f"{base}/v1/proposals",
+                {
+                    "vorschlag_id": "ads-cooldown-hit-12",
+                    "idempotency_key": "idem-cooldown-12",
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 125},
+                    "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            check(
+                "S12 Google-Ads-12h-Budget-Cooldown erzwungen",
+                c12 == 409 and r12.get("code") == "ads_budget_cooldown",
+                f"HTTP {c12} ({r12.get('code')})",
             )
 
             # Audit-Log-Vollstaendigkeit ueber GET /v1/audit pruefen
@@ -306,6 +344,8 @@ def laufe_connector_durchlauf() -> int:
                 "execute.blocked_agent.precondition_failed",
                 "decision.rejected",
                 "proposal.denied_blocked",
+                "proposal.denied_tenant",
+                "proposal.denied_ads_cooldown",
             }
             audit_ok = c_aud == 200 and erwartete_events.issubset(events)
             check(
@@ -318,7 +358,7 @@ def laufe_connector_durchlauf() -> int:
             server.server_close()
 
         bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
-        print(f"\nErgebnis Scheibe 1 (HTTP-Gate + Connector): {bestanden}/{len(ergebnisse)} Szenarien bestanden.")
+        print(f"\nErgebnis (HTTP-Gate + Connector): {bestanden}/{len(ergebnisse)} Szenarien bestanden.")
         return 0 if bestanden == len(ergebnisse) else 1
 
 

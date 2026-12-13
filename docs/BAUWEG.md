@@ -9,22 +9,24 @@ Stufe 1 läuft automatisch und erscheint gebündelt im Wochen-Sammelbericht. Das
 Stufe 2 verlangt genau einen Klick oder eine kurze Auflage, die der Agent bei gleichem Umfang ohne zweiten Klick umsetzt. Das gilt für Änderungen mit Außenwirkung an Kunden oder auf Websites und für ungetestete Entwürfe.
 Stufe 3 verlangt einen Klick plus eine kurze schriftliche Begründung. Das gilt immer dann, wenn Geld im Spiel ist oder eine Aktion nicht einfach rückgängig gemacht werden kann. Fehlt eine Risikoangabe ganz, stuft das System sicherheitshalber auf Stufe 3 hoch.
 
-## 3. Warum Python, JSON und eine statische Oberfläche
-Ich wollte keinen offenen API-Schlüssel im Browser und keinen unnötigen Server für eine Demo.
-Deshalb trenne ich das Projekt in vier klare Teile.
-Die Datei `rules.py` enthält nur reine Entscheidungsregeln ohne Dateien und ohne Oberfläche.
-Die Datei `eval_check.py` prüft diese Regeln mit 22 festen Prüffällen in unter einer Sekunde, einschließlich Fail-Closed bei fehlenden Risikofeldern, Schutz gegen Herabstufung von Stufe 3, Observe-Schwelle, gezielter Notbremse und Freigaben mit Auflage.
-Die Datei `generate_data.py` schickt die erfundenen Beispiel-Fälle durch `rules.py` und schreibt `data/cockpit.json`.
-Die Datei `index.html` liest dieses JSON, zeigt oben nur die offenen Entscheidungen und speichert Klicks in der Demo lokal im Browser. Im echten Betrieb würde an dieser Stelle eine kleine Datenbank hinter einem Webhook oder MCP-Tool sitzen.
+## 3. Warum Python, JSON, SQLite und eine statische Oberfläche
+Ich wollte keinen offenen API-Schlüssel im Browser und keine Installations-Hürde beim Prüfen.
+Deshalb läuft das gesamte Projekt mit reiner Python-Standardbibliothek und trennt die Aufgaben sauber.
+Die Datei `rules.py` enthält nur reine Entscheidungsregeln inklusive Mandanten-Allowlist, 12-Stunden-Budget-Cooldown und De-Indexierungs-Schutz.
+Die Datei `handoff.py` versiegelt Freigaben mit kanonischem JSON, SHA-256, HMAC-SHA256, Ablaufzeit und State-Witness-Hash gegen nachträgliche Änderungen.
+Die Dateien `gate_core.py`, `gate_server.py` und `demo_connector.py` bilden das lokale HTTP- und SQLite-Durchsetzungs-Gate mit getrennten Rollen-Tokens, atomarem Einmal-Verbrauch und append-only `audit.jsonl`.
+Die Datei `eval_check.py` prüft 34 feste Prüffälle inklusive Positiv- und Negativ-Pärchen sowie gezielter Angriffs-Tests auf `handoff.py`.
+Die Datei `generate_data.py` erzeugt parallel das statische JSON für `index.html`, damit die Oberfläche auf GitHub Pages jederzeit ohne Server sofort klickbar bleibt.
 
-## 4. Datenqualität, Observe Mode und Outer Loop
+## 4. Datenqualität, Observe Mode und ehrlicher Outer Loop
 In Berichten trenne ich fehlende Daten streng von einer echten Null. Fällt eine Schnittstelle drei Tage aus, steht im Bericht ausdrücklich, dass Daten fehlen, statt einen falschen Einbruch zu behaupten.
-Jede Freigabe wandert mit Diff, Zeitpunkt und Notiz ins Protokoll und erhält eine automatische Wiedervorlage nach 7 oder 14 Tagen. So bleibt jede Entscheidung mit Vorher- und Nachher-Werten sichtbar. Zwei Kennzahlen über dem Cockpit zeigen zusätzlich, wie oft der Mensch der Empfehlung folgt und wie oft sich die Zielzahl danach wirklich verbessert.
+Jede Freigabe wandert mit Diff, Zeitpunkt und Notiz ins Protokoll und erhält eine automatische Wiedervorlage nach 7 oder 14 Tagen. Diese kurze Nachprüfung nutze ich bewusst als Schadens- und Anomalie-Frühwarnung (Tracking-Ausfall, Indexierungsverlust, Budget-Ausreißer) und nicht als blinden Kausal-Erfolgsbeweis. Kein Sprachmodell darf deshalb `rules.py` automatisch umschreiben.
+Auf den Karten stehen roher Diff, Vorab-Prüfung (`validate_only`) und harte Zahlen absichtlich vor der Empfehlung des Agenten, damit überzeugende Prosa niemanden zum blinden Abnicken verleitet.
 Neue Automatik-Regeln schalte ich nie blind live. Sie fahren zuerst im Observe Mode auf Stufe 2 mit und schreiben still ihr Schatten-Urteil an jede Karte. Erst bei 20 von 20 Übereinstimmungen ohne Abweichung schlägt das Cockpit die Scharfschaltung auf Stufe 1 vor. Tritt später im Sammelbericht ein echter Fehler auf, zieht eine gezielte Notbremse nur diese eine Regel zurück auf Stufe 2 und legt einen neuen Vorfall-Prüffall an, während alle Nachbar-Regeln ungestört weiterlaufen.
 
-## 5. Entwicklung in zwei Ausbaustufen und was bewusst fehlt
-Ich habe das Cockpit absichtlich in zwei klaren Stufen aufgebaut statt alles auf einmal zu mischen. Version 1 legte das Grundgerüst mit den drei Risikostufen, Fail-Closed auf Stufe 3, 17 Prüffällen, Diff und 7-Tage-Nachprüfung. In Version 2 kamen nach dem eigenen Durchklicken der Observe Mode, die gezielte Notbremse im Sammelbericht, Freigaben mit Auflage, das 4-Tabellen-Modell und 5 weitere Prüffälle dazu.
-Bewusst weggelassen habe ich echte Schnittstellen, einen Login, eine Live-KI im Browser und echte Kundendaten. Alle Mandanten, Pakete und Messwerte sind frei erfunden.
+## 5. Entwicklung in drei Ausbaustufen und was bewusst fehlt
+Ich habe das Cockpit absichtlich in drei klaren Ausbaustufen aufgebaut statt alles auf einmal zu mischen. Version 1 legte das Grundgerüst mit den drei Risikostufen, Fail-Closed auf Stufe 3, 17 Prüffällen, Diff und 7-Tage-Nachprüfung. In Version 2 kamen nach dem eigenen Durchklicken der Observe Mode, die gezielte Notbremse im Sammelbericht, Freigaben mit Auflage, das 4-Tabellen-Modell und 5 weitere Prüffälle dazu. In Version 3 schloss ich die Durchsetzungs-Lücke durch das kryptografische HMAC-Gate (`handoff.py`), das lokale HTTP- und SQLite-Gate (`gate_core.py`, `gate_server.py`, `demo_connector.py`), vier Agentur-Schutzregeln, die Diff-zuerst-Oberfläche und eine sichtbare GitHub-Actions-Prüfung.
+Bewusst weggelassen habe ich eigenes Enterprise-IAM, echte Produktions-API-Keys, Live-KI-Aufrufe im Browser und echte Kundendaten. Alle Mandanten, Pakete und Messwerte sind frei erfunden.
 
 ## 6. So würde es im echten Betrieb weitergehen
 Das bisherige System läuft bewusst schlank als statische Demo ohne offenen API-Schlüssel. Wenn ich dieses Cockpit im nächsten Schritt in den echten Betrieb überführen würde, sähe die Anbindung so aus.

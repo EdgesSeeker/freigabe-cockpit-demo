@@ -386,7 +386,12 @@ def baue_demo_daten() -> dict:
             geblockte_wiederholungen += 1
             continue
         risiko = bewerte_risiko(fall["risiko_faktoren"])
-        karten.append({**fall, "risiko": risiko})
+        vorpruefung = (
+            "validate_only OK · 12h-Cooldown frei · Mandanten-Allowlist OK"
+            if fall["id"] == "ads-budget-alpenblick"
+            else "Mandanten-Allowlist OK · Staging-Entwurf (kein Live-Schreibzugriff)"
+        )
+        karten.append({**fall, "risiko": risiko, "vorpruefung": vorpruefung})
 
     sammelbericht = []
     for item in roh_routine:
@@ -396,9 +401,9 @@ def baue_demo_daten() -> dict:
     return {
         "meta": {
             "titel": "Freigabe-Cockpit",
-            "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 22 automatische Prüffälle in eval_check.py.",
+            "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 34 automatische Prüffälle in eval_check.py.",
             "erzeugt_am": "2026-12-13",
-            "prueffaelle_anzahl": 22,
+            "prueffaelle_anzahl": 34,
             "geblockte_wiederholungen": geblockte_wiederholungen,
         },
         "abgelehnte_ids": abgelehnte_ids,

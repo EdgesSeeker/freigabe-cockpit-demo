@@ -3,8 +3,8 @@ Reine Entscheidungs- und Prüfregeln für das Freigabe-Cockpit.
 
 Architektur-Prinzip:
 Diese Datei enthält nur reine Logik (keine Dateien, kein Netzwerk, keine UI).
-Dadurch prüft eval_check.py alle 22 Prüffälle direkt und reproduzierbar gegen
-dieselbe Wahrheit, die auch der Daten-Generator nutzt.
+Dadurch prüft eval_check.py alle 34 Prüffälle direkt und reproduzierbar gegen
+dieselbe Wahrheit, die auch Daten-Generator und HTTP-Gate nutzen.
 """
 
 from typing import Any, Optional
@@ -41,6 +41,8 @@ def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
         gruende.append("verändert Budget oder löst Kosten aus")
     if fall["unumkehrbar"]:
         gruende.append("lässt sich nicht einfach rückgängig machen")
+    if fall.get("deindexierungs_risiko"):
+        gruende.append("kann Seiten aus dem Suchindex entfernen (z. B. noindex, robots.txt oder Redirect-Import)")
 
     if gruende:
         if fall.get("fehler"):
@@ -272,4 +274,85 @@ def berechne_agenten_score(protokoll: list[dict[str, Any]]) -> dict[str, Any]:
         "nachgeprueft_gesamt": len(nachgeprueft),
         "messwert_verbessert_anzahl": verbessert,
         "wirkung_pct": wirkung_pct,
+    }
+
+
+def pruefe_mandanten_allowlist(
+    mandant_id: str,
+    erlaubte_mandanten: list[str] | tuple[str, ...] | set[str] | None,
+) -> dict[str, Any]:
+    """Prüft Fail-Closed, ob ein Mandant für diesen Agenten überhaupt freigegeben ist."""
+    ziel = (mandant_id or "").strip().lower()
+    if not ziel or not erlaubte_mandanten:
+        return {
+            "erlaubt": False,
+            "status_code": 403,
+            "code": "mandant_nicht_erlaubt",
+            "grund": "Mandanten-Allowlist leer oder Mandant fehlt (Fail-Closed blockiert).",
+        }
+    normalisiert = {(m or "").strip().lower() for m in erlaubte_mandanten if (m or "").strip()}
+    if ziel not in normalisiert:
+        return {
+            "erlaubt": False,
+            "status_code": 403,
+            "code": "mandant_nicht_erlaubt",
+            "grund": f"Mandant '{mandant_id}' steht nicht in der Allowlist dieses Agenten.",
+        }
+    return {
+        "erlaubt": True,
+        "status_code": 200,
+        "code": "ok",
+        "grund": "Mandant ist in der Allowlist zugelassen.",
+    }
+
+
+def pruefe_ads_budget_cooldown(
+    letzte_aenderung_vor_stunden: Optional[float],
+    mindest_stunden: float = 12.0,
+) -> dict[str, Any]:
+    """Erzwingt den 12-Stunden-Cooldown zwischen zwei Google-Ads-Budget-Änderungen."""
+    if letzte_aenderung_vor_stunden is None:
+        return {
+            "erlaubt": True,
+            "status_code": 200,
+            "code": "ok",
+            "grund": "Keine vorherige Budget-Änderung bekannt, Cooldown frei.",
+        }
+    if letzte_aenderung_vor_stunden < 0 or letzte_aenderung_vor_stunden < mindest_stunden:
+        rest = max(0.0, round(mindest_stunden - max(0.0, letzte_aenderung_vor_stunden), 1))
+        return {
+            "erlaubt": False,
+            "status_code": 409,
+            "code": "ads_budget_cooldown",
+            "grund": (
+                f"Google-Ads-Cooldown aktiv: letzte Budget-Änderung erst vor "
+                f"{round(max(0.0, letzte_aenderung_vor_stunden), 1)} Stunden (mind. {int(mindest_stunden)} h, noch ca. {rest} h)."
+            ),
+        }
+    return {
+        "erlaubt": True,
+        "status_code": 200,
+        "code": "ok",
+        "grund": f"Cooldown erfüllt ({round(letzte_aenderung_vor_stunden, 1)} h >= {int(mindest_stunden)} h).",
+    }
+
+
+def pruefe_validate_only_ergebnis(
+    validate_only_ok: Optional[bool],
+    fehler_text: str = "",
+) -> dict[str, Any]:
+    """Prüft Fail-Closed, ob der vorgeschaltete Plattform-Trockenlauf bestanden wurde."""
+    if validate_only_ok is True:
+        return {
+            "erlaubt": True,
+            "status_code": 200,
+            "code": "ok",
+            "grund": "Plattform-Trockenlauf (validate_only) erfolgreich bestanden.",
+        }
+    grund = fehler_text.strip() or "Plattform-Trockenlauf (validate_only) fehlgeschlagen oder fehlt."
+    return {
+        "erlaubt": False,
+        "status_code": 400,
+        "code": "validate_only_failed",
+        "grund": grund,
     }

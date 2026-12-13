@@ -513,12 +513,27 @@
       line-height: 1.45;
     }
 
-    /* V1 -> V2 Ausbaustufen-Vergleich im Architektur-Tab */
+    /* V1 -> V2 -> V3 Ausbaustufen-Vergleich im Architektur-Tab */
     .version-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       gap: 12px;
       margin-bottom: 20px;
+    }
+
+    .preflight-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ok);
+      background: var(--ok-soft);
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      font-family: var(--font);
     }
 
     .version-card {
@@ -1372,7 +1387,7 @@
     <main id="view-container"></main>
 
     <footer>
-      <span>Logik in <code>rules.py</code>, Daten aus <code>generate_data.py</code>, <span id="footer-eval-count">22 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
+      <span>Logik in <code>rules.py</code> &amp; <code>handoff.py</code>, lokales Gate in <code>demo_connector.py</code>, <span id="footer-eval-count">34 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
       <span>Keine Live-KI und kein API-Schlüssel im Browser.</span>
     </footer>
   </div>
@@ -1838,7 +1853,7 @@
               <span class="tile-arrow">Öffnen</span>
             </div>
             <div class="tile-title">Fällige Nachprüfung</div>
-            <div class="tile-desc">Vor 7 Tagen freigegebene Entscheidung kommt automatisch mit Vorher- und Nachher-Messwerten zurück.</div>
+            <div class="tile-desc">Schadens- und Anomalie-Frühwarnung nach 7 oder 14 Tagen (Vorher-Nachher-Check statt blindem Erfolgsbeweis).</div>
           </button>
 
           <button class="nav-tile" type="button" data-goto="routine">
@@ -2011,28 +2026,34 @@
               ${datenHinweis}
               ${observeBlock}
 
+              <div class="diff-box open" id="diff-${escapeHtml(k.id)}">
+                ${k.vorpruefung ? `<div class="preflight-strip"><span>Vorab-Prüfung: ${escapeHtml(k.vorpruefung)}</span><span>Diff zuerst (Anti-Überredung)</span></div>` : ""}
+                <div class="diff-file">${escapeHtml(k.diff.datei)}</div>
+                ${diffLines}
+              </div>
+
               <div class="facts">
-                <div class="fact-row">
-                  <span class="fact-label">Befund</span>
-                  <p class="fact-text">${escapeHtml(k.was_getan)}</p>
-                </div>
                 <div class="fact-row">
                   <span class="fact-label">Konkrete Änderung</span>
                   <p class="fact-text primary">${escapeHtml(k.was_freizugeben)}</p>
                 </div>
                 <div class="fact-row">
-                  <span class="fact-label">Empfehlung</span>
-                  <p class="fact-text">${escapeHtml(k.empfehlung_text)}</p>
+                  <span class="fact-label">Befund</span>
+                  <p class="fact-text">${escapeHtml(k.was_getan)}</p>
                 </div>
                 <div class="fact-row">
                   <span class="fact-label">Risiko-Grund</span>
-                  <p class="fact-text">${escapeHtml(k.risiko.begruendung)} (${escapeHtml(k.agent)}, Wiedervorlage am ${escapeHtml(k.nachpruefung_datum)})</p>
+                  <p class="fact-text">${escapeHtml(k.risiko.begruendung)} (${escapeHtml(k.agent)}, Frühwarnung am ${escapeHtml(k.nachpruefung_datum)})</p>
+                </div>
+                <div class="fact-row">
+                  <span class="fact-label">Agenten-Empfehlung</span>
+                  <p class="fact-text">${escapeHtml(k.empfehlung_text)}</p>
                 </div>
               </div>
 
               <div class="tools-row">
                 <button class="inline-link" type="button" data-report="${escapeHtml(k.id)}">Agenten-Bericht (Quellen und Verlauf)</button>
-                <button class="inline-link" type="button" data-diff="${escapeHtml(k.id)}">Diff anzeigen</button>
+                <button class="inline-link" type="button" data-diff="${escapeHtml(k.id)}">Diff ausblenden</button>
                 ${!isS3 ? `<button class="inline-link" type="button" data-auflage-toggle="${escapeHtml(k.id)}">Mit Auflage freigeben</button>` : ""}
               </div>
 
@@ -2048,11 +2069,6 @@
                   <p style="margin-bottom: 0;">${escapeHtml(k.bericht.begruendung_lang)}</p>
                 </div>
               ` : ""}
-
-              <div class="diff-box" id="diff-${escapeHtml(k.id)}">
-                <div class="diff-file">${escapeHtml(k.diff.datei)}</div>
-                ${diffLines}
-              </div>
 
               ${isS3 ? `
               <div class="note-box open" id="note-box-${escapeHtml(k.id)}">
@@ -2172,7 +2188,7 @@
                 <span class="client-name">${escapeHtml(r.mandant)}</span>
                 <span class="client-pkg">${escapeHtml(r.paket)}</span>
               </div>
-              <span class="stufe-chip s1">Wiedervorlage nach 7 Tagen</span>
+              <span class="stufe-chip s1">Frühwarn-Check nach 7 Tagen</span>
             </div>
 
             <h2 class="card-title">${escapeHtml(r.titel)}</h2>
@@ -2369,9 +2385,9 @@
           <article class="card">
             <div class="card-meta">
               <span class="client-name">Mein Bauweg vor dem Code</span>
-              <span class="stufe-chip s2">Version 1 → Version 2</span>
+              <span class="stufe-chip s2">Version 1 → Version 2 → Version 3</span>
             </div>
-            <h2 class="card-title">Wie dieses Cockpit in zwei Ausbaustufen entstanden ist</h2>
+            <h2 class="card-title">Wie dieses Cockpit in drei Ausbaustufen entstanden ist</h2>
 
             <div class="version-grid">
               <div class="version-card">
@@ -2381,21 +2397,33 @@
                 </div>
                 <ul class="version-list">
                   <li>3 Risikostufen in <code>rules.py</code>, Fail-Closed auf Stufe 3</li>
-                  <li>Fehlende Daten streng von 0 getrennt, Sperre gegen Wiederholungen</li>
-                  <li>Diff, Agenten-Bericht, 7-Tage-Nachprüfung und Übergabe-JSON</li>
+                  <li>Fehlende Daten streng von 0 getrennt, Ablehnungs-Sperre</li>
+                  <li>Diff, Agenten-Bericht und 7-Tage-Nachprüfung</li>
                   <li>17 feste Prüffälle in <code>eval_check.py</code></li>
                 </ul>
               </div>
-              <div class="version-card current">
+              <div class="version-card">
                 <div class="version-head">
                   <span class="version-title">Version 2 · Lernende Automatik</span>
-                  <span class="stufe-chip s2">Aktueller Stand</span>
+                  <span class="stufe-chip s1">Ausgebaut</span>
                 </div>
                 <ul class="version-list">
                   <li>Observe Mode (20/20 Probefahrt vor Stufe 1)</li>
                   <li>Gezielte Notbremse im Sammelbericht (bremst nur 1 Regel)</li>
                   <li>Freigabe mit direkter Auflage ohne zweiten Klick</li>
-                  <li>4-Tabellen-Datenmodell und ${anzahlPrueffaelle} automatische Prüffälle</li>
+                  <li>4-Tabellen-Datenmodell und 22 Prüffälle</li>
+                </ul>
+              </div>
+              <div class="version-card current">
+                <div class="version-head">
+                  <span class="version-title">Version 3 · Echtes Schloss</span>
+                  <span class="stufe-chip s2">Aktueller Stand</span>
+                </div>
+                <ul class="version-list">
+                  <li><code>handoff.py</code> mit HMAC-Siegel, Ablaufzeit und State-Witness</li>
+                  <li>Lokales HTTP/SQLite-Gate + <code>403</code>-Connector (0 externe Pakete)</li>
+                  <li>4 Agentur-Fallen (Allowlist, 12h-Cooldown, <code>noindex</code>, Diff zuerst)</li>
+                  <li>${anzahlPrueffaelle} Prüffälle + 13 HTTP-Szenarien in GitHub Actions CI</li>
                 </ul>
               </div>
             </div>
@@ -2491,8 +2519,8 @@
 
             <div class="facts">
               <div class="fact-row">
-                <span class="fact-label">Reine Logik</span>
-                <p class="fact-text"><code>rules.py</code> kennt weder Browser noch Netzwerk. Deshalb prüft <code>eval_check.py</code> alle ${anzahlPrueffaelle} Prüffälle in unter einer Sekunde gegen genau dieselbe Wahrheit.</p>
+                <span class="fact-label">Reine Logik &amp; Echtes Gate</span>
+                <p class="fact-text"><code>rules.py</code> und <code>handoff.py</code> laufen mit 0 externen Paketen. <code>python eval_check.py</code> prüft ${anzahlPrueffaelle} Fälle (inkl. Positiv-/Negativ-Pärchen und TOCTOU-Angriffen), und <code>python demo_connector.py</code> fährt 13 echte HTTP-/SQLite-Szenarien samt append-only <code>audit.jsonl</code> durch.</p>
               </div>
               <div class="fact-row">
                 <span class="fact-label">Kein API-Key im Browser</span>
@@ -2505,7 +2533,7 @@
             </div>
 
             <div class="faq-section">
-              <div class="faq-heading">Vier Technik-Fragen für den Produktivbetrieb</div>
+              <div class="faq-heading">Fünf Technik-Fragen für den Produktivbetrieb</div>
               <details class="faq-item">
                 <summary>Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen?</summary>
                 <p class="faq-body">Im echten Betrieb schätzt kein Agent sein eigenes Risiko ein. Jeder angebundene Konnektor und jedes Werkzeug wird beim Anschließen einmal fest einer Risikoklasse zugeordnet, zum Beispiel setzt <code>google_ads.set_budget</code> im Workflow immer <code>kostet_geld</code> auf wahr. Fehlt bei einem neuen Werkzeug diese Zuordnung, greift <code>rules.py</code> sicherheitshalber sofort mit Stufe 3.</p>
@@ -2521,6 +2549,10 @@
               <details class="faq-item">
                 <summary>Wie wächst Stufe 1 sicher und was passiert bei einem echten Fehler?</summary>
                 <p class="faq-body">Jede neue Automatik-Regel fährt zuerst im Observe Mode mit, rechnet still ihr Schatten-Urteil und wird erst nach 20 von 20 Treffern ohne Abweichung zur Scharfschaltung vorgeschlagen. Tritt später im Sammelbericht ein echter Fehler auf, zieht die Notbremse wie eine einzelne Sicherung genau diese eine Regel zurück auf Stufe 2 und legt einen neuen Vorfall-Prüffall an, während alle Nachbar-Regeln weiterlaufen.</p>
+              </details>
+              <details class="faq-item">
+                <summary>Warum ist die 7- oder 14-Tage-Nachprüfung eine Frühwarnung und kein automatischer Erfolgs-Optimizer?</summary>
+                <p class="faq-body">Kurzfristige 7-Tage-Zahlen beweisen bei Ads, SEO oder GEO noch keinen kausalen Erfolg, zeigen aber sofort akute Schäden wie Tracking-Ausfälle, Indexierungsverlust oder Budget-Ausreißer. Deshalb schreibt kein Sprachmodell blind <code>rules.py</code> um; echte Fehler werden stattdessen als Positiv- und Negativ-Prüffall ergänzt und per Pull Request gegen das Protokoll getestet.</p>
               </details>
             </div>
           </article>

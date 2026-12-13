@@ -20,11 +20,19 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from handoff import erzeuge_payload_hash, erzeuge_state_witness, pruefe_ticket, signiere_ticket
-from rules import bewerte_risiko, darf_vorgeschlagen_werden, pruefe_freigabe_entscheidung
+from rules import (
+    bewerte_risiko,
+    darf_vorgeschlagen_werden,
+    pruefe_ads_budget_cooldown,
+    pruefe_freigabe_entscheidung,
+    pruefe_mandanten_allowlist,
+    pruefe_validate_only_ergebnis,
+)
 
 DEMO_AGENT_TOKEN = "demo-agent-readonly-token-01"
 DEMO_REVIEWER_TOKEN = "demo-reviewer-approver-token-99"
 DEMO_HMAC_SECRET = "demo-server-only-hmac-secret-key-2026"
+DEFAULT_ERLAUBTE_MANDANTEN = ("alpenblick-hotel", "bergwerk-sport")
 
 
 class FreigabeGate:
@@ -38,12 +46,14 @@ class FreigabeGate:
         agent_token: str = DEMO_AGENT_TOKEN,
         reviewer_token: str = DEMO_REVIEWER_TOKEN,
         hmac_secret: str = DEMO_HMAC_SECRET,
+        erlaubte_mandanten: tuple[str, ...] = DEFAULT_ERLAUBTE_MANDANTEN,
     ) -> None:
         self.db_pfad = Path(db_pfad)
         self.audit_pfad = Path(audit_pfad)
         self.agent_token = agent_token
         self.reviewer_token = reviewer_token
         self.hmac_secret = hmac_secret
+        self.erlaubte_mandanten = erlaubte_mandanten
         self._init_db()
 
     @contextmanager
@@ -109,22 +119,41 @@ class FreigabeGate:
                 """
             )
 
-            # Simuliertes Start-Konto fuer den Google-Ads-Connector (Alpenblick Hotel)
-            start_key = "alpenblick-hotel:skiurlaub-tirol"
-            start_state = {
-                "mandant_id": "alpenblick-hotel",
-                "campaign_id": "skiurlaub-tirol",
-                "campaign_status": "ENABLED",
-                "daily_budget_eur": 80,
-                "currency": "EUR",
-            }
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO target_state (resource_key, mandant_id, state_json, updated_at)
-                VALUES (?, ?, ?, ?)
-                """,
-                (start_key, "alpenblick-hotel", json.dumps(start_state), int(time.time())),
-            )
+            # Simulierte Start-Konten fuer den Google-Ads-Connector (Alpenblick Hotel)
+            start_eintraege = [
+                (
+                    "alpenblick-hotel:skiurlaub-tirol",
+                    "alpenblick-hotel",
+                    {
+                        "mandant_id": "alpenblick-hotel",
+                        "campaign_id": "skiurlaub-tirol",
+                        "campaign_status": "ENABLED",
+                        "daily_budget_eur": 80,
+                        "currency": "EUR",
+                        "last_budget_change_at": None,
+                    },
+                ),
+                (
+                    "alpenblick-hotel:winter-spa-tirol",
+                    "alpenblick-hotel",
+                    {
+                        "mandant_id": "alpenblick-hotel",
+                        "campaign_id": "winter-spa-tirol",
+                        "campaign_status": "ENABLED",
+                        "daily_budget_eur": 60,
+                        "currency": "EUR",
+                        "last_budget_change_at": None,
+                    },
+                ),
+            ]
+            for s_key, s_mandant, s_state in start_eintraege:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO target_state (resource_key, mandant_id, state_json, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (s_key, s_mandant, json.dumps(s_state), int(time.time())),
+                )
 
     def _log_audit(
         self,
@@ -258,6 +287,19 @@ class FreigabeGate:
         if not mandant_id or not tool_name or not vorschlag_id or not isinstance(args, dict):
             return 400, {"error": "bad_request", "grund": "Pflichtfelder mandant_id, tool_name, vorschlag_id oder args fehlen."}
 
+        # 0. Mandanten-Allowlist (Fail-Closed gegen Mandanten-Verwechslung)
+        mandant_check = pruefe_mandanten_allowlist(mandant_id, self.erlaubte_mandanten)
+        if not mandant_check["erlaubt"]:
+            self._log_audit(
+                event="proposal.denied_tenant",
+                status_code=403,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"mandant_id": mandant_id, "vorschlag_id": vorschlag_id, "grund": mandant_check["grund"]},
+                jetzt_ts=now,
+            )
+            return 403, {"outcome": "DENY", "code": mandant_check["code"], "grund": mandant_check["grund"]}
+
         with self._connect() as conn:
             # 1. Idempotenz-Check gegen Doppel-Einreichung
             vorhanden = conn.execute(
@@ -295,23 +337,40 @@ class FreigabeGate:
         # 3. Risiko ueber rules.py einstufen (Fail-Closed bei fehlenden Risikofeldern!)
         risiko = bewerte_risiko(risiko_faktoren if isinstance(risiko_faktoren, dict) else {})
 
-        # 4. Ausgangszustand lesen & Dry-Run (validate_only) ausfuehren
+        # 4. Ausgangszustand lesen, 12h-Google-Ads-Cooldown & Dry-Run (validate_only) pruefen
         campaign_id = str(args.get("campaign_id", "skiurlaub-tirol"))
         ziel_zustand = self.lese_ziel_zustand(mandant_id, campaign_id)
+
+        if tool_name == "google_ads.set_budget":
+            letzte_ts = ziel_zustand.get("last_budget_change_at")
+            stunden_her = ((now - int(letzte_ts)) / 3600.0) if letzte_ts is not None else None
+            cooldown = pruefe_ads_budget_cooldown(stunden_her, mindest_stunden=12.0)
+            if not cooldown["erlaubt"]:
+                self._log_audit(
+                    event="proposal.denied_ads_cooldown",
+                    status_code=409,
+                    akteur_rolle=rolle,
+                    akteur_id=akteur_id,
+                    details={"mandant_id": mandant_id, "campaign_id": campaign_id, "grund": cooldown["grund"]},
+                    jetzt_ts=now,
+                )
+                return 409, {"outcome": "DENY", "code": cooldown["code"], "grund": cooldown["grund"]}
+
         dry_run = self._google_ads_validate_only(ziel_zustand, args) if tool_name == "google_ads.set_budget" else {
             "validate_only_ok": True,
             "hinweis": "Trockenlauf bestanden.",
         }
-        if not dry_run.get("validate_only_ok"):
+        dry_check = pruefe_validate_only_ergebnis(dry_run.get("validate_only_ok"), str(dry_run.get("grund", "")))
+        if not dry_check["erlaubt"]:
             self._log_audit(
                 event="proposal.dry_run_failed",
                 status_code=400,
                 akteur_rolle=rolle,
                 akteur_id=akteur_id,
-                details={"vorschlag_id": vorschlag_id, "grund": dry_run.get("grund")},
+                details={"vorschlag_id": vorschlag_id, "grund": dry_check["grund"]},
                 jetzt_ts=now,
             )
-            return 400, {"outcome": "DENY", "code": "validate_only_failed", "validate_only": dry_run}
+            return 400, {"outcome": "DENY", "code": dry_check["code"], "validate_only": dry_run}
 
         witness_hash = erzeuge_state_witness(ziel_zustand)
         proposal_id = f"prop-{uuid.uuid4().hex[:10]}"
@@ -645,6 +704,7 @@ class FreigabeGate:
             neuer_zustand = dict(aktueller_zustand)
             if tool_name == "google_ads.set_budget":
                 neuer_zustand["daily_budget_eur"] = int(args["daily_budget_eur"])
+                neuer_zustand["last_budget_change_at"] = now
                 if neuer_zustand.get("campaign_status") == "NEW":
                     neuer_zustand["campaign_status"] = "PAUSED"
             key = f"{mandant_id}:{campaign_id}"

@@ -2,9 +2,9 @@
 window.COCKPIT_DATA = {
   "meta": {
     "titel": "Freigabe-Cockpit",
-    "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 22 automatische Prüffälle in eval_check.py.",
+    "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 34 automatische Prüffälle in eval_check.py.",
     "erzeugt_am": "2026-12-13",
-    "prueffaelle_anzahl": 22,
+    "prueffaelle_anzahl": 34,
     "geblockte_wiederholungen": 1
   },
   "abgelehnte_ids": [
@@ -61,7 +61,8 @@ window.COCKPIT_DATA = {
         "modus": "klick_mit_notiz",
         "label": "Stufe 3, Klick mit Pflicht-Notiz",
         "begruendung": "Verändert Budget oder löst Kosten aus."
-      }
+      },
+      "vorpruefung": "validate_only OK · 12h-Cooldown frei · Mandanten-Allowlist OK"
     },
     {
       "id": "monatsbericht-nov-alpenblick",
@@ -112,7 +113,8 @@ window.COCKPIT_DATA = {
         "modus": "ein_klick",
         "label": "Stufe 2, Freigabe per Klick",
         "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website."
-      }
+      },
+      "vorpruefung": "Mandanten-Allowlist OK · Staging-Entwurf (kein Live-Schreibzugriff)"
     },
     {
       "id": "geo-faq-bergwerk",
@@ -164,7 +166,8 @@ window.COCKPIT_DATA = {
         "modus": "ein_klick",
         "label": "Stufe 2, Freigabe per Klick",
         "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website."
-      }
+      },
+      "vorpruefung": "Mandanten-Allowlist OK · Staging-Entwurf (kein Live-Schreibzugriff)"
     },
     {
       "id": "observe-alt-texte-alpenblick",
@@ -228,7 +231,8 @@ window.COCKPIT_DATA = {
         "modus": "ein_klick",
         "label": "Stufe 2, Freigabe per Klick",
         "begruendung": "Noch nicht gegen Prüfregeln gelaufen."
-      }
+      },
+      "vorpruefung": "Mandanten-Allowlist OK · Staging-Entwurf (kein Live-Schreibzugriff)"
     }
   ],
   "faellige_nachpruefungen": [
