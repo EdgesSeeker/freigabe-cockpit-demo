@@ -179,42 +179,49 @@
       width: 100%;
     }
 
-    /* Kompakte erledigte Karte direkt am Ort des Klicks */
+    /* Kompakte erledigte Karte direkt am Ort des Klicks (klare 2-Zeilen-Hierarchie) */
     .card-done {
       background: var(--bg-card);
-      border: 1px solid rgba(21, 128, 61, 0.24);
+      border: 1px solid var(--border-default);
       border-radius: var(--radius-card);
       box-shadow: var(--shadow-card);
-      padding: 16px 24px;
+      padding: 18px 22px;
       margin-bottom: 14px;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 12px;
     }
 
     .card-done.rejected {
       border-color: var(--danger-border);
     }
 
-    .card-done-main {
+    .card-done-head {
       display: flex;
-      flex-direction: column;
-      gap: 3px;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
     }
 
-    .card-done-top {
+    .card-done-meta {
       display: flex;
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
     }
 
+    .card-done-main {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
     .card-done-title {
-      font-size: 15.5px;
+      font-size: 16px;
       font-weight: 700;
       color: var(--text-primary);
+      line-height: 1.3;
     }
 
     .card-done-sub {
@@ -368,10 +375,10 @@
     }
 
     .metrics-card {
-      background: var(--bg-card);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
       border-radius: var(--radius-card);
-      box-shadow: var(--shadow-card);
-      padding: 22px 24px;
+      padding: 20px 24px;
     }
 
     .metrics-head {
@@ -470,19 +477,18 @@
     .stufe-chip.s2 { background: var(--marine-soft); color: var(--marine); }
     .stufe-chip.s1 { background: var(--ok-soft); color: var(--ok); }
 
-    /* Ruhige 3-Stufen-Einordnung auf der Übersicht (5-Sekunden-Überblick) */
+    /* Ruhige 3-Stufen-Einordnung direkt in der Hero-Karte (flach, ohne Extra-Kästchen) */
     .stages-strip {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-      margin-bottom: 16px;
+      gap: 20px;
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-subtle);
     }
 
     .stage-pill {
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 14px 16px;
+      padding: 0;
     }
 
     .stage-pill-head {
@@ -492,12 +498,12 @@
       font-size: 13px;
       font-weight: 700;
       color: var(--text-primary);
-      margin-bottom: 5px;
+      margin-bottom: 4px;
     }
 
     .stage-dot {
-      width: 9px;
-      height: 9px;
+      width: 8px;
+      height: 8px;
       border-radius: 999px;
       flex-shrink: 0;
     }
@@ -513,27 +519,157 @@
       line-height: 1.45;
     }
 
+    /* Einklappbarer, skalierbarer Diff-Block direkt über den Fakten (ruhig, neutral, scrollt bei 100 Zeilen) */
+    .diff-details {
+      background: #FAFBFD;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    .diff-summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      background: var(--bg-surface);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      user-select: none;
+    }
+
+    .diff-summary::-webkit-details-marker { display: none; }
+
+    .diff-summary-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .diff-filename {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .diff-stat {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+    }
+
+    .diff-stat .del { color: var(--danger); font-weight: 600; }
+    .diff-stat .add { color: var(--ok); font-weight: 600; }
+
+    .diff-preflight-note {
+      font-size: 12px;
+      color: var(--text-tertiary);
+    }
+
+    .diff-toggle-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--marine);
+      white-space: nowrap;
+    }
+
+    .diff-details[open] .diff-toggle-label .closed-lbl { display: none; }
+    .diff-details:not([open]) .diff-toggle-label .open-lbl { display: none; }
+
+    .diff-body {
+      max-height: 240px;
+      overflow-y: auto;
+      border-top: 1px solid var(--border-subtle);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+    }
+
+    /* V3-Schloss-Prüfstand im Architektur-Tab */
+    .gate-tester-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .gate-pill {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      color: var(--text-primary);
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+    }
+
+    .gate-pill:hover {
+      border-color: var(--marine);
+      color: var(--marine);
+    }
+
+    .gate-pill.active {
+      background: var(--marine);
+      border-color: var(--marine);
+      color: #FFFFFF;
+    }
+
+    .gate-result-box {
+      background: #FAFBFD;
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+
+    .gate-result-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .gate-result-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .gate-result-desc {
+      margin: 0 0 10px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .gate-code-pre {
+      margin: 0;
+      padding: 10px 12px;
+      background: var(--bg-surface);
+      border-radius: var(--radius-sm);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
     /* V1 -> V2 -> V3 Ausbaustufen-Vergleich im Architektur-Tab */
     .version-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 12px;
       margin-bottom: 20px;
-    }
-
-    .preflight-strip {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--ok);
-      background: var(--ok-soft);
-      padding: 6px 12px;
-      border-bottom: 1px solid var(--border-subtle);
-      font-family: var(--font);
     }
 
     .version-card {
@@ -666,10 +802,9 @@
     }
 
     .observe-ready-banner {
-      margin-top: 12px;
       padding: 14px 16px;
-      background: var(--ok-soft);
-      border: 1px solid rgba(21, 128, 61, 0.25);
+      background: #F8FAFC;
+      border: 1px solid var(--border-default);
       border-radius: var(--radius-md);
       display: flex;
       justify-content: space-between;
@@ -680,15 +815,20 @@
 
     .observe-ready-text {
       font-size: 13.5px;
-      color: var(--text-primary);
+      color: var(--text-secondary);
       line-height: 1.45;
       flex: 1 1 260px;
     }
 
     .observe-ready-text strong {
       display: block;
-      color: var(--ok);
+      color: var(--text-primary);
       margin-bottom: 2px;
+    }
+
+    .observe-ready-text .ok-mark {
+      color: var(--ok);
+      margin-right: 4px;
     }
 
     .btn-compact {
@@ -1412,6 +1552,63 @@
       neueVorfallPrueffaelle: 0,
     };
     let letzteAnimationId = null;
+    let aktiverGateTest = "no_ticket";
+
+    const GATE_TEST_SZENARIEN = {
+      no_ticket: {
+        label: "Ohne Siegel schreiben",
+        status: "HTTP 403 · FORBIDDEN",
+        chip: "s3",
+        titel: "Direkter Schreibaufruf ohne HMAC-Freigabe-Siegel blockiert",
+        erklaerung: "Der Agent versucht direkt POST /v1/execute aufzurufen. Weil kein serverseitig signiertes Ticket beiliegt, blockiert gate_core.py sofort Fail-Closed und schreibt einen Eintrag in audit.jsonl.",
+        antwort: {
+          status_code: 403,
+          error: "approval_required",
+          grund: "Schreibaufruf ohne gueltiges HMAC-Freigabe-Siegel hart blockiert (403).",
+          audit_event: "execute.blocked_no_ticket",
+        },
+      },
+      toctou: {
+        label: "TOCTOU (140 → 1.400 EUR)",
+        status: "HTTP 403 · FORBIDDEN",
+        chip: "s3",
+        titel: "Heimliche Parameter-Änderung nach dem Klick erkannt",
+        erklaerung: "Der Reviewer hat 140 EUR freigegeben, zur Laufzeit schickt der Agent 1.400 EUR. handoff.py vergleicht den kanonischen SHA-256-Payload-Hash gegen das HMAC-Siegel – das Siegel platzt sofort.",
+        antwort: {
+          status_code: 403,
+          error: "toctou_parameter_geaendert",
+          freigegeben_budget_eur: 140,
+          laufzeit_budget_eur: 1400,
+          audit_event: "execute.blocked_toctou_parameter_geaendert",
+        },
+      },
+      replay: {
+        label: "Replay (Ticket 2× senden)",
+        status: "HTTP 409 · CONFLICT",
+        chip: "s3",
+        titel: "Zweite Ausführung mit demselben gültigen Ticket abgewiesen",
+        erklaerung: "Beim ersten Lauf hat SQLite in einer BEGIN-IMMEDIATE-Transaktion das Ticket atomar per UPDATE ... WHERE status='APPROVED' auf CONSUMED gesetzt (rowcount = 1). Beim zweiten Lauf liefert derselbe Befehl rowcount = 0.",
+        antwort: {
+          status_code: 409,
+          error: "replay_blocked",
+          sqlite_rowcount: 0,
+          grund: "Freigabe-Ticket wurde bereits einmalig verbraucht (Replay geblockt).",
+          audit_event: "execute.blocked_replay",
+        },
+      },
+      agency: {
+        label: "Fremder Mandant / 12h-Cooldown",
+        status: "HTTP 403 / 409 · DENY",
+        chip: "s3",
+        titel: "Agentur-Schutzregeln greifen vor der Freigabe-Queue",
+        erklaerung: "Ein fremder Mandant fliegt an der Fail-Closed-Allowlist raus (403). Eine zweite Google-Ads-Budget-Änderung innerhalb von 12 Stunden (auch in Großschrift ALPENBLICK-HOTEL) prallt am 12h-Cooldown ab (409).",
+        antwort: {
+          cross_mandant: { status_code: 403, code: "mandant_nicht_erlaubt", mandant_id: "fremder-kunde-gmbh" },
+          ads_cooldown: { status_code: 409, code: "ads_budget_cooldown", mindest_stunden: 12 },
+          audit_events: ["proposal.denied_tenant", "proposal.denied_ads_cooldown"],
+        },
+      },
+    };
 
     function standardState() {
       return {
@@ -1820,20 +2017,20 @@
               Wie ich das gebaut habe
             </button>
           </div>
-        </section>
 
-        <section class="stages-strip" aria-label="Die drei Risikostufen auf einen Blick">
-          <div class="stage-pill">
-            <div class="stage-pill-head"><span class="stage-dot s1"></span>Stufe 1 · Automatisch</div>
-            <p>Umkehrbare Routine läuft still im Wochenbericht. Bei Fehler zieht die Notbremse nur diese Regel zurück auf Stufe 2.</p>
-          </div>
-          <div class="stage-pill">
-            <div class="stage-pill-head"><span class="stage-dot s2"></span>Stufe 2 · 1 Klick oder Auflage</div>
-            <p>Kunden- oder Website-Änderung. Neue Automatik-Regeln fahren hier erst 20 Fälle zur Probe mit (Observe Mode).</p>
-          </div>
-          <div class="stage-pill">
-            <div class="stage-pill-head"><span class="stage-dot s3"></span>Stufe 3 · Pflicht-Notiz</div>
-            <p>Echtes Geld oder nicht rückgängig zu machen. Freigabe ist erst nach kurzer schriftlicher Begründung möglich.</p>
+          <div class="stages-strip" aria-label="Die drei Risikostufen auf einen Blick">
+            <div class="stage-pill">
+              <div class="stage-pill-head"><span class="stage-dot s1"></span>Stufe 1 · Automatisch</div>
+              <p>Umkehrbare Routine läuft still im Wochenbericht. Bei Fehler zieht die Notbremse nur diese Regel zurück auf Stufe 2.</p>
+            </div>
+            <div class="stage-pill">
+              <div class="stage-pill-head"><span class="stage-dot s2"></span>Stufe 2 · 1 Klick oder Auflage</div>
+              <p>Kunden- oder Website-Änderung. Neue Regeln fahren hier erst 20 Fälle im Observe Mode zur Probe mit.</p>
+            </div>
+            <div class="stage-pill">
+              <div class="stage-pill-head"><span class="stage-dot s3"></span>Stufe 3 · Pflicht-Notiz</div>
+              <p>Echtes Geld, nicht rückgängig zu machen oder De-Indexierungs-Risiko. Freigabe erst mit kurzer Begründung.</p>
+            </div>
           </div>
         </section>
 
@@ -1924,9 +2121,9 @@
             let observeBanner = "";
             if (info.observeReif && !istScharf) {
               observeBanner = `
-                <div class="observe-ready-banner ${istFrisch ? "banner-reveal" : ""}" style="width: 100%;">
+                <div class="observe-ready-banner ${istFrisch ? "banner-reveal" : ""}">
                   <div class="observe-ready-text">
-                    <strong><span class="${istFrisch ? "check-pop" : ""}">✓</span> Probefahrt bestanden: 20 von 20 Treffern (100 %)</strong>
+                    <strong><span class="ok-mark ${istFrisch ? "check-pop" : ""}">✓</span>Probefahrt bestanden: 20 von 20 Treffern (100 %)</strong>
                     Die Regel „${escapeHtml(info.regelName)}“ stimmt in allen 20 Fällen mit Ihrer Entscheidung überein und ist bereit für Stufe 1.
                     <div class="observe-bar" style="margin-top: 8px; margin-bottom: 0;">
                       <div class="observe-fill complete ${istFrisch ? "observe-fill-animate" : ""}" style="width: 100%;"></div>
@@ -1939,9 +2136,9 @@
               `;
             } else if (info.observeReif && istScharf) {
               observeBanner = `
-                <div class="observe-ready-banner ${istFrisch ? "banner-reveal" : ""}" style="width: 100%;">
+                <div class="observe-ready-banner ${istFrisch ? "banner-reveal" : ""}">
                   <div class="observe-ready-text">
-                    <strong><span class="${istFrisch ? "check-pop" : ""}">✓</span> Aktiv auf Stufe 1 · läuft ab jetzt still im Sammelbericht</strong>
+                    <strong><span class="ok-mark ${istFrisch ? "check-pop" : ""}">✓</span>Aktiv auf Stufe 1 · läuft ab jetzt still im Sammelbericht</strong>
                     Die Regel „${escapeHtml(info.regelName)}“ wurde im Regel-Motor freigeschaltet und steht bereits mit Notbremse im Sammelbericht.
                   </div>
                   <button class="inline-link" type="button" data-goto="routine">Im Sammelbericht ansehen</button>
@@ -1949,7 +2146,7 @@
               `;
             } else if (info.observeAbweichung) {
               observeBanner = `
-                <div class="data-notice" style="width: 100%; margin-top: 10px; margin-bottom: 0;">
+                <div class="data-notice" style="margin-top: 4px; margin-bottom: 0;">
                   Abweichung zum Schatten-Urteil erfasst (19/20). Die Regel bleibt sicherheitshalber auf Stufe 2 im Observe-Modus.
                 </div>
               `;
@@ -1957,15 +2154,17 @@
 
             return `
               <article class="card-done ${ok ? "" : "rejected"} ${pulseClass}">
-                <div class="card-done-main">
-                  <div class="card-done-top">
+                <div class="card-done-head">
+                  <div class="card-done-meta">
                     <span class="stufe-chip ${ok ? "s1" : "s3"}">${ok ? `<span class="${istFrisch ? "check-pop" : ""}">✓</span> ` : ""}${chipText}</span>
                     <span class="client-name">${escapeHtml(k.mandant)}</span>
-                    <span class="card-done-title">${escapeHtml(k.titel)}</span>
                   </div>
+                  <button class="inline-link" type="button" data-goto="protokoll">Im Protokoll ansehen</button>
+                </div>
+                <div class="card-done-main">
+                  <span class="card-done-title">${escapeHtml(k.titel)}</span>
                   <div class="card-done-sub">${escapeHtml(info.wiedervorlage)}</div>
                 </div>
-                <button class="inline-link" type="button" data-goto="protokoll">Im Protokoll ansehen</button>
                 ${observeBanner}
               </article>
             `;
@@ -1999,7 +2198,7 @@
                       <div class="observe-fill" style="width: ${pct}%;"></div>
                     </div>
                     <div class="observe-sub">
-                      <strong>Schatten-Urteil:</strong> ${escapeHtml(k.observe.schatten_urteil)}. Noch 1 bestätigter Fall, dann schlägt das Cockpit die Scharfschaltung auf Stufe 1 vor.
+                      <strong>Schatten-Urteil:</strong> ${escapeHtml(k.observe.schatten_urteil)}. Neue Automatik-Regeln fahren erst 20 Fälle auf Stufe 2 zur Probe mit – nach diesem letzten Fall schlägt das Cockpit die Scharfschaltung auf Stufe 1 vor.
                     </div>
                   </div>
                 `;
@@ -2026,11 +2225,22 @@
               ${datenHinweis}
               ${observeBlock}
 
-              <div class="diff-box open" id="diff-${escapeHtml(k.id)}">
-                ${k.vorpruefung ? `<div class="preflight-strip"><span>Vorab-Prüfung: ${escapeHtml(k.vorpruefung)}</span></div>` : ""}
-                <div class="diff-file">${escapeHtml(k.diff.datei)}</div>
-                ${diffLines}
-              </div>
+              <details class="diff-details">
+                <summary class="diff-summary">
+                  <span class="diff-summary-left">
+                    <span class="diff-filename">${escapeHtml(k.diff.datei)}</span>
+                    <span class="diff-stat"><span class="del">-${k.diff.entfernt.length}</span> / <span class="add">+${k.diff.hinzugefuegt.length}</span> Zeilen</span>
+                    ${k.vorpruefung ? `<span class="diff-preflight-note">· ${escapeHtml(k.vorpruefung)}</span>` : ""}
+                  </span>
+                  <span class="diff-toggle-label">
+                    <span class="closed-lbl">Diff öffnen ▾</span>
+                    <span class="open-lbl">Diff schließen ▴</span>
+                  </span>
+                </summary>
+                <div class="diff-body">
+                  ${diffLines}
+                </div>
+              </details>
 
               <div class="facts">
                 <div class="fact-row">
@@ -2053,7 +2263,6 @@
 
               <div class="tools-row">
                 <button class="inline-link" type="button" data-report="${escapeHtml(k.id)}">Agenten-Bericht (Quellen und Verlauf)</button>
-                <button class="inline-link" type="button" data-diff="${escapeHtml(k.id)}">Diff ausblenden</button>
                 ${!isS3 ? `<button class="inline-link" type="button" data-auflage-toggle="${escapeHtml(k.id)}">Mit Auflage freigeben</button>` : ""}
               </div>
 
@@ -2309,8 +2518,11 @@
             agent: p.agent,
             entscheidung: p.entscheidung,
             freigegeben_von: "account-team@agentur.example",
-            fassung_hash: `sha256:demo-${p.id.slice(0, 8)}`,
-            signatur_modus: "hmac-sha256 (Produktivbetrieb)",
+            payload_hash: `sha256:demo-${p.id.slice(0, 8)}`,
+            state_witness_hash: `sha256:state-${p.id.slice(0, 6)}`,
+            ticket_expires_at: "UTC+300s (Fail-Closed 410 GONE)",
+            signatur_modus: "hmac-sha256 (handoff.py)",
+            hmac_signature: ok ? `hmac-demo-${p.id.slice(0, 10)}` : null,
             ausfuehren_erlaubt: ok,
             gesperrt_gegen_wiederholung: Boolean(p.gesperrt),
             notiz: p.notiz,
@@ -2380,8 +2592,39 @@
         2
       );
 
+      const gateSz = GATE_TEST_SZENARIEN[aktiverGateTest] || GATE_TEST_SZENARIEN.no_ticket;
       return `
         <div class="focus-wrap">
+          <article class="card">
+            <div class="card-meta">
+              <span class="client-name">V3-Schloss-Prüfstand (handoff.py + gate_core.py)</span>
+              <span class="stufe-chip s1">13 HTTP-Szenarien · 0 externe Pakete</span>
+            </div>
+            <h2 class="card-title">Wie das Durchsetzungs-Gate Angriffe blockt (klickbare Vorschau)</h2>
+            <p class="hero-text" style="margin-bottom: 16px; font-size: 14px;">
+              Wählen Sie ein Szenario, um die genaue Antwort aus <code>handoff.py</code> und <code>gate_core.py</code> zu sehen. Lokal im Terminal startet derselbe echte HTTP- und SQLite-Server per <code>python demo_connector.py</code>.
+            </p>
+            <div class="gate-tester-pills">
+              ${Object.entries(GATE_TEST_SZENARIEN)
+                .map(
+                  ([key, s]) => `
+                  <button class="gate-pill ${key === aktiverGateTest ? "active" : ""}" type="button" data-gate-test="${key}">
+                    ${escapeHtml(s.label)}
+                  </button>
+                `
+                )
+                .join("")}
+            </div>
+            <div class="gate-result-box">
+              <div class="gate-result-head">
+                <span class="gate-result-title">${escapeHtml(gateSz.titel)}</span>
+                <span class="stufe-chip ${gateSz.chip}">${escapeHtml(gateSz.status)}</span>
+              </div>
+              <p class="gate-result-desc">${escapeHtml(gateSz.erklaerung)}</p>
+              <pre class="gate-code-pre">${escapeHtml(JSON.stringify(gateSz.antwort, null, 2))}</pre>
+            </div>
+          </article>
+
           <article class="card">
             <div class="card-meta">
               <span class="client-name">Mein Bauweg vor dem Code</span>
@@ -2623,11 +2866,10 @@
         };
       });
 
-      document.querySelectorAll("[data-diff]").forEach((btn) => {
+      document.querySelectorAll("[data-gate-test]").forEach((btn) => {
         btn.onclick = () => {
-          const box = document.getElementById(`diff-${btn.dataset.diff}`);
-          const open = box.classList.toggle("open");
-          btn.textContent = open ? "Diff ausblenden" : "Diff anzeigen";
+          aktiverGateTest = btn.dataset.gateTest;
+          render();
         };
       });
 
