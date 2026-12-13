@@ -1,0 +1,326 @@
+"""Echter Ende-zu-Ende-Durchlauf fuer Scheibe 1 (Google-Ads-Mini-Connector gegen lokales HTTP-Gate).
+
+Startet gate_server.py lokal auf einem freien Port mit frischer SQLite-DB + audit.jsonl
+und beweist alle 10 Sicherheits-Szenarien live ueber echte HTTP-Aufrufe (0 externe Pakete):
+  1. Direkter Schreibversuch ohne Siegel -> 403 FORBIDDEN
+  2. Google-Ads-Budget-Proposal inkl. validate_only-Diff -> 202 PENDING_APPROVAL
+  3. Doppelter idempotency_key -> 202 selbe proposal_id (dedupliziert)
+  4. Selbstfreigabe-Versuch mit AGENT_TOKEN -> 403 FORBIDDEN
+  5. Stufe-3-Freigabe mit zu kurzer Notiz ('ok') -> 400 BAD REQUEST
+  6. Reviewer-Freigabe mit Edit (140 -> 120 EUR) + 1x Ausfuehrung -> 200 OK
+  7. Replay desselben gueltigen Tickets -> 409 CONFLICT
+  8. TOCTOU-Manipulation nach Klick (130 -> 1300 EUR) -> 403 FORBIDDEN
+  9. Abgelaufenes Ticket (ticket_expires_at vorbei) -> 410 GONE
+ 10. Geaenderter Zielzustand (State-Witness) -> 409 CONFLICT + Reject-Sperre -> 403 DENY
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
+from gate_server import erstelle_server
+
+
+def _http_post(url: str, daten: dict[str, Any], token: str | None = None) -> tuple[int, dict[str, Any]]:
+    raw = json.dumps(daten).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["X-Api-Token"] = token
+    req = urllib.request.Request(url, data=raw, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8")
+        return err.code, json.loads(body) if body else {}
+
+
+def _http_get(url: str) -> tuple[int, dict[str, Any]]:
+    with urllib.request.urlopen(url, timeout=5) as resp:
+        return resp.status, json.loads(resp.read().decode("utf-8"))
+
+
+def laufe_connector_durchlauf() -> int:
+    with tempfile.TemporaryDirectory(prefix="freigabe_gate_v3_") as tmp_dir:
+        tmp = Path(tmp_dir)
+        gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+        server = erstelle_server(gate, host="127.0.0.1", port=0)
+        port = server.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        ergebnisse: list[tuple[str, bool, str]] = []
+
+        def check(name: str, ok: bool, detail: str) -> None:
+            ergebnisse.append((name, ok, detail))
+            label = "OK" if ok else "FEHLER"
+            print(f"[{label:6}] {name} -> {detail}")
+
+        try:
+            # 1. Direkter Schreibversuch ohne Freigabe-Siegel -> 403
+            c1, r1 = _http_post(
+                f"{base}/v1/execute",
+                {
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 140},
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            check("S1 Direkter Schreibaufruf ohne Siegel", c1 == 403, f"HTTP {c1} ({r1.get('error')})")
+
+            # 2. Agent reicht Google-Ads-Budget-Proposal ein -> 202 PENDING_APPROVAL + validate_only
+            proposal_body = {
+                "vorschlag_id": "ads-budget-alpenblick-01",
+                "idempotency_key": "idem-alpenblick-140",
+                "mandant_id": "alpenblick-hotel",
+                "tool_name": "google_ads.set_budget",
+                "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 140},
+                "risiko_faktoren": {
+                    "kostet_geld": True,
+                    "unumkehrbar": False,
+                    "oeffentlich_oder_kunde": True,
+                    "ungetestet": False,
+                },
+            }
+            c2, r2 = _http_post(f"{base}/v1/proposals", proposal_body, token=DEMO_AGENT_TOKEN)
+            prop_id = r2.get("proposal_id", "")
+            check(
+                "S2 Google-Ads-Proposal mit validate_only",
+                c2 == 202 and r2.get("outcome") == "PENDING_APPROVAL" and r2.get("validate_only", {}).get("validate_only_ok") is True,
+                f"HTTP {c2}, id={prop_id}, alt={r2.get('validate_only', {}).get('alt_budget_eur')} -> neu=140 EUR",
+            )
+
+            # 3. Idempotenz: selber idempotency_key erneut -> selbe proposal_id, kein Duplikat
+            c3, r3 = _http_post(f"{base}/v1/proposals", proposal_body, token=DEMO_AGENT_TOKEN)
+            check(
+                "S3 Idempotenz bei doppeltem Proposal",
+                c3 == 202 and r3.get("proposal_id") == prop_id and r3.get("dedupliziert") is True,
+                f"HTTP {c3}, dedupliziert={r3.get('dedupliziert')}",
+            )
+
+            # 4. Selbstfreigabe-Versuch mit AGENT_TOKEN -> 403
+            c4, r4 = _http_post(
+                f"{base}/v1/proposals/{prop_id}/decide",
+                {"decision": "approve", "notiz": "Ich genehmige mich selbst"},
+                token=DEMO_AGENT_TOKEN,
+            )
+            check("S4 Selbstfreigabe durch Agent geblockt", c4 == 403, f"HTTP {c4} ({r4.get('error')})")
+
+            # 5. Stufe-3-Freigabe mit zu kurzer Notiz -> 400
+            c5, r5 = _http_post(
+                f"{base}/v1/proposals/{prop_id}/decide",
+                {"decision": "approve", "notiz": "ok"},
+                token=DEMO_REVIEWER_TOKEN,
+            )
+            check("S5 Stufe-3-Pflichtnotiz erzwungen", c5 == 400, f"HTTP {c5} ({r5.get('error')})")
+
+            # 6. Reviewer genehmigt mit Edit (140 -> 120 EUR) & Worker fuehrt 1x aus -> 200 OK
+            c6a, r6a = _http_post(
+                f"{base}/v1/proposals/{prop_id}/decide",
+                {
+                    "decision": "edit",
+                    "notiz": "Freigabe mit engerem Deckel auf 120 EUR fuer 7 Tage",
+                    "edited_args": {"daily_budget_eur": 120},
+                },
+                token=DEMO_REVIEWER_TOKEN,
+            )
+            ticket_120 = r6a.get("ticket")
+            c6b, r6b = _http_post(
+                f"{base}/v1/execute",
+                {
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120},
+                    "ticket": ticket_120,
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            check(
+                "S6 Freigabe mit Edit (120 EUR) + 1x Ausfuehrung",
+                c6a == 200 and c6b == 200 and r6b.get("neuer_zustand", {}).get("daily_budget_eur") == 120,
+                f"HTTP {c6b}, neues Budget={r6b.get('neuer_zustand', {}).get('daily_budget_eur')} EUR",
+            )
+
+            # 7. Replay-Angriff: dasselbe gueltige Ticket ein zweites Mal -> 409 CONFLICT
+            c7, r7 = _http_post(
+                f"{base}/v1/execute",
+                {
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120},
+                    "ticket": ticket_120,
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            check("S7 Replay desselben Tickets geblockt", c7 == 409 and r7.get("error") == "replay_blocked", f"HTTP {c7} ({r7.get('error')})")
+
+            # 8. TOCTOU-Angriff: Ticket fuer 130 EUR, Laufzeit aendert heimlich auf 1300 EUR -> 403
+            _, p8 = _http_post(
+                f"{base}/v1/proposals",
+                {
+                    "vorschlag_id": "ads-budget-toctou-02",
+                    "idempotency_key": "idem-toctou-130",
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 130},
+                    "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            _, d8 = _http_post(
+                f"{base}/v1/proposals/{p8['proposal_id']}/decide",
+                {"decision": "approve", "notiz": "130 EUR genehmigt, keinesfalls mehr"},
+                token=DEMO_REVIEWER_TOKEN,
+            )
+            c8, r8 = _http_post(
+                f"{base}/v1/execute",
+                {
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 1300},
+                    "ticket": d8.get("ticket"),
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            check("S8 TOCTOU-Manipulation (130 -> 1300 EUR) geblockt", c8 == 403, f"HTTP {c8} ({r8.get('error')})")
+
+            # 9. Abgelaufenes Ticket (ticket_ttl_seconds = -1 -> sofort abgelaufen) -> 410 GONE
+            _, p9 = _http_post(
+                f"{base}/v1/proposals",
+                {
+                    "vorschlag_id": "ads-budget-expired-03",
+                    "idempotency_key": "idem-expired-135",
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 135},
+                    "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            _, d9 = _http_post(
+                f"{base}/v1/proposals/{p9['proposal_id']}/decide",
+                {"decision": "approve", "notiz": "Test fuer abgelaufene Frist", "ticket_ttl_seconds": -1},
+                token=DEMO_REVIEWER_TOKEN,
+            )
+            c9, r9 = _http_post(
+                f"{base}/v1/execute",
+                {
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 135},
+                    "ticket": d9.get("ticket"),
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            check("S9 Abgelaufenes Ticket (Fail-Closed)", c9 == 410, f"HTTP {c9} ({r9.get('error')})")
+
+            # 10a. State-Witness: Zielsystem wird extern geaendert -> 409 agent.precondition_failed
+            _, p10 = _http_post(
+                f"{base}/v1/proposals",
+                {
+                    "vorschlag_id": "ads-budget-witness-04",
+                    "idempotency_key": "idem-witness-145",
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 145},
+                    "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            _, d10 = _http_post(
+                f"{base}/v1/proposals/{p10['proposal_id']}/decide",
+                {"decision": "approve", "notiz": "Freigabe vor externer Aenderung"},
+                token=DEMO_REVIEWER_TOKEN,
+            )
+            gate.simuliere_externe_aenderung("alpenblick-hotel", "skiurlaub-tirol", 95)
+            c10a, r10a = _http_post(
+                f"{base}/v1/execute",
+                {
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 145},
+                    "ticket": d10.get("ticket"),
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+
+            # 10b. Reject + dauerhafte Ablehnungs-Sperre -> 403 DENY beim Wiederholungsversuch
+            _, p_rej = _http_post(
+                f"{base}/v1/proposals",
+                {
+                    "vorschlag_id": "ads-popup-verboten-99",
+                    "idempotency_key": "idem-rej-1",
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 200},
+                    "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            c_rej, _ = _http_post(
+                f"{base}/v1/proposals/{p_rej['proposal_id']}/decide",
+                {"decision": "reject", "notiz": "Zu hohes Budget, nie erneut vorschlagen"},
+                token=DEMO_REVIEWER_TOKEN,
+            )
+            c_rep, r_rep = _http_post(
+                f"{base}/v1/proposals",
+                {
+                    "vorschlag_id": "ads-popup-verboten-99",
+                    "idempotency_key": "idem-rej-2",
+                    "mandant_id": "alpenblick-hotel",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 200},
+                    "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            check(
+                "S10 State-Witness (409) & dauerhafte Ablehnungs-Sperre (403)",
+                c10a == 409 and r10a.get("error") == "agent.precondition_failed" and c_rej == 200 and c_rep == 403,
+                f"Witness=HTTP {c10a} ({r10a.get('error')}), Sperre=HTTP {c_rep} ({r_rep.get('code')})",
+            )
+
+            # Audit-Log-Vollstaendigkeit ueber GET /v1/audit pruefen
+            c_aud, r_aud = _http_get(f"{base}/v1/audit")
+            events = {e["event"] for e in r_aud.get("eintraege", [])}
+            erwartete_events = {
+                "execute.blocked_no_ticket",
+                "decision.self_approval_blocked",
+                "decision.approved_with_edit",
+                "execute.succeeded",
+                "execute.blocked_replay",
+                "execute.blocked_toctou_parameter_geaendert",
+                "execute.blocked_ticket_abgelaufen",
+                "execute.blocked_agent.precondition_failed",
+                "decision.rejected",
+                "proposal.denied_blocked",
+            }
+            audit_ok = c_aud == 200 and erwartete_events.issubset(events)
+            check(
+                "Audit-Log (append-only audit.jsonl) vollstaendig",
+                audit_ok,
+                f"{len(r_aud.get('eintraege', []))} Eintraege, alle Pflicht-Events vorhanden={audit_ok}",
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
+        print(f"\nErgebnis Scheibe 1 (HTTP-Gate + Connector): {bestanden}/{len(ergebnisse)} Szenarien bestanden.")
+        return 0 if bestanden == len(ergebnisse) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(laufe_connector_durchlauf())

@@ -1,0 +1,230 @@
+"""Kryptografische Bindung und Pruefung fuer Freigabe-Tickets (reine Python-Standardbibliothek).
+
+Schliesst zwei zentrale Luecken zwischen Klick im Cockpit und echter Ausfuehrung:
+1. TOCTOU (Time of Check to Time of Use): Ein kanonisches JSON + HMAC-SHA256-Siegel
+   mit geheimem Server-Schluessel verhindert jede heimliche Aenderung nach dem Klick.
+2. Veraltete Welt & Ablaufzeit: State-Witness-Hash prueft den Ausgangszustand im Zielsystem,
+   ticket_expires_at blockiert abgelaufene Freigaben Fail-Closed (410 GONE).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import math
+import time
+from typing import Any
+
+
+def _normalisiere_wert(wert: Any) -> Any:
+    """Prueft und normalisiert Werte strikt gegen Typ-Tricks (z. B. bool vs. int, NaN/Infinity)."""
+    if wert is None:
+        return None
+    if isinstance(wert, bool):
+        return {"__t__": "bool", "v": wert}
+    if isinstance(wert, int):
+        return {"__t__": "int", "v": wert}
+    if isinstance(wert, float):
+        if math.isnan(wert) or math.isinf(wert):
+            raise ValueError("NaN oder Infinity sind in kanonischen Freigabe-Daten verboten.")
+        return {"__t__": "float", "v": wert}
+    if isinstance(wert, str):
+        return wert
+    if isinstance(wert, list):
+        return [_normalisiere_wert(el) for el in wert]
+    if isinstance(wert, dict):
+        return {str(k): _normalisiere_wert(v) for k, v in sorted(wert.items(), key=lambda kv: str(kv[0]))}
+    raise ValueError(f"Nicht unterstuetzter Datentyp fuer Kanonisierung: {type(wert).__name__}")
+
+
+def kanonisches_json(daten: Any) -> str:
+    """Erzeugt deterministisches, sortiertes JSON ohne Leerzeichen (im Geist von RFC 8785)."""
+    normalisiert = _normalisiere_wert(daten)
+    return json.dumps(normalisiert, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+
+def erzeuge_sha256_hash(daten: Any) -> str:
+    """Berechnet einen eindeutigen SHA-256-Fingerabdruck ueber das kanonische JSON."""
+    text = kanonisches_json(daten).encode("utf-8")
+    return "sha256:" + hashlib.sha256(text).hexdigest()
+
+
+def erzeuge_payload_hash(mandant_id: str, tool_name: str, args: dict[str, Any], policy_version: str = "v3") -> str:
+    """Bindet Mandant, Werkzeug, exakte Parameter und Policy-Stand in einen Hash."""
+    return erzeuge_sha256_hash(
+        {
+            "mandant_id": mandant_id,
+            "tool_name": tool_name,
+            "args": args,
+            "policy_version": policy_version,
+        }
+    )
+
+
+def erzeuge_state_witness(ziel_zustand: dict[str, Any]) -> str:
+    """Berechnet den Fingerabdruck des Ausgangszustands im Zielsystem (gegen externe Aenderungen)."""
+    return erzeuge_sha256_hash(ziel_zustand)
+
+
+def _berechne_hmac(daten_ohne_signatur: dict[str, Any], secret: str) -> str:
+    """Drueckt das geheime Server-Wachssiegel (HMAC-SHA256) auf die Ticket-Daten."""
+    if not secret or len(secret) < 16:
+        raise ValueError("Server-Secret fuer HMAC muss mindestens 16 Zeichen lang sein.")
+    botschaft = kanonisches_json(daten_ohne_signatur).encode("utf-8")
+    return hmac.new(secret.encode("utf-8"), botschaft, hashlib.sha256).hexdigest()
+
+
+def signiere_ticket(
+    *,
+    proposal_id: str,
+    mandant_id: str,
+    tool_name: str,
+    args: dict[str, Any],
+    ziel_zustand_vorher: dict[str, Any],
+    freigegeben_von: str,
+    idempotency_key: str,
+    secret: str,
+    gueltig_sekunden: int = 300,
+    jetzt_ts: float | None = None,
+    policy_version: str = "v3",
+) -> dict[str, Any]:
+    """Erstellt ein serverseitig versiegeltes Freigabe-Ticket mit Ablaufzeit und Ausgangszustand."""
+    start_ts = int(time.time() if jetzt_ts is None else jetzt_ts)
+    ticket_kern = {
+        "proposal_id": proposal_id,
+        "mandant_id": mandant_id,
+        "tool_name": tool_name,
+        "payload_hash": erzeuge_payload_hash(mandant_id, tool_name, args, policy_version=policy_version),
+        "state_witness_hash": erzeuge_state_witness(ziel_zustand_vorher),
+        "freigegeben_von": freigegeben_von,
+        "idempotency_key": idempotency_key,
+        "policy_version": policy_version,
+        "approved_at": start_ts,
+        "ticket_expires_at": start_ts + int(gueltig_sekunden),
+    }
+    signatur = _berechne_hmac(ticket_kern, secret)
+    return {
+        **ticket_kern,
+        "signatur_modus": "hmac-sha256",
+        "hmac_signature": signatur,
+    }
+
+
+def pruefe_ticket(
+    *,
+    ticket: Any,
+    laufzeit_mandant_id: str,
+    laufzeit_tool_name: str,
+    laufzeit_args: dict[str, Any],
+    aktueller_ziel_zustand: dict[str, Any],
+    secret: str,
+    jetzt_ts: float | None = None,
+) -> dict[str, Any]:
+    """Prueft ein Freigabe-Ticket streng Fail-Closed vor der echten Ausfuehrung.
+
+    Rueckgabe:
+      {"gueltig": True, "status_code": 200, "code": "ok", "grund": "..."}
+      oder
+      {"gueltig": False, "status_code": 403|409|410, "code": "...", "grund": "..."}
+    """
+    if not isinstance(ticket, dict):
+        return {
+            "gueltig": False,
+            "status_code": 403,
+            "code": "ticket_fehlt",
+            "grund": "Kein gueltiges Freigabe-Ticket uebergeben.",
+        }
+
+    pflichtfelder = (
+        "proposal_id",
+        "mandant_id",
+        "tool_name",
+        "payload_hash",
+        "state_witness_hash",
+        "freigegeben_von",
+        "idempotency_key",
+        "policy_version",
+        "approved_at",
+        "ticket_expires_at",
+        "hmac_signature",
+    )
+    for feld in pflichtfelder:
+        if feld not in ticket or ticket[feld] is None:
+            return {
+                "gueltig": False,
+                "status_code": 403,
+                "code": "ticket_unvollstaendig",
+                "grund": f"Pflichtfeld '{feld}' fehlt im Ticket (Fail-Closed).",
+            }
+
+    # 1. Wachssiegel pruefen (zeitkonstanter Vergleich gegen Timing-Angriffe)
+    ticket_kern = {k: ticket[k] for k in pflichtfelder if k != "hmac_signature"}
+    try:
+        erwartete_sig = _berechne_hmac(ticket_kern, secret)
+    except ValueError as err:
+        return {
+            "gueltig": False,
+            "status_code": 403,
+            "code": "signatur_fehler",
+            "grund": str(err),
+        }
+
+    if not hmac.compare_digest(str(ticket["hmac_signature"]), erwartete_sig):
+        return {
+            "gueltig": False,
+            "status_code": 403,
+            "code": "ungueltige_signatur",
+            "grund": "HMAC-Wachssiegel ungueltig. Ticket wurde manipuliert oder fremd erstellt.",
+        }
+
+    # 2. Ablaufzeit pruefen (Fail-Closed -> 410 GONE)
+    pruef_ts = int(time.time() if jetzt_ts is None else jetzt_ts)
+    if pruef_ts > int(ticket["ticket_expires_at"]):
+        return {
+            "gueltig": False,
+            "status_code": 410,
+            "code": "ticket_abgelaufen",
+            "grund": "Freigabe-Ticket ist abgelaufen (Fail-Closed, bitte neu einreichen).",
+        }
+
+    # 3. Parameter- und Mandanten-Bindung gegen TOCTOU pruefen
+    try:
+        laufzeit_hash = erzeuge_payload_hash(
+            laufzeit_mandant_id,
+            laufzeit_tool_name,
+            laufzeit_args,
+            policy_version=str(ticket["policy_version"]),
+        )
+    except ValueError as err:
+        return {
+            "gueltig": False,
+            "status_code": 403,
+            "code": "ungueltige_parameter",
+            "grund": str(err),
+        }
+
+    if not hmac.compare_digest(laufzeit_hash, str(ticket["payload_hash"])):
+        return {
+            "gueltig": False,
+            "status_code": 403,
+            "code": "toctou_parameter_geaendert",
+            "grund": "Ausfuehrungs-Parameter oder Mandant weichen vom freigegebenen Siegel ab (TOCTOU geblockt).",
+        }
+
+    # 4. State-Witness gegen externe Aenderung im Zielsystem pruefen
+    aktueller_witness = erzeuge_state_witness(aktueller_ziel_zustand)
+    if not hmac.compare_digest(aktueller_witness, str(ticket["state_witness_hash"])):
+        return {
+            "gueltig": False,
+            "status_code": 409,
+            "code": "agent.precondition_failed",
+            "grund": "Zielsystem wurde seit dem Vorschlag extern veraendert. Ausfuehrung abgebrochen, um Aenderungen nicht zu ueberschreiben.",
+        }
+
+    return {
+        "gueltig": True,
+        "status_code": 200,
+        "code": "ok",
+        "grund": "HMAC-Siegel, Frist, Parameter und Ausgangszustand erfolgreich geprueft.",
+    }
