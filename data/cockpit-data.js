@@ -2,9 +2,9 @@
 window.COCKPIT_DATA = {
   "meta": {
     "titel": "Freigabe-Cockpit",
-    "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 34 automatische Prüffälle in eval_check.py.",
+    "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 35 automatische Prüffälle in eval_check.py.",
     "erzeugt_am": "2026-12-13",
-    "prueffaelle_anzahl": 34,
+    "prueffaelle_anzahl": 35,
     "geblockte_wiederholungen": 1
   },
   "abgelehnte_ids": [

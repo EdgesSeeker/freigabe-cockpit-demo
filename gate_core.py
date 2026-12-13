@@ -34,6 +34,26 @@ DEMO_AGENT_TOKEN = "demo-agent-readonly-token-01"
 DEMO_REVIEWER_TOKEN = "demo-reviewer-approver-token-99"
 DEMO_HMAC_SECRET = "demo-server-only-hmac-secret-key-2026"
 DEFAULT_ERLAUBTE_MANDANTEN = ("alpenblick-hotel", "bergwerk-sport")
+MIN_TTL_SEKUNDEN = 60
+MAX_TTL_SEKUNDEN = 86_400
+
+
+def _pruefe_ttl_sekunden(daten: dict[str, Any], feldname: str, default: int) -> tuple[int | None, str | None]:
+    """Prueft eine TTL-Angabe strikt als Ganzzahl zwischen 60 und 86400 Sekunden (kein bool)."""
+    if feldname not in daten:
+        return default, None
+    wert = daten[feldname]
+    if isinstance(wert, bool) or not isinstance(wert, int):
+        return (
+            None,
+            f"{feldname} muss eine Ganzzahl zwischen {MIN_TTL_SEKUNDEN} und {MAX_TTL_SEKUNDEN} Sekunden sein (kein Text oder Wahrheitswert).",
+        )
+    if wert < MIN_TTL_SEKUNDEN or wert > MAX_TTL_SEKUNDEN:
+        return (
+            None,
+            f"{feldname} muss zwischen {MIN_TTL_SEKUNDEN} und {MAX_TTL_SEKUNDEN} Sekunden liegen.",
+        )
+    return wert, None
 
 
 class FreigabeGate:
@@ -306,7 +326,9 @@ class FreigabeGate:
         idempotency_key = str(daten.get("idempotency_key", "")).strip() or f"idem-{uuid.uuid4().hex[:10]}"
         raw_args = daten.get("args")
         risiko_faktoren = daten.get("risiko_faktoren")
-        frist_sek = int(daten.get("proposal_ttl_seconds", 3600))
+        frist_sek, ttl_fehler = _pruefe_ttl_sekunden(daten, "proposal_ttl_seconds", 3600)
+        if ttl_fehler or frist_sek is None:
+            return 400, {"error": "bad_request", "grund": ttl_fehler or "Ungueltige proposal_ttl_seconds."}
 
         if not mandant_id or not tool_name or not vorschlag_id or not isinstance(raw_args, dict):
             return 400, {"error": "bad_request", "grund": "Pflichtfelder mandant_id, tool_name, vorschlag_id oder args fehlen."}
@@ -600,7 +622,9 @@ class FreigabeGate:
                 if not dry_check_edit["erlaubt"]:
                     return 400, {"error": dry_check_edit["code"], "grund": dry_check_edit["grund"]}
 
-            ticket_ttl = int(daten.get("ticket_ttl_seconds", 300))
+            ticket_ttl, ticket_ttl_fehler = _pruefe_ttl_sekunden(daten, "ticket_ttl_seconds", 300)
+            if ticket_ttl_fehler or ticket_ttl is None:
+                return 400, {"error": "bad_request", "grund": ticket_ttl_fehler or "Ungueltige ticket_ttl_seconds."}
 
             ticket = signiere_ticket(
                 proposal_id=proposal_id,

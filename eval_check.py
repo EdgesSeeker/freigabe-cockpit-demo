@@ -1,5 +1,5 @@
 """
-Automatische Prüffälle (34 feste Tests) für das Freigabe-Cockpit (V3).
+Automatische Prüffälle (35 feste Tests) für das Freigabe-Cockpit (V3).
 
 Prüft nach jeder Änderung automatisch:
 1. Risiko-Stufen (R1-R5)
@@ -9,13 +9,16 @@ Prüft nach jeder Änderung automatisch:
 5. Fail-Closed und Regel-Grenzen aus der Praxis (F1-F4)
 6. Outer Loop, Observe Mode, Circuit Breaker und Auflage (O1-O5)
 7. Agentur-Fallen als Positiv- und Negativ-Pärchen (G1-G6)
-8. Kryptografische Bindung & Angriffs-Tests auf handoff.py (H1-H6)
+8. Kryptografische Bindung, Angriffs- & Eingabe-Tests auf handoff.py / gate_core.py (H1-H7)
 
 Aufruf: python eval_check.py
 """
 
+from pathlib import Path
 import sys
+import tempfile
 
+from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 from handoff import erzeuge_payload_hash, kanonisches_json, pruefe_ticket, signiere_ticket
 from rules import (
     berechne_agenten_score,
@@ -37,6 +40,60 @@ def _pruefe_nan_wird_abgelehnt() -> bool:
         return False
     except ValueError:
         return True
+
+
+def _pruefe_ttl_validierung() -> bool:
+    ungueltige_werte = [10**12, 86401, 59, 0, -5, "abc", True, False, None]
+    basis_proposal = {
+        "vorschlag_id": "ttl-check-01",
+        "mandant_id": "alpenblick-hotel",
+        "tool_name": "google_ads.set_budget",
+        "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120},
+        "risiko_faktoren": {
+            "kostet_geld": True,
+            "unumkehrbar": False,
+            "oeffentlich_oder_kunde": True,
+            "ungetestet": False,
+        },
+    }
+    with tempfile.TemporaryDirectory(prefix="eval_ttl_") as tmp_dir:
+        tmp = Path(tmp_dir)
+        gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+
+        for idx, wert in enumerate(ungueltige_werte):
+            daten = {**basis_proposal, "idempotency_key": f"ttl-prop-bad-{idx}", "proposal_ttl_seconds": wert}
+            code, res = gate.erstelle_proposal(DEMO_AGENT_TOKEN, daten)
+            if code != 400 or res.get("error") != "bad_request" or not res.get("grund"):
+                return False
+
+        # Gueltige Grenzen (60 und 86400 Sekunden) werden akzeptiert
+        c_min, r_min = gate.erstelle_proposal(
+            DEMO_AGENT_TOKEN,
+            {**basis_proposal, "idempotency_key": "ttl-prop-min", "proposal_ttl_seconds": 60},
+        )
+        c_max, _ = gate.erstelle_proposal(
+            DEMO_AGENT_TOKEN,
+            {**basis_proposal, "idempotency_key": "ttl-prop-max", "proposal_ttl_seconds": 86400},
+        )
+        if c_min != 202 or c_max != 202:
+            return False
+
+        prop_id = r_min["proposal_id"]
+        for wert in ungueltige_werte:
+            code, res = gate.entscheide_proposal(
+                DEMO_REVIEWER_TOKEN,
+                prop_id,
+                {"decision": "approve", "notiz": "TTL-Pruefung fuer Ticket", "ticket_ttl_seconds": wert},
+            )
+            if code != 400 or res.get("error") != "bad_request" or not res.get("grund"):
+                return False
+
+        c_ok, _ = gate.entscheide_proposal(
+            DEMO_REVIEWER_TOKEN,
+            prop_id,
+            {"decision": "approve", "notiz": "Gueltige Ticket-Frist", "ticket_ttl_seconds": 86400},
+        )
+        return c_ok == 200
 
 
 def laufe_evals() -> int:
@@ -384,6 +441,10 @@ def laufe_evals() -> int:
                 jetzt_ts=1_700_000_010,
             )["gueltig"]
             is True,
+        ),
+        (
+            "H7: TTL-Prüfung in gate_core.py blockt zu groß, negativ, Text und bool mit 400 bad_request",
+            _pruefe_ttl_validierung(),
         ),
     ]
 

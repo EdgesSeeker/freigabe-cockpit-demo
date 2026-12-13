@@ -205,9 +205,10 @@ def laufe_connector_durchlauf() -> int:
             )
             check("S8 TOCTOU-Manipulation (130 -> 1300 EUR) geblockt", c8 == 403, f"HTTP {c8} ({r8.get('error')})")
 
-            # 9. Abgelaufenes Ticket (ticket_ttl_seconds = -1 -> sofort abgelaufen) -> 410 GONE
-            _, p9 = _http_post(
-                f"{base}/v1/proposals",
+            # 9. Abgelaufenes Ticket (gueltige 60s-Frist in der Vergangenheit signiert) -> 410 GONE
+            vergangen = int(time.time()) - 120
+            _, p9 = gate.erstelle_proposal(
+                DEMO_AGENT_TOKEN,
                 {
                     "vorschlag_id": "ads-budget-expired-03",
                     "idempotency_key": "idem-expired-135",
@@ -216,12 +217,13 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 135},
                     "risiko_faktoren": {"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False},
                 },
-                token=DEMO_AGENT_TOKEN,
+                jetzt_ts=vergangen,
             )
-            _, d9 = _http_post(
-                f"{base}/v1/proposals/{p9['proposal_id']}/decide",
-                {"decision": "approve", "notiz": "Test fuer abgelaufene Frist", "ticket_ttl_seconds": -1},
-                token=DEMO_REVIEWER_TOKEN,
+            _, d9 = gate.entscheide_proposal(
+                DEMO_REVIEWER_TOKEN,
+                p9["proposal_id"],
+                {"decision": "approve", "notiz": "Test fuer abgelaufene Frist", "ticket_ttl_seconds": 60},
+                jetzt_ts=vergangen,
             )
             c9, r9 = _http_post(
                 f"{base}/v1/execute",

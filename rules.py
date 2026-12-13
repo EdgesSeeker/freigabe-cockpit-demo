@@ -3,7 +3,7 @@ Reine Entscheidungs- und Prüfregeln für das Freigabe-Cockpit.
 
 Architektur-Prinzip:
 Diese Datei enthält nur reine Logik (keine Dateien, kein Netzwerk, keine UI).
-Dadurch prüft eval_check.py alle 34 Prüffälle direkt und reproduzierbar gegen
+Dadurch prüft eval_check.py alle 35 Prüffälle direkt und reproduzierbar gegen
 dieselbe Wahrheit, die auch Daten-Generator und HTTP-Gate nutzen.
 """
 

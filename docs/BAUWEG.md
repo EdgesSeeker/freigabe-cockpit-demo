@@ -15,7 +15,7 @@ Deshalb läuft das gesamte Projekt mit reiner Python-Standardbibliothek und tren
 Die Datei `rules.py` enthält nur reine Entscheidungsregeln inklusive Mandanten-Allowlist, 12-Stunden-Budget-Cooldown und De-Indexierungs-Schutz.
 Die Datei `handoff.py` versiegelt Freigaben mit kanonischem JSON, SHA-256, HMAC-SHA256, Ablaufzeit und State-Witness-Hash gegen nachträgliche Änderungen.
 Die Dateien `gate_core.py`, `gate_server.py` und `demo_connector.py` bilden das lokale HTTP- und SQLite-Durchsetzungs-Gate mit getrennten Rollen-Tokens, atomarem Einmal-Verbrauch und append-only `audit.jsonl`.
-Die Datei `eval_check.py` prüft 34 feste Prüffälle inklusive Positiv- und Negativ-Pärchen sowie gezielter Angriffs-Tests auf `handoff.py`.
+Die Datei `eval_check.py` prüft 35 feste Prüffälle inklusive Positiv- und Negativ-Pärchen sowie gezielter Angriffs-Tests auf `handoff.py` und `gate_core.py`.
 Die Datei `generate_data.py` erzeugt parallel das statische JSON für `index.html`, damit die Oberfläche auf GitHub Pages jederzeit ohne Server sofort klickbar bleibt.
 
 ## 4. Datenqualität, Observe Mode und ehrlicher Outer Loop
