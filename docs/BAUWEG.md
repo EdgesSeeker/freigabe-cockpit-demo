@@ -22,8 +22,9 @@ In Berichten trenne ich fehlende Daten streng von einer echten Null. Fällt eine
 Jede Freigabe wandert mit Diff, Zeitpunkt und Notiz ins Protokoll und erhält eine automatische Wiedervorlage nach 7 oder 14 Tagen. So bleibt jede Entscheidung mit Vorher- und Nachher-Werten sichtbar. Zwei Kennzahlen über dem Cockpit zeigen zusätzlich, wie oft der Mensch der Empfehlung folgt und wie oft sich die Zielzahl danach wirklich verbessert.
 Neue Automatik-Regeln schalte ich nie blind live. Sie fahren zuerst im Observe Mode auf Stufe 2 mit und schreiben still ihr Schatten-Urteil an jede Karte. Erst bei 20 von 20 Übereinstimmungen ohne Abweichung schlägt das Cockpit die Scharfschaltung auf Stufe 1 vor. Tritt später im Sammelbericht ein echter Fehler auf, zieht eine gezielte Notbremse nur diese eine Regel zurück auf Stufe 2 und legt einen neuen Vorfall-Prüffall an, während alle Nachbar-Regeln ungestört weiterlaufen.
 
-## 5. Bewusst weggelassen
-Ich habe bewusst keine echten Schnittstellen, keinen Login, keine Live-KI im Browser und keine echten Kundendaten eingebaut. Alle Mandanten, Pakete und Messwerte sind frei erfunden.
+## 5. Entwicklung in zwei Ausbaustufen und was bewusst fehlt
+Ich habe das Cockpit absichtlich in zwei klaren Stufen aufgebaut statt alles auf einmal zu mischen. Version 1 legte das Grundgerüst mit den drei Risikostufen, Fail-Closed auf Stufe 3, 17 Prüffällen, Diff und 7-Tage-Nachprüfung. In Version 2 kamen nach dem eigenen Durchklicken der Observe Mode, die gezielte Notbremse im Sammelbericht, Freigaben mit Auflage, das 4-Tabellen-Modell und 5 weitere Prüffälle dazu.
+Bewusst weggelassen habe ich echte Schnittstellen, einen Login, eine Live-KI im Browser und echte Kundendaten. Alle Mandanten, Pakete und Messwerte sind frei erfunden.
 
 ## 6. So würde es im echten Betrieb weitergehen
 Das bisherige System läuft bewusst schlank als statische Demo ohne offenen API-Schlüssel. Wenn ich dieses Cockpit im nächsten Schritt in den echten Betrieb überführen würde, sähe die Anbindung so aus.
