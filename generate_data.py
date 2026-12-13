@@ -159,8 +159,8 @@ def baue_demo_daten() -> dict:
             "risiko_faktoren": {
                 "kostet_geld": False,
                 "unumkehrbar": False,
-                "oeffentlich_oder_kunde": True,
-                "ungetestet": False,
+                "oeffentlich_oder_kunde": False,
+                "ungetestet": True,
             },
             "observe": {
                 "regel_id": "regel-bild-alt-texte-hotel",

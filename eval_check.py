@@ -155,9 +155,20 @@ def laufe_evals() -> int:
             ),
         ),
         (
-            "O5: Freigabe mit Auflage verlangt echte Vorgabe in Python ('ok' geblockt)",
+            "O5: Freigabe mit Auflage verlangt echte Vorgabe und zählt im Score mit",
             pruefe_freigabe_entscheidung(2, "freigegeben_mit_auflage", "", auflage="ok")["erlaubt"] is False
-            and pruefe_freigabe_entscheidung(2, "freigegeben_mit_auflage", "", auflage="Deckel auf 120 EUR setzen")["erlaubt"] is True,
+            and pruefe_freigabe_entscheidung(2, "freigegeben_mit_auflage", "", auflage="Deckel auf 120 EUR setzen")["erlaubt"] is True
+            and berechne_agenten_score(
+                [
+                    {
+                        "empfehlung": "freigeben",
+                        "entscheidung": "freigegeben_mit_auflage",
+                        "live": True,
+                        "messwert_verbessert": True,
+                    }
+                ]
+            )["trefferquote_pct"]
+            == 100,
         ),
     ]
 

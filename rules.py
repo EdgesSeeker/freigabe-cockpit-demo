@@ -45,11 +45,12 @@ def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
     if gruende:
         if fall.get("fehler"):
             gruende.append("zusätzlich Fehler im Lauf gemeldet")
+        text = " und ".join(gruende)
         return {
             "stufe": 3,
             "modus": "klick_mit_notiz",
             "label": "Stufe 3, Klick mit Pflicht-Notiz",
-            "begruendung": " und ".join(gruende).capitalize() + ".",
+            "begruendung": text[0].upper() + text[1:] + ".",
         }
 
     if fall.get("fehler"):
@@ -66,11 +67,12 @@ def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
         gruende.append("noch nicht gegen Prüfregeln gelaufen")
 
     if gruende:
+        text = " und ".join(gruende)
         return {
             "stufe": 2,
             "modus": "ein_klick",
             "label": "Stufe 2, Freigabe per Klick",
-            "begruendung": " und ".join(gruende).capitalize() + ".",
+            "begruendung": text[0].upper() + text[1:] + ".",
         }
 
     return {
@@ -233,14 +235,15 @@ def berechne_agenten_score(protokoll: list[dict[str, Any]]) -> dict[str, Any]:
     2. Wirkung: Wie oft hat sich die Zielzahl nach einer Freigabe wirklich verbessert?
     Fehlende Basiswerte bleiben None (nie als 0 % darstellen).
     """
+    freigabe_typen = ("freigegeben", "freigegeben_mit_auflage")
     entschieden = [
-        e for e in protokoll if e.get("entscheidung") in ("freigegeben", "abgelehnt")
+        e for e in protokoll if e.get("entscheidung") in (*freigabe_typen, "abgelehnt")
     ]
     if entschieden:
         treffer = sum(
             1
             for e in entschieden
-            if (e.get("empfehlung") == "freigeben" and e.get("entscheidung") == "freigegeben")
+            if (e.get("empfehlung") == "freigeben" and e.get("entscheidung") in freigabe_typen)
             or (e.get("empfehlung") == "ablehnen" and e.get("entscheidung") == "abgelehnt")
         )
         trefferquote_pct: Optional[int] = round((treffer / len(entschieden)) * 100)
@@ -251,7 +254,7 @@ def berechne_agenten_score(protokoll: list[dict[str, Any]]) -> dict[str, Any]:
     nachgeprueft = [
         e
         for e in protokoll
-        if e.get("entscheidung") == "freigegeben"
+        if e.get("entscheidung") in freigabe_typen
         and e.get("live") is True
         and e.get("messwert_verbessert") is not None
     ]

@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      /* Loadcast White Mode + Marineblau */
+      /* Heller Modus + Marineblau */
       --bg-canvas: #F5F6F8;
       --bg-card: #FFFFFF;
       --bg-surface: #F0F2F5;
@@ -469,7 +469,6 @@
     .stufe-chip.s3 { background: var(--danger-soft); color: var(--danger); }
     .stufe-chip.s2 { background: var(--marine-soft); color: var(--marine); }
     .stufe-chip.s1 { background: var(--ok-soft); color: var(--ok); }
-    .stufe-chip.warn { background: var(--warn-soft); color: var(--warn); }
 
     /* Ruhige 3-Stufen-Einordnung auf der Übersicht (5-Sekunden-Überblick) */
     .stages-strip {
@@ -1373,7 +1372,7 @@
     <main id="view-container"></main>
 
     <footer>
-      <span>Logik in <code>rules.py</code>, Daten aus <code>generate_data.py</code>, <span id="footer-eval-count">22</span> Prüffälle in <code>eval_check.py</code>.</span>
+      <span>Logik in <code>rules.py</code>, Daten aus <code>generate_data.py</code>, <span id="footer-eval-count">22 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
       <span>Keine Live-KI und kein API-Schlüssel im Browser.</span>
     </footer>
   </div>
@@ -1480,9 +1479,12 @@
       return [...(state.extraSammelbericht || []), ...baseData.wochen_sammelbericht];
     }
 
-    function gesamtPrueffaelle() {
-      const basis = (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 22;
-      return basis + (state.neueVorfallPrueffaelle || 0);
+    function basisPrueffaelle() {
+      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 22;
+    }
+
+    function erzeugeVorgangsId(prefix) {
+      return `fg-${prefix}-${Date.now().toString(36)}`;
     }
 
     function entscheide(karteId, typ, auflageText = "") {
@@ -1506,6 +1508,7 @@
 
       const eintrag = {
         id: karte.id,
+        vorgangs_id: erzeugeVorgangsId(karte.id),
         mandant: karte.mandant,
         titel: karte.titel,
         agent: karte.agent,
@@ -1581,6 +1584,7 @@
 
       state.neueProtokolle.unshift({
         id: `activate-${regelId}`,
+        vorgangs_id: erzeugeVorgangsId(`activate-${regelId}`),
         event_typ: "regel.scharfgeschaltet",
         mandant: karte.mandant,
         titel: `Regel auf Stufe 1 scharfgeschaltet: ${karte.observe.regel_name}`,
@@ -1609,14 +1613,14 @@
       if (!item) return;
 
       const zeit = jetztString();
-      const vorfallNr = gesamtPrueffaelle() + 1;
+      const vorfallNr = (state.neueVorfallPrueffaelle || 0) + 1;
       state.gezogeneSicherungen[regelId] = {
         regel_name: item.regel_name || item.titel,
         mandant: item.mandant,
         zeitpunkt: zeit,
         vorfall_nr: vorfallNr,
       };
-      state.neueVorfallPrueffaelle = (state.neueVorfallPrueffaelle || 0) + 1;
+      state.neueVorfallPrueffaelle = vorfallNr;
 
       const warnId = `breaker-${regelId}`;
       state.warnKarten.unshift({
@@ -1669,6 +1673,7 @@
 
       state.neueProtokolle.unshift({
         id: `notbremse-${regelId}`,
+        vorgangs_id: erzeugeVorgangsId(`notbremse-${regelId}`),
         event_typ: "notbremse.ausgeloest",
         mandant: item.mandant,
         titel: `Notbremse gezogen: ${item.regel_name || item.titel}`,
@@ -1697,6 +1702,7 @@
 
       const eintrag = {
         id: item.id,
+        vorgangs_id: erzeugeVorgangsId(item.id),
         mandant: item.mandant,
         titel: item.titel,
         agent: item.agent,
@@ -2241,7 +2247,7 @@
             ${gezogen ? `
               <div class="breaker-notice">
                 <span>
-                  Nur diese Regel (<code>${escapeHtml(regelId)}</code>) wurde zurückgerollt und auf Stufe 2 gesperrt. Alle übrigen Stufe-1-Regeln laufen ungestört weiter. Vorfall-Prüffall #${gezogen.vorfall_nr} angelegt.
+                  Nur diese Regel (<code>${escapeHtml(regelId)}</code>) wurde zurückgerollt und auf Stufe 2 gesperrt. Alle übrigen Stufe-1-Regeln laufen ungestört weiter. Simulierter Vorfall-Prüffall #${gezogen.vorfall_nr} vorgemerkt.
                 </span>
                 <button class="inline-link" type="button" data-goto="offen" style="color: var(--danger); text-decoration-color: var(--danger);">
                   Warn-Karte in Offene Freigaben öffnen
@@ -2281,7 +2287,7 @@
 
           const payloadObj = {
             event: p.event_typ || "freigabe.entschieden",
-            vorgangs_id: `fg-${p.id}-${String(idx + 1).padStart(3, "0")}`,
+            vorgangs_id: p.vorgangs_id || `fg-${p.id}-hist`,
             id: p.id,
             mandant: p.mandant || "Demo-Mandant",
             agent: p.agent,
@@ -2331,7 +2337,12 @@
     }
 
     function renderArchitektur() {
-      const anzahlPrueffaelle = gesamtPrueffaelle();
+      const anzahlPrueffaelle = basisPrueffaelle();
+      const extraVorfaelle = state.neueVorfallPrueffaelle || 0;
+      const vorfallZusatz =
+        extraVorfaelle > 0
+          ? ` (+ ${extraVorfaelle} simulierter Vorfall vorgemerkt)`
+          : "";
       const tabellen = baseData.datenmodell_tabellen || [];
       const beispielPayload = JSON.stringify(
         {
@@ -2431,7 +2442,7 @@
           <article class="card">
             <div class="card-meta">
               <span class="client-name">Ausblick und technische Architektur</span>
-              <span class="stufe-chip s1">${anzahlPrueffaelle} von ${anzahlPrueffaelle} Prüffällen grün</span>
+              <span class="stufe-chip s1">${anzahlPrueffaelle} von ${anzahlPrueffaelle} Prüffällen grün${vorfallZusatz}</span>
             </div>
             <h2 class="card-title">So würde es im echten Betrieb weitergehen</h2>
             <p class="hero-text" style="margin-bottom: 20px; font-size: 14.5px;">
@@ -2530,7 +2541,12 @@
       document.getElementById("cnt-routine").textContent = String(alleSammelberichtEintraege().length);
       document.getElementById("cnt-log").textContent = String(alleProtokolle.length);
       const footerEvalEl = document.getElementById("footer-eval-count");
-      if (footerEvalEl) footerEvalEl.textContent = String(gesamtPrueffaelle());
+      if (footerEvalEl) footerEvalEl.textContent = `${basisPrueffaelle()} Prüffälle`;
+      const footerExtraEl = document.getElementById("footer-eval-extra");
+      if (footerExtraEl) {
+        const n = state.neueVorfallPrueffaelle || 0;
+        footerExtraEl.textContent = n > 0 ? ` (+ ${n} simulierter Vorfall vorgemerkt)` : "";
+      }
 
       document.querySelectorAll(".tab").forEach((t) => {
         t.classList.toggle("active", t.dataset.tab === activeTab);
@@ -2656,9 +2672,17 @@
       };
     });
 
-    document.getElementById("brand-home").onclick = () => {
+    const brandHome = document.getElementById("brand-home");
+    brandHome.onclick = () => {
       activeTab = "uebersicht";
       render();
+    };
+    brandHome.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        activeTab = "uebersicht";
+        render();
+      }
     };
 
     document.getElementById("reset-btn").onclick = () => {

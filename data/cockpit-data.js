@@ -60,7 +60,7 @@ window.COCKPIT_DATA = {
         "stufe": 3,
         "modus": "klick_mit_notiz",
         "label": "Stufe 3, Klick mit Pflicht-Notiz",
-        "begruendung": "Verändert budget oder löst kosten aus."
+        "begruendung": "Verändert Budget oder löst Kosten aus."
       }
     },
     {
@@ -111,7 +111,7 @@ window.COCKPIT_DATA = {
         "stufe": 2,
         "modus": "ein_klick",
         "label": "Stufe 2, Freigabe per Klick",
-        "begruendung": "Sichtbar für kunden oder öffentlich auf der website."
+        "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website."
       }
     },
     {
@@ -163,7 +163,7 @@ window.COCKPIT_DATA = {
         "stufe": 2,
         "modus": "ein_klick",
         "label": "Stufe 2, Freigabe per Klick",
-        "begruendung": "Sichtbar für kunden oder öffentlich auf der website."
+        "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website."
       }
     },
     {
@@ -179,8 +179,8 @@ window.COCKPIT_DATA = {
       "risiko_faktoren": {
         "kostet_geld": false,
         "unumkehrbar": false,
-        "oeffentlich_oder_kunde": true,
-        "ungetestet": false
+        "oeffentlich_oder_kunde": false,
+        "ungetestet": true
       },
       "observe": {
         "regel_id": "regel-bild-alt-texte-hotel",
@@ -227,7 +227,7 @@ window.COCKPIT_DATA = {
         "stufe": 2,
         "modus": "ein_klick",
         "label": "Stufe 2, Freigabe per Klick",
-        "begruendung": "Sichtbar für kunden oder öffentlich auf der website."
+        "begruendung": "Noch nicht gegen Prüfregeln gelaufen."
       }
     }
   ],
