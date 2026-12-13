@@ -1291,38 +1291,149 @@
       background: var(--danger-soft);
     }
 
-    /* Architektur-Schritte */
-    .arch-flow {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-      margin-bottom: 20px;
+    /* Lebendige Inner-/Outer-Loop-Grafik (im Stil von ABB. 1, mit fließenden Punkten) */
+    .loop-figure {
+      position: relative;
+      padding: 4px 44px 4px 0;
     }
 
-    .arch-step {
-      background: var(--bg-surface);
+    .loop-inner {
+      border: 1px solid rgba(36, 66, 107, 0.18);
+      background: #F4F7FB;
       border-radius: var(--radius-md);
-      padding: 14px;
+      padding: 16px 18px 18px;
     }
 
-    .arch-num {
+    .loop-outer {
+      margin-top: 18px;
+      padding-left: 16px;
+    }
+
+    .loop-lab {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11.5px;
       font-weight: 700;
+      letter-spacing: 0.09em;
       color: var(--marine);
-      margin-bottom: 4px;
+      margin: 0 0 12px;
+      text-transform: uppercase;
     }
 
-    .arch-title {
+    .loop-lab.outer {
+      color: #C8552C;
+      margin: 0 0 12px;
+    }
+
+    .loop-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      padding: 11px 14px;
+    }
+
+    .loop-outer .loop-box {
+      border-color: rgba(200, 85, 44, 0.42);
+      background: #FFF9F6;
+    }
+
+    .loop-box-title {
       font-size: 14px;
       font-weight: 700;
       color: var(--text-primary);
-      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
-    .arch-desc {
+    .loop-box-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--marine);
+    }
+
+    .loop-outer .loop-box-code {
+      color: #C8552C;
+    }
+
+    .loop-box-sub {
       font-size: 12.5px;
       color: var(--text-secondary);
-      line-height: 1.4;
+      margin-top: 2px;
+    }
+
+    .loop-down {
+      height: 22px;
+      position: relative;
+    }
+
+    .loop-down::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 5px;
+      border-left: 1.5px solid rgba(36, 66, 107, 0.28);
+    }
+
+    .loop-down::after {
+      content: "";
+      position: absolute;
+      left: calc(50% - 3.5px);
+      bottom: 2px;
+      width: 6px;
+      height: 6px;
+      border-right: 1.5px solid rgba(36, 66, 107, 0.4);
+      border-bottom: 1.5px solid rgba(36, 66, 107, 0.4);
+      transform: rotate(45deg);
+    }
+
+    .loop-outer .loop-down::before {
+      border-left-color: rgba(200, 85, 44, 0.45);
+    }
+
+    .loop-outer .loop-down::after {
+      border-right-color: #C8552C;
+      border-bottom-color: #C8552C;
+    }
+
+    .loop-svg-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .loop-caption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 12px;
+      color: var(--text-tertiary);
+    }
+
+    .loop-caption strong {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text-primary);
+      letter-spacing: 0.06em;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .loop-flow-dot { display: none; }
+    }
+
+    @media (max-width: 640px) {
+      .loop-figure { padding-right: 28px; }
+      .loop-outer { padding-left: 8px; }
     }
 
     /* Aufklappbare Technik-Fragen im Architektur-Tab */
@@ -2020,16 +2131,16 @@
 
           <div class="stages-strip" aria-label="Die drei Risikostufen auf einen Blick">
             <div class="stage-pill">
-              <div class="stage-pill-head"><span class="stage-dot s1"></span>Stufe 1 · Automatisch</div>
-              <p>Umkehrbare Routine läuft still im Wochenbericht. Bei Fehler zieht die Notbremse nur diese Regel zurück auf Stufe 2.</p>
+              <div class="stage-pill-head"><span class="stage-dot s1"></span>Stufe 1 (Automatisch)</div>
+              <p>Umkehrbare Routine läuft im Wochenbericht. Ein Fehler stoppt nur diese Regel.</p>
             </div>
             <div class="stage-pill">
-              <div class="stage-pill-head"><span class="stage-dot s2"></span>Stufe 2 · 1 Klick oder Auflage</div>
-              <p>Kunden- oder Website-Änderung. Neue Regeln fahren hier erst 20 Fälle im Observe Mode zur Probe mit.</p>
+              <div class="stage-pill-head"><span class="stage-dot s2"></span>Stufe 2 (Klick oder Auflage)</div>
+              <p>Änderungen mit Außenwirkung. Neue Regeln fahren hier 20 Fälle zur Probe mit.</p>
             </div>
             <div class="stage-pill">
-              <div class="stage-pill-head"><span class="stage-dot s3"></span>Stufe 3 · Pflicht-Notiz</div>
-              <p>Echtes Geld, nicht rückgängig zu machen oder De-Indexierungs-Risiko. Freigabe erst mit kurzer Begründung.</p>
+              <div class="stage-pill-head"><span class="stage-dot s3"></span>Stufe 3 (Pflicht-Notiz)</div>
+              <p>Budget, unwiderruflich oder De-Indexierung. Freigabe erst nach kurzer Begründung.</p>
             </div>
           </div>
         </section>
@@ -2377,15 +2488,17 @@
             };
             return `
               <article class="card-done ${info.beibehalten ? "" : "rejected"}">
-                <div class="card-done-main">
-                  <div class="card-done-top">
-                    <span class="stufe-chip ${info.beibehalten ? "s1" : "s3"}">${info.beibehalten ? "Bestätigt" : "Zurückgerollt"}</span>
+                <div class="card-done-head">
+                  <div class="card-done-meta">
+                    <span class="stufe-chip ${info.beibehalten ? "s1" : "s3"}">${info.beibehalten ? "✓ Bestätigt" : "Zurückgerollt"}</span>
                     <span class="client-name">${escapeHtml(r.mandant)}</span>
-                    <span class="card-done-title">${escapeHtml(r.titel)}</span>
                   </div>
+                  <button class="inline-link" type="button" data-goto="protokoll">Im Protokoll ansehen</button>
+                </div>
+                <div class="card-done-main">
+                  <span class="card-done-title">${escapeHtml(r.titel)}</span>
                   <div class="card-done-sub">${escapeHtml(info.text)}</div>
                 </div>
-                <button class="inline-link" type="button" data-goto="protokoll">Im Protokoll ansehen</button>
               </article>
             `;
           }
@@ -2458,7 +2571,27 @@
             </div>
             <div class="list-sub">${escapeHtml(r.mandant)}, ${escapeHtml(r.agent)}, ${escapeHtml(r.zeitpunkt)}</div>
             ${r.kpi_ziel ? `<div class="kpi-pill">Ziel-KPI (Outer Loop): ${escapeHtml(r.kpi_ziel)}</div>` : ""}
-            <div style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 6px;">${escapeHtml(r.risiko.begruendung)}</div>
+            <div style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 10px;">${escapeHtml(r.risiko.begruendung)}</div>
+            ${r.diff ? `
+              <details class="diff-details" style="margin-bottom: 10px;">
+                <summary class="diff-summary">
+                  <span class="diff-summary-left">
+                    <span class="diff-filename">${escapeHtml(r.diff.datei)}</span>
+                    <span class="diff-stat"><span class="del">-${r.diff.entfernt.length}</span> / <span class="add">+${r.diff.hinzugefuegt.length}</span> Zeilen</span>
+                  </span>
+                  <span class="diff-toggle-label">
+                    <span class="closed-lbl">Diff öffnen ▾</span>
+                    <span class="open-lbl">Diff schließen ▴</span>
+                  </span>
+                </summary>
+                <div class="diff-body">
+                  ${[
+                    ...r.diff.entfernt.map((l) => `<div class="diff-line diff-del">- ${escapeHtml(l)}</div>`),
+                    ...r.diff.hinzugefuegt.map((l) => `<div class="diff-line diff-add">+ ${escapeHtml(l)}</div>`),
+                  ].join("")}
+                </div>
+              </details>
+            ` : ""}
             <div class="routine-footer">
               <div>
                 ${r.details ? `<button class="inline-link" type="button" data-routine-detail="${idx}">Details des Agenten anzeigen</button>` : ""}
@@ -2576,17 +2709,14 @@
         {
           event: "freigabe.entschieden",
           vorgangs_id: "fg-ads-budget-alpenblick-001",
-          id: "ads-budget-alpenblick",
-          mandant: "Alpenblick Hotel",
-          agent: "Ad-Ops-Agent",
-          entscheidung: "freigegeben",
+          mandant_id: "alpenblick-hotel",
+          tool_name: "google_ads.set_budget",
+          payload_hash: "sha256:demo-ads-budg",
+          state_witness_hash: "sha256:state-80eur",
+          ticket_expires_at: "UTC+300s (Fail-Closed 410 GONE)",
+          signatur_modus: "hmac-sha256 (handoff.py)",
+          hmac_signature: "hmac-demo-9f2c8b1a...",
           freigegeben_von: "account-team@agentur.example",
-          fassung_hash: "sha256:demo-ads-budg",
-          signatur_modus: "hmac-sha256 (Produktivbetrieb)",
-          ausfuehren_erlaubt: true,
-          gesperrt_gegen_wiederholung: false,
-          notiz: "Budget-Deckel für 7 Tage freigegeben",
-          wiedervorlage: "Automatisch am 19.12.2026",
         },
         null,
         2
@@ -2597,12 +2727,91 @@
         <div class="focus-wrap">
           <article class="card">
             <div class="card-meta">
-              <span class="client-name">V3-Schloss-Prüfstand (handoff.py + gate_core.py)</span>
-              <span class="stufe-chip s1">13 HTTP-Szenarien · 0 externe Pakete</span>
+              <span class="client-name">System-Überblick</span>
+              <span class="stufe-chip s1">${anzahlPrueffaelle} Prüffälle + 13 HTTP-Szenarien grün${vorfallZusatz}</span>
             </div>
-            <h2 class="card-title">Wie das Durchsetzungs-Gate Angriffe blockt (klickbare Vorschau)</h2>
+            <h2 class="card-title">Was nach der Freigabe passiert, entscheidet über die nächste</h2>
+
+            <div class="loop-figure" id="loop-figure">
+              <div class="loop-inner" id="loop-inner">
+                <p class="loop-lab">Innen, jede Aktion</p>
+                <div class="loop-box" id="loop-step-1">
+                  <div class="loop-box-title">
+                    <span>1. Vorschlag &amp; Trockenlauf</span>
+                    <span class="loop-box-code">POST /v1/proposals</span>
+                  </div>
+                  <div class="loop-box-sub">Agent (nur Leserechte) sendet Diff; Allowlist, 12h-Cooldown und validate_only prüfen vorab.</div>
+                </div>
+                <div class="loop-down"></div>
+                <div class="loop-box" id="loop-target">
+                  <div class="loop-box-title">
+                    <span>2. Regeln stufen ein</span>
+                    <span class="loop-box-code">rules.py</span>
+                  </div>
+                  <div class="loop-box-sub">Stufe 1 (Sammelbericht), Stufe 2 (Klick/Auflage) oder Stufe 3 (Pflicht-Notiz). Fehlt ein Feld, gilt Stufe 3.</div>
+                </div>
+                <div class="loop-down"></div>
+                <div class="loop-box" id="loop-step-3">
+                  <div class="loop-box-title">
+                    <span>3. Mensch entscheidet &amp; Server versiegelt</span>
+                    <span class="loop-box-code">handoff.py</span>
+                  </div>
+                  <div class="loop-box-sub">Reviewer-Token bestätigt (optional mit Edit); HMAC-SHA256 bindet Parameter, Ablaufzeit und Ausgangszustand.</div>
+                </div>
+                <div class="loop-down"></div>
+                <div class="loop-box" id="loop-from">
+                  <div class="loop-box-title">
+                    <span>4. Einmal-Ausführung &amp; Protokoll</span>
+                    <span class="loop-box-code">gate_core.py</span>
+                  </div>
+                  <div class="loop-box-sub">SQLite verbraucht das Ticket atomar (rowcount = 1), blockt Replay/TOCTOU und schreibt append-only audit.jsonl.</div>
+                </div>
+              </div>
+
+              <div class="loop-outer">
+                <p class="loop-lab outer">Aussen, nach 7 bis 14 Tagen</p>
+                <div class="loop-box" id="loop-to">
+                  <div class="loop-box-title">
+                    <span>5. Schadens- &amp; Anomalie-Frühwarnung</span>
+                    <span class="loop-box-code">Nachprüfung</span>
+                  </div>
+                  <div class="loop-box-sub">Prüft auf Ausreißer, Tracking-Ausfall oder Fehler. Fehlende Daten bleiben ausdrücklich fehlend, nie 0.</div>
+                </div>
+                <div class="loop-down"></div>
+                <div class="loop-box" id="loop-step-6">
+                  <div class="loop-box-title">
+                    <span>6. Gezielte Notbremse &amp; 34 Prüffälle</span>
+                    <span class="loop-box-code">eval_check.py</span>
+                  </div>
+                  <div class="loop-box-sub">Ein Fehler stoppt nur diese eine Stufe-1-Regel und wird als Positiv- und Negativ-Prüffall ergänzt.</div>
+                </div>
+                <div class="loop-down"></div>
+                <div class="loop-box" id="loop-last">
+                  <div class="loop-box-title">
+                    <span>7. Observe Mode &amp; Nachschärfung</span>
+                    <span class="loop-box-code">20 / 20 Treffer</span>
+                  </div>
+                  <div class="loop-box-sub">Neue Automatik-Regeln laufen 20 Fälle auf Stufe 2 mit, bevor sie auf Stufe 1 scharfgeschaltet werden.</div>
+                </div>
+              </div>
+
+              <svg class="loop-svg-overlay" id="loop-svg" aria-hidden="true"></svg>
+            </div>
+
+            <div class="loop-caption">
+              <span><strong>ABB. 1</strong> · Innerer Durchsetzungs-Loop (Marineblau) und äußerer Lern-Loop (Orange)</span>
+              <span>Direkt aus dem V3-Code (0 externe Pakete)</span>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-meta">
+              <span class="client-name">V3-Schloss-Prüfstand (handoff.py + gate_core.py)</span>
+              <span class="stufe-chip s2">Interaktive Vorschau</span>
+            </div>
+            <h2 class="card-title">Wie das Durchsetzungs-Gate Angriffe blockt</h2>
             <p class="hero-text" style="margin-bottom: 16px; font-size: 14px;">
-              Wählen Sie ein Szenario, um die genaue Antwort aus <code>handoff.py</code> und <code>gate_core.py</code> zu sehen. Lokal im Terminal startet derselbe echte HTTP- und SQLite-Server per <code>python demo_connector.py</code>.
+              Klicken Sie ein Szenario an, um die genaue Antwort aus <code>handoff.py</code> und <code>gate_core.py</code> zu sehen. Lokal im Terminal startet derselbe echte HTTP- und SQLite-Server per <code>python demo_connector.py</code>.
             </p>
             <div class="gate-tester-pills">
               ${Object.entries(GATE_TEST_SZENARIEN)
@@ -2627,179 +2836,150 @@
 
           <article class="card">
             <div class="card-meta">
-              <span class="client-name">Mein Bauweg vor dem Code</span>
+              <span class="client-name">Entwicklung &amp; Architektur-Entscheidungen</span>
               <span class="stufe-chip s2">Version 1 → Version 2 → Version 3</span>
             </div>
-            <h2 class="card-title">Wie dieses Cockpit in drei Ausbaustufen entstanden ist</h2>
+            <h2 class="card-title">In drei Ausbaustufen gewachsen – Details bei Bedarf aufklappen</h2>
 
             <div class="version-grid">
               <div class="version-card">
                 <div class="version-head">
-                  <span class="version-title">Version 1 · Kern-Cockpit</span>
-                  <span class="stufe-chip s1">Basis</span>
+                  <span class="version-title">Version 1 · Basis</span>
+                  <span class="stufe-chip s1">17 Tests</span>
                 </div>
                 <ul class="version-list">
                   <li>3 Risikostufen in <code>rules.py</code>, Fail-Closed auf Stufe 3</li>
-                  <li>Fehlende Daten streng von 0 getrennt, Ablehnungs-Sperre</li>
+                  <li>Fehlende Daten streng von 0 getrennt, Sperre gegen Wiederholungen</li>
                   <li>Diff, Agenten-Bericht und 7-Tage-Nachprüfung</li>
-                  <li>17 feste Prüffälle in <code>eval_check.py</code></li>
                 </ul>
               </div>
               <div class="version-card">
                 <div class="version-head">
-                  <span class="version-title">Version 2 · Lernende Automatik</span>
-                  <span class="stufe-chip s1">Ausgebaut</span>
+                  <span class="version-title">Version 2 · Outer Loop</span>
+                  <span class="stufe-chip s1">22 Tests</span>
                 </div>
                 <ul class="version-list">
                   <li>Observe Mode (20/20 Probefahrt vor Stufe 1)</li>
                   <li>Gezielte Notbremse im Sammelbericht (bremst nur 1 Regel)</li>
-                  <li>Freigabe mit direkter Auflage ohne zweiten Klick</li>
-                  <li>4-Tabellen-Datenmodell und 22 Prüffälle</li>
+                  <li>Freigabe mit Auflage &amp; 4-Tabellen-Datenmodell</li>
                 </ul>
               </div>
               <div class="version-card current">
                 <div class="version-head">
-                  <span class="version-title">Version 3 · Echtes Schloss</span>
-                  <span class="stufe-chip s2">Aktueller Stand</span>
+                  <span class="version-title">Version 3 · Echtes Gate</span>
+                  <span class="stufe-chip s2">34 + 13 Tests</span>
                 </div>
                 <ul class="version-list">
                   <li><code>handoff.py</code> mit HMAC-Siegel, Ablaufzeit und State-Witness</li>
-                  <li>Lokales HTTP/SQLite-Gate + <code>403</code>-Connector (0 externe Pakete)</li>
-                  <li>4 Agentur-Fallen (Allowlist, 12h-Cooldown, <code>noindex</code>, Diff zuerst)</li>
-                  <li>${anzahlPrueffaelle} Prüffälle + 13 HTTP-Szenarien in GitHub Actions CI</li>
+                  <li>Lokales HTTP/SQLite-Gate + <code>403</code>-Connector (0 Fremdpakete)</li>
+                  <li>Allowlist, 12h-Cooldown, <code>noindex</code>-Schutz &amp; GitHub Actions CI</li>
                 </ul>
               </div>
             </div>
 
-            <div class="bauweg-list">
-              <div class="bauweg-item">
-                <span class="bauweg-nr">1</span>
-                <div>
-                  <strong>Zuerst fragen, ob sich der Bau überhaupt lohnt</strong>
-                  <p>Bevor ich automatisiere, stelle ich drei einfache Fragen. Brauchen wir diesen Ablauf überhaupt, löst er den echten Engpass und was passiert, wenn der Agent sich irrt. Ich kenne das Problem aus meiner eigenen täglichen Arbeit mit KI-Agenten. Sobald mehrere Agenten parallel liefern, werde ich als Mensch selbst zum Engpass und nicht das Modell. Der Beitrag zur Freigabe-Müdigkeit hat genau diesen Punkt getroffen.</p>
-                </div>
-              </div>
-              <div class="bauweg-item">
-                <span class="bauweg-nr">2</span>
-                <div>
-                  <strong>Ablauf, Sicherheit und Risikostufen vor der ersten Zeile Code festlegen</strong>
-                  <p>Vor dem Code schneide ich den Ablauf, die Grenzen und vier harte Risikokriterien. Ich verlasse mich bei Agenten nicht auf reine Text-Bitten, sondern auf feste Prüfregeln im Code. Interne, umkehrbare Routine läuft automatisch im Sammelbericht. Außenwirkung braucht einen Klick oder eine direkte Auflage. Alles mit Geld oder ohne Rückweg verlangt eine kurze Begründung.</p>
-                </div>
-              </div>
-              <div class="bauweg-item">
-                <span class="bauweg-nr">3</span>
-                <div>
-                  <strong>Logik, Krypto-Bindung, Gate und Oberfläche sauber getrennt</strong>
-                  <p>Ich wollte keinen offenen API-Schlüssel im Browser und keine Installations-Hürde beim Prüfen. Deshalb laufen alle Regeln in <code>rules.py</code>, das HMAC-Siegel in <code>handoff.py</code> und das lokale SQLite-Gate in <code>gate_core.py</code> mit reiner Python-Standardbibliothek, während <code>index.html</code> auf GitHub Pages ohne Server sofort klickbar bleibt.</p>
-                </div>
-              </div>
-              <div class="bauweg-item">
-                <span class="bauweg-nr">4</span>
-                <div>
-                  <strong>${anzahlPrueffaelle} feste Prüffälle und 13 HTTP-Szenarien statt Bauchgefühl gebaut</strong>
-                  <p>Mit <code>eval_check.py</code> prüfe ich automatisch Randfälle, Positiv- und Negativ-Pärchen für die vier Agentur-Fallen sowie Angriffs-Tests auf <code>handoff.py</code> (TOCTOU, Ablaufzeit, State-Witness, Typ-Tricks). Zusätzlich beweist <code>demo_connector.py</code> 13 echte HTTP- und SQLite-Szenarien in GitHub Actions CI.</p>
-                </div>
-              </div>
-              <div class="bauweg-item">
-                <span class="bauweg-nr">5</span>
-                <div>
-                  <strong>In drei Runden vom statischen Cockpit zum echten Durchsetzungs-Gate geschärft</strong>
-                  <p>Nach der Basis-Demo (V1) kamen Observe Mode, gezielte Notbremse und Auflagen (V2) und schließlich das echte HMAC- und SQLite-Gate mit Diff-zuerst-Ansicht und ehrlicher 7-Tage-Frühwarnung (V3) hinzu.</p>
-                </div>
-              </div>
-            </div>
-          </article>
+            <div class="faq-section" style="margin-top: 8px; padding-top: 8px;">
+              <div class="faq-heading">Hintergrund, Marktvergleich &amp; Technik-Fragen (aufklappbar)</div>
 
-          <article class="card">
-            <div class="card-meta">
-              <span class="client-name">Ausblick und technische Architektur</span>
-              <span class="stufe-chip s1">${anzahlPrueffaelle} von ${anzahlPrueffaelle} Prüffällen grün${vorfallZusatz}</span>
-            </div>
-            <h2 class="card-title">So würde es im echten Betrieb weitergehen</h2>
-            <p class="hero-text" style="margin-bottom: 20px; font-size: 14.5px;">
-              Das bisherige System läuft bewusst schlank als statische Demo ohne offenen API-Schlüssel. Wenn ich dieses Cockpit im nächsten Schritt in den echten Betrieb mit Agenten und n8n überführen würde, sähe der Ablauf so aus. Für Sicherheit und Datenschutz gilt dabei immer das Prinzip minimaler Rechte, jeder Aufruf wird protokolliert und neue Regeln laufen vor der Automatik durch den Observe Mode.
-            </p>
-
-            <div class="arch-flow">
-              <div class="arch-step">
-                <div class="arch-num">Schritt 1</div>
-                <div class="arch-title">Agent liefert JSON</div>
-                <div class="arch-desc">n8n-Ablauf, Python-Skript oder MCP-Tool sendet Befund, Diff und Risikofaktoren.</div>
-              </div>
-              <div class="arch-step">
-                <div class="arch-num">Schritt 2</div>
-                <div class="arch-title">rules.py prüft</div>
-                <div class="arch-desc">Stuft in Stufe 1, 2 oder 3 ein, prüft Observe-Stand, trennt fehlende Daten von 0 und sperrt Abgelehntes.</div>
-              </div>
-              <div class="arch-step">
-                <div class="arch-num">Schritt 3</div>
-                <div class="arch-title">Mensch entscheidet</div>
-                <div class="arch-desc">Nur Stufe 2 und 3 erscheinen oben. Stufe 1 landet still im Wochenbericht mit gezielter Notbremse.</div>
-              </div>
-              <div class="arch-step">
-                <div class="arch-num">Schritt 4</div>
-                <div class="arch-title">Webhook und Outer Loop</div>
-                <div class="arch-desc">Klick feuert Übergabe-JSON (inkl. möglicher Auflage), plant die Nachprüfung und speichert Fehler als neuen Prüffall.</div>
-              </div>
-            </div>
-
-            ${tabellen.length ? `
-              <div class="faq-heading" style="margin-top: 6px;">Datenmodell im Produktivbetrieb (4 Tabellen in PostgreSQL)</div>
-              <div class="db-grid">
-                ${tabellen
-                  .map(
-                    (t) => `
-                    <div class="db-card">
-                      <div class="db-name">${escapeHtml(t.name)}</div>
-                      <p class="db-desc">${escapeHtml(t.zweck)}</p>
-                      <div class="db-fields">${escapeHtml(t.felder)}</div>
-                    </div>
-                  `
-                  )
-                  .join("")}
-              </div>
-            ` : ""}
-
-            <div class="facts">
-              <div class="fact-row">
-                <span class="fact-label">Reine Logik &amp; Echtes Gate</span>
-                <p class="fact-text"><code>rules.py</code> und <code>handoff.py</code> laufen mit 0 externen Paketen. <code>python eval_check.py</code> prüft ${anzahlPrueffaelle} Fälle (inkl. Positiv-/Negativ-Pärchen und TOCTOU-Angriffen), und <code>python demo_connector.py</code> fährt 13 echte HTTP-/SQLite-Szenarien samt append-only <code>audit.jsonl</code> durch.</p>
-              </div>
-              <div class="fact-row">
-                <span class="fact-label">Kein API-Key im Browser</span>
-                <p class="fact-text">In dieser Demo schreibt <code>generate_data.py</code> ein statisches JSON. Im Produktivbetrieb liegt dazwischen die PostgreSQL-Datenbank hinter einem Webhook oder MCP-Tool.</p>
-              </div>
-              <div class="fact-row">
-                <span class="fact-label">Übergabe-JSON (Webhook)</span>
-                <div class="webhook-box open" style="margin-top: 0;">${escapeHtml(beispielPayload)}</div>
-              </div>
-            </div>
-
-            <div class="faq-section">
-              <div class="faq-heading">Fünf Technik-Fragen für den Produktivbetrieb</div>
               <details class="faq-item">
-                <summary>Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen?</summary>
-                <p class="faq-body">Im echten Betrieb schätzt kein Agent sein eigenes Risiko ein. Jeder angebundene Konnektor und jedes Werkzeug wird beim Anschließen einmal fest einer Risikoklasse zugeordnet, zum Beispiel setzt <code>google_ads.set_budget</code> im Workflow immer <code>kostet_geld</code> auf wahr. Fehlt bei einem neuen Werkzeug diese Zuordnung, greift <code>rules.py</code> sicherheitshalber sofort mit Stufe 3.</p>
+                <summary>Mein Bauweg vor dem Code (Planung nach Shape Up statt blindem Coden)</summary>
+                <div class="faq-body">
+                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt: Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2–3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut – erst das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln, dann die Oberfläche.
+                </div>
               </details>
+
               <details class="faq-item">
-                <summary>Wie verhindert das System, dass ein Agent am Cockpit vorbei direkt live ändert?</summary>
-                <p class="faq-body">Nach dem Prinzip minimaler Rechte hat der planende Agent nur Leserechte und darf Vorschläge ins Cockpit schicken. Schreibrechte auf Google Ads, CMS oder Mail-Versand liegen ausschließlich beim nachgelagerten Ausführungs-Workflow, der erst nach dem freigegebenen Übergabe-JSON startet.</p>
+                <summary>Markt- &amp; Framework-Abwägung (Warum nicht einfach LangGraph, n8n oder Google CAGE?)</summary>
+                <div class="faq-body">
+                  Ein Marktvergleich aktueller 2026er-Lösungen zeigt eine klare Zweiteilung: Agenten-Frameworks wie <strong>LangGraph</strong> (<code>interrupt()</code>), <strong>OpenAI Agents SDK</strong>, <strong>PydanticAI</strong> oder <strong>n8n</strong> pausieren zwar Tool-Calls, überlassen Teams aber oft kryptografische Bindung, strikte Timeouts (n8n setzt nach Fristablauf teils fort statt Fail-Closed) und revisionssichere Ablehnungs-Logs. Sicherheits-Gateways wie <strong>Google CAGE</strong>, <strong>Lelu</strong> oder <strong>Permit MCP Gateway</strong> lösen das Schloss stark, kennen aber weder Sammelberichte gegen Abnick-Müdigkeit noch Agentur-Fallen (12h-Google-Ads-Cooldown, <code>noindex</code>, Mandanten-Allowlist). Dieses Cockpit schließt genau diese Schnittstelle – orientiert an Produktions-Mustern von Anthropic (risikobasierte Freigaben + Observe Mode) und Uber/Airbnb (Positiv-/Negativ-Regressions-Pärchen statt LLM-Selbstoptimierung).
+                </div>
               </details>
+
               <details class="faq-item">
-                <summary>Was ersetzt im Betrieb die JSON-Datei und was passiert bei einem Doppelklick?</summary>
-                <p class="faq-body">Im Betrieb ersetzen die vier PostgreSQL-Tabellen oben die lokale JSON-Datei für Regeln, Vorgänge, Nachprüfungen und Vorfall-Prüffälle. Jede Freigabe trägt eine eindeutige Vorgangs-ID, damit ein doppelter Klick oder ein wiederholter Webhook dieselbe Budget-Änderung nie zweimal ausführt.</p>
+                <summary>Datenmodell im Produktivbetrieb (4 PostgreSQL-Tabellen) &amp; signiertes Übergabe-JSON</summary>
+                <div class="faq-body" style="max-width: none;">
+                  <div class="db-grid" style="margin-top: 4px; margin-bottom: 12px;">
+                    ${tabellen
+                      .map(
+                        (t) => `
+                        <div class="db-card">
+                          <div class="db-name">${escapeHtml(t.name)}</div>
+                          <p class="db-desc">${escapeHtml(t.zweck)}</p>
+                          <div class="db-fields">${escapeHtml(t.felder)}</div>
+                        </div>
+                      `
+                      )
+                      .join("")}
+                  </div>
+                  <div class="webhook-box open" style="margin-top: 0;">${escapeHtml(beispielPayload)}</div>
+                </div>
               </details>
+
               <details class="faq-item">
-                <summary>Wie wächst Stufe 1 sicher und was passiert bei einem echten Fehler?</summary>
-                <p class="faq-body">Jede neue Automatik-Regel fährt zuerst im Observe Mode mit, rechnet still ihr Schatten-Urteil und wird erst nach 20 von 20 Treffern ohne Abweichung zur Scharfschaltung vorgeschlagen. Tritt später im Sammelbericht ein echter Fehler auf, zieht die Notbremse wie eine einzelne Sicherung genau diese eine Regel zurück auf Stufe 2 und legt einen neuen Vorfall-Prüffall an, während alle Nachbar-Regeln weiterlaufen.</p>
+                <summary>Wie verhindert V3 konkret TOCTOU, Replay, Selbstfreigabe und Mandanten-Verwechslung?</summary>
+                <div class="faq-body">
+                  Nach dem Prinzip minimaler Rechte hat der planende Agent nur sein <code>AGENT_TOKEN</code> (Leserechte) und kennt weder <code>REVIEWER_TOKEN</code> noch Schreib-Passwörter. Erst der Reviewer versiegelt in <code>handoff.py</code> Mandant, Parameter, Ablaufzeit und Ausgangszustand per HMAC-SHA256. Beim Ausführen sperrt <code>gate_core.py</code> die SQLite-Datenbank per <code>BEGIN IMMEDIATE</code>, prüft Siegel, Frist (<code>410</code>) und Ausgangszustand (<code>409</code>) und verbraucht das Ticket in einem Zug per <code>UPDATE ... WHERE status='APPROVED'</code> (<code>rowcount = 1</code>). Fremde Mandanten (<code>403</code>) und Google-Ads-Änderungen unter 12 Stunden (<code>409</code>) fliegen schon vor dem Ticket raus.
+                </div>
               </details>
+
               <details class="faq-item">
-                <summary>Warum ist die 7- oder 14-Tage-Nachprüfung eine Frühwarnung und kein automatischer Erfolgs-Optimizer?</summary>
-                <p class="faq-body">Kurzfristige 7-Tage-Zahlen beweisen bei Ads, SEO oder GEO noch keinen kausalen Erfolg, zeigen aber sofort akute Schäden wie Tracking-Ausfälle, Indexierungsverlust oder Budget-Ausreißer. Deshalb schreibt kein Sprachmodell blind <code>rules.py</code> um; echte Fehler werden stattdessen als Positiv- und Negativ-Prüffall ergänzt und per Pull Request gegen das Protokoll getestet.</p>
+                <summary>Wie wächst Stufe 1 sicher – und warum ist die 7-Tage-Prüfung eine Frühwarnung statt eines Optimizers?</summary>
+                <div class="faq-body">
+                  Neue Automatik-Regeln laufen zuerst im Observe Mode auf Stufe 2 mit und werden erst nach 20 von 20 Treffern ohne Abweichung für Stufe 1 vorgeschlagen. Tritt später im Sammelbericht ein Fehler auf, zieht die Notbremse nur diese eine Regel zurück auf Stufe 2. Die 7-/14-Tage-Nachprüfung dient bewusst als Schadens- und Anomalie-Frühwarnung (Tracking-Ausfall, Indexierungsverlust, Spend-Ausreißer) und nicht als automatischer Erfolgsbeweis, weil kurzfristige Zahlen bei Ads/SEO/GEO täuschen und automatisches Regel-Umschreiben über Goodhart’s Law Sicherheitslücken öffnet.
+                </div>
               </details>
             </div>
           </article>
         </div>
+      `;
+    }
+
+    function zeichneLoopGrafik() {
+      const fig = document.getElementById("loop-figure");
+      const svg = document.getElementById("loop-svg");
+      const target = document.getElementById("loop-target");
+      const last = document.getElementById("loop-last");
+      const fromEl = document.getElementById("loop-from");
+      const toEl = document.getElementById("loop-to");
+      const step1 = document.getElementById("loop-step-1");
+      const inner = document.getElementById("loop-inner");
+      if (!fig || !svg || !target || !last || !fromEl || !toEl || !step1 || !inner) return;
+
+      const fw = fig.getBoundingClientRect();
+      if (fw.width < 10) return;
+      const box = (el) => {
+        const b = el.getBoundingClientRect();
+        return { l: b.left - fw.left, r: b.right - fw.left, t: b.top - fw.top, b: b.bottom - fw.top };
+      };
+
+      const T = box(target);
+      const L = box(last);
+      const F = box(fromEl);
+      const O = box(toEl);
+      const S1 = box(step1);
+      const IN = box(inner);
+
+      const xr = fw.width - 14;
+      const yT = (T.t + T.b) / 2;
+      const yL = (L.t + L.b) / 2;
+      const xd = F.l + (F.r - F.l) * 0.88;
+      const cxInner = (S1.l + S1.r) / 2;
+
+      const outerReturnPath = `M${L.r} ${yL} H${xr} V${yT} H${T.r + 4}`;
+      const innerToOuterPath = `M${xd} ${IN.b} V${O.t - 3}`;
+      const innerFlowPath = `M${cxInner} ${S1.b} V${F.t}`;
+
+      svg.innerHTML = `
+        <path id="p-return" d="${outerReturnPath}" fill="none" stroke="#C8552C" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M${T.r + 11} ${yT - 5} L${T.r + 4} ${yT} L${T.r + 11} ${yT + 5}" fill="none" stroke="#C8552C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path id="p-drop" d="${innerToOuterPath}" fill="none" stroke="#C8552C" stroke-width="1.6" />
+        <path d="M${xd - 5} ${O.t - 9} L${xd} ${O.t - 2} L${xd + 5} ${O.t - 9}" fill="none" stroke="#C8552C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path id="p-inner" d="${innerFlowPath}" fill="none" stroke="none" />
+        <circle class="loop-flow-dot" r="3.6" fill="#24426B" opacity="0.88">
+          <animateMotion dur="3.8s" repeatCount="indefinite" path="${innerFlowPath}" />
+        </circle>
+        <circle class="loop-flow-dot" r="3.6" fill="#C8552C" opacity="0.92">
+          <animateMotion dur="5.2s" repeatCount="indefinite" path="${outerReturnPath}" />
+        </circle>
       `;
     }
 
@@ -2836,8 +3016,15 @@
       else container.innerHTML = renderProtokoll(alleProtokolle);
 
       bindEvents();
+      if (activeTab === "architektur") {
+        requestAnimationFrame(zeichneLoopGrafik);
+      }
       letzteAnimationId = null;
     }
+
+    window.addEventListener("resize", () => {
+      if (activeTab === "architektur") zeichneLoopGrafik();
+    });
 
     function bindEvents() {
       document.querySelectorAll("[data-goto]").forEach((el) => {

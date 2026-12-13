@@ -265,6 +265,17 @@
         "befund": "Drei interne Links zeigten auf umbenannte Unterseiten (/winter-spa-2025, /skiverleih-alt, /anreise-bus). Alle drei Stellen wurden als Kommentar im Entwurf markiert, nichts wurde live veröffentlicht.",
         "rueckweg": "Voll umkehrbar. Nur interne Entwurfs-Kommentare, keine Live-Seite verändert."
       },
+      "diff": {
+        "datei": "wordpress/drafts/winter-urlaub-tipps.html",
+        "entfernt": [
+          "<a href=\"/winter-spa-2025\">Wellness-Angebote ansehen</a>",
+          "<a href=\"/skiverleih-alt\">Direkt zum Skiverleih</a>"
+        ],
+        "hinzugefuegt": [
+          "<!-- QA-Hinweis: Zielseite /winter-spa-2025 liefert 404 (Vorschlag: /wellness-winter) -->",
+          "<!-- QA-Hinweis: Zielseite /skiverleih-alt liefert 404 (Vorschlag: /skiservice) -->"
+        ]
+      },
       "risiko_faktoren": {
         "kostet_geld": false,
         "unumkehrbar": false,
@@ -293,6 +304,16 @@
         "befund": "Alle 20 Antworten vollständig abgefragt und mit Zeitstempel abgelegt. Ein Befund (veraltete Skiservice-Zeit bei Bergwerk Sport) wurde automatisch als Stufe-2-Karte nach oben eskaliert.",
         "rueckweg": "Reiner Lese- und Archivlauf, verändert keine Kundenseite."
       },
+      "diff": {
+        "datei": "archive/geo-prompts-kw50.json",
+        "entfernt": [
+          "  \"kw50_status\": \"ausstehend\""
+        ],
+        "hinzugefuegt": [
+          "  \"kw50_status\": \"abgeschlossen (20/20 Antworten)\",",
+          "  \"eskaliert_stufe_2\": [\"geo-faq-bergwerk\"]"
+        ]
+      },
       "risiko_faktoren": {
         "kostet_geld": false,
         "unumkehrbar": false,
@@ -320,6 +341,17 @@
         "quelle": "WordPress Entwurfs-Mediathek, 6 neu hochgeladene Produktbilder",
         "befund": "Beschreibende Alt-Texte für sechs Skiservice- und Verleih-Bilder im Entwurfsstatus ergänzt und gegen Längen- und Barrierefreiheits-Regeln geprüft.",
         "rueckweg": "Voll umkehrbar im Entwurfsstatus, erst nach Redaktions-Freigabe sichtbar."
+      },
+      "diff": {
+        "datei": "wordpress/media-drafts/bergwerk-alt-texte.json",
+        "entfernt": [
+          "  \"tourenski-set-2026.jpg\": \"\",",
+          "  \"skiservice-werkstatt.jpg\": \"\""
+        ],
+        "hinzugefuegt": [
+          "  \"tourenski-set-2026.jpg\": \"Tourenski-Set mit Fellen und Stöcken im Verleih bei Bergwerk Sport\",",
+          "  \"skiservice-werkstatt.jpg\": \"Werkstatt-Kantenservice für Alpinski bei Bergwerk Sport\""
+        ]
       },
       "risiko_faktoren": {
         "kostet_geld": false,
