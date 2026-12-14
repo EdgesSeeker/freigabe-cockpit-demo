@@ -677,16 +677,18 @@
     }
 
     .fact-inline-code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 13px;
+      font-family: inherit;
+      font-size: inherit;
       color: var(--text-secondary);
     }
 
     .fact-inline-stat {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
+      font-family: inherit;
+      font-size: 13px;
       color: var(--text-tertiary);
       margin-left: 6px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
 
     .fact-inline-stat .del { color: var(--danger); font-weight: 600; }
@@ -1244,6 +1246,8 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11px;
       color: var(--text-tertiary);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .fact-alert-danger {
@@ -1327,6 +1331,33 @@
       bottom: 0;
       width: 2px;
       background: var(--border-default);
+    }
+
+    .pr-step.is-current {
+      background: var(--marine-soft);
+      border: 1px solid rgba(36, 66, 107, 0.22);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 2px -8px 12px;
+    }
+
+    .pr-step.is-current::before {
+      left: 22px;
+      top: 40px;
+      bottom: -14px;
+    }
+
+    .pr-step.is-current .pr-avatar.me {
+      box-shadow: 0 0 0 4px rgba(36, 66, 107, 0.16);
+    }
+
+    .pr-step.is-future {
+      opacity: 0.65;
+    }
+
+    .pr-badge.current {
+      background: var(--marine);
+      color: #FFFFFF;
     }
 
     .pr-avatar {
@@ -2797,12 +2828,14 @@
         : null;
 
       let menschAvatarClass = "me";
-      let menschBadge = `<span class="pr-badge wait">WARTET</span>`;
-      let menschZeit = "jetzt";
+      let menschStepClass = "is-current";
+      let nachlaufStepClass = "is-future";
+      let menschBadge = `<span class="pr-badge current">DEINE ENTSCHEIDUNG · JETZT</span>`;
+      let menschZeit = "offen";
       let menschSub =
         k.risiko && k.risiko.stufe === 3
-          ? "Wartet auf deine Freigabe mit kurzer Pflicht-Notiz (Stufe 3)."
-          : "Wartet auf deine Entscheidung per Klick oder mit Auflage (Stufe 2).";
+          ? "Die vier Schritte oben sind grün. Jetzt prüfst du und gibst mit kurzer Begründung frei oder lehnst ab."
+          : "Die vier Schritte oben sind grün. Jetzt entscheidest du per Klick oder mit Auflage.";
       let nachlaufZeit = v.nachlauf_zeit || (k.nachpruefung_datum ? `Geplant ${k.nachpruefung_datum}` : "Aktiv");
       let nachlaufText = v.nachlauf_kurz || "";
 
@@ -2811,6 +2844,8 @@
           effektiveEntscheidung.typ === "freigegeben" ||
           effektiveEntscheidung.typ === "freigegeben_mit_auflage";
         menschAvatarClass = istOk ? "me done-ok" : "me done-no";
+        menschStepClass = "";
+        nachlaufStepClass = "";
         const label =
           effektiveEntscheidung.typ === "freigegeben_mit_auflage"
             ? "MIT AUFLAGE"
@@ -2866,7 +2901,7 @@
               </div>
             </div>
 
-            <div class="pr-step">
+            <div class="pr-step ${menschStepClass}">
               <span class="pr-avatar ${menschAvatarClass}" aria-hidden="true">ME</span>
               <div class="pr-step-body">
                 <div class="pr-step-head">
@@ -2947,7 +2982,7 @@
 
                 ${mittelSchritte}
 
-                <div class="pr-step">
+                <div class="pr-step ${istAuto ? "" : nachlaufStepClass}">
                   <span class="pr-avatar nl" aria-hidden="true">NL</span>
                   <div class="pr-step-body">
                     <div class="pr-step-head">
@@ -3377,13 +3412,13 @@
                 <details class="fact-details">
                   <summary class="fact-summary">
                     <span class="fact-label">Empfehlung</span>
-                    <p class="fact-text">${escapeHtml(k.empfehlung_text)} <span class="fact-sub-inline">(Frühwarnung am ${escapeHtml(k.nachpruefung_datum)})</span></p>
+                    <p class="fact-text">${escapeHtml(k.empfehlung_text)}</p>
                     ${CHEVRON_SVG}
                   </summary>
                   <div class="fact-expand">
                     <div class="fact-expand-box">
                       ${k.bericht && k.bericht.begruendung_lang ? `<p>${escapeHtml(k.bericht.begruendung_lang)}</p>` : ""}
-                      <p class="fact-expand-meta"><strong>Risiko-Einstufung:</strong> ${escapeHtml(k.risiko.begruendung)} (${escapeHtml(k.agent)})</p>
+                      <p class="fact-expand-meta"><strong>Risiko-Einstufung:</strong> ${escapeHtml(k.risiko.begruendung)} (${escapeHtml(k.agent)} · Frühwarnung am ${escapeHtml(k.nachpruefung_datum)})</p>
                     </div>
                   </div>
                 </details>

@@ -12,8 +12,8 @@ window.COCKPIT_DATA = {
     "status": "geld",
     "offene_anzahl": 4,
     "geld_anzahl": 1,
-    "pruefungen_gesamt": 17,
-    "text": "4 Freigaben warten, 1 kostet Geld (Google Ads +60 EUR/Tag). Alle 17 automatischen Vorprüfungen sind grün."
+    "pruefungen_gesamt": 21,
+    "text": "4 Freigaben warten, 1 kostet Geld (Google Ads +60 EUR/Tag). Alle 21 automatischen Vorprüfungen sind grün."
   },
   "abgelehnte_ids": [
     "demo-popups-blog-01"
@@ -65,6 +65,12 @@ window.COCKPIT_DATA = {
         "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)"
       },
       "pruefungen": [
+        {
+          "label": "evals (39/39)",
+          "bestanden": true,
+          "dauer_s": 0.1,
+          "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+        },
         {
           "label": "validate_only",
           "bestanden": true,
@@ -131,11 +137,11 @@ window.COCKPIT_DATA = {
       "vorpruefung": "validate_only OK · 12h-Cooldown frei · Mandanten-Allowlist OK",
       "vorpruefung_status": {
         "alle_bestanden": true,
-        "anzahl_bestanden": 5,
-        "anzahl_gesamt": 5,
-        "gesamt_dauer_s": 0.9,
+        "anzahl_bestanden": 6,
+        "anzahl_gesamt": 6,
+        "gesamt_dauer_s": 1.0,
         "fehlgeschlagen": [],
-        "grund": "Alle 5/5 automatischen Vorprüfungen bestanden."
+        "grund": "Alle 6/6 automatischen Vorprüfungen bestanden."
       }
     },
     {
@@ -183,6 +189,12 @@ window.COCKPIT_DATA = {
         "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)"
       },
       "pruefungen": [
+        {
+          "label": "evals (39/39)",
+          "bestanden": true,
+          "dauer_s": 0.1,
+          "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+        },
         {
           "label": "Datenlücken-Check",
           "bestanden": true,
@@ -243,11 +255,11 @@ window.COCKPIT_DATA = {
       "vorpruefung": "Mandanten-Allowlist OK · Staging-Entwurf (kein Live-Schreibzugriff)",
       "vorpruefung_status": {
         "alle_bestanden": true,
-        "anzahl_bestanden": 4,
-        "anzahl_gesamt": 4,
-        "gesamt_dauer_s": 1.3,
+        "anzahl_bestanden": 5,
+        "anzahl_gesamt": 5,
+        "gesamt_dauer_s": 1.4,
         "fehlgeschlagen": [],
-        "grund": "Alle 4/4 automatischen Vorprüfungen bestanden."
+        "grund": "Alle 5/5 automatischen Vorprüfungen bestanden."
       }
     },
     {
@@ -296,6 +308,12 @@ window.COCKPIT_DATA = {
         "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)"
       },
       "pruefungen": [
+        {
+          "label": "evals (39/39)",
+          "bestanden": true,
+          "dauer_s": 0.1,
+          "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+        },
         {
           "label": "HTML-Struktur",
           "bestanden": true,
@@ -356,11 +374,11 @@ window.COCKPIT_DATA = {
       "vorpruefung": "Mandanten-Allowlist OK · Staging-Entwurf (kein Live-Schreibzugriff)",
       "vorpruefung_status": {
         "alle_bestanden": true,
-        "anzahl_bestanden": 4,
-        "anzahl_gesamt": 4,
-        "gesamt_dauer_s": 0.7,
+        "anzahl_bestanden": 5,
+        "anzahl_gesamt": 5,
+        "gesamt_dauer_s": 0.8,
         "fehlgeschlagen": [],
-        "grund": "Alle 4/4 automatischen Vorprüfungen bestanden."
+        "grund": "Alle 5/5 automatischen Vorprüfungen bestanden."
       }
     },
     {
@@ -422,6 +440,12 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
+          "label": "evals (39/39)",
+          "bestanden": true,
+          "dauer_s": 0.1,
+          "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+        },
+        {
           "label": "Alt-Länge & A11y",
           "bestanden": true,
           "dauer_s": 0.2,
@@ -481,11 +505,11 @@ window.COCKPIT_DATA = {
       "vorpruefung": "Mandanten-Allowlist OK · Staging-Entwurf (kein Live-Schreibzugriff)",
       "vorpruefung_status": {
         "alle_bestanden": true,
-        "anzahl_bestanden": 4,
-        "anzahl_gesamt": 4,
-        "gesamt_dauer_s": 0.6,
+        "anzahl_bestanden": 5,
+        "anzahl_gesamt": 5,
+        "gesamt_dauer_s": 0.7,
         "fehlgeschlagen": [],
-        "grund": "Alle 4/4 automatischen Vorprüfungen bestanden."
+        "grund": "Alle 5/5 automatischen Vorprüfungen bestanden."
       }
     }
   ],

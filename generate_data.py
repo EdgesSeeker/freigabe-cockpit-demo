@@ -67,6 +67,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
+                {"label": "evals (39/39)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "validate_only", "bestanden": True, "dauer_s": 0.4, "detail": "Google-Ads-Trockenlauf ohne Live-Buchung bestanden"},
                 {"label": "12h-Cooldown", "bestanden": True, "dauer_s": 0.1, "detail": "Letzte Budget-Änderung liegt mehr als 12 Stunden zurück"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Alpenblick Hotel ist für diesen Agenten freigegeben"},
@@ -140,6 +141,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
+                {"label": "evals (39/39)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "Datenlücken-Check", "bestanden": True, "dauer_s": 0.3, "detail": "3 Ausfalltage (18.–20.11.) als „Daten fehlen“ erkannt"},
                 {"label": "Keine-0-Falle", "bestanden": True, "dauer_s": 0.1, "detail": "Fehlende API-Tage wurden nicht als 0 Klicks gezählt"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Alpenblick Hotel ist für diesen Agenten freigegeben"},
@@ -213,6 +215,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
+                {"label": "evals (39/39)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "HTML-Struktur", "bestanden": True, "dauer_s": 0.2, "detail": "Sauberes FAQ-Markup ohne Script- oder Inline-Style-Tags"},
                 {"label": "noindex-Schutz", "bestanden": True, "dauer_s": 0.1, "detail": "Keine De-Indexierung (robots.txt und meta robots unberührt)"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Bergwerk Sport ist für diesen Agenten freigegeben"},
@@ -292,6 +295,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
+                {"label": "evals (39/39)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "Alt-Länge & A11y", "bestanden": True, "dauer_s": 0.2, "detail": "Alle 6 Bildtexte unter 125 Zeichen und beschreibend"},
                 {"label": "Markenregeln", "bestanden": True, "dauer_s": 0.2, "detail": "Ton und Begriffe passen zu Alpenblick Hotel"},
                 {"label": "Observe 19/20", "bestanden": True, "dauer_s": 0.1, "detail": "19/19 bisherige Übereinstimmungen, noch 1 Fall bis Stufe 1"},
