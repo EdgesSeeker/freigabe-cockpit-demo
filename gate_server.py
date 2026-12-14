@@ -118,7 +118,11 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
 
             self._sende_json(404, {"error": "not_found"})
 
-    return ThreadingHTTPServer((host, port), GateHandler)
+    class GateHTTPServer(ThreadingHTTPServer):
+        request_queue_size = 128
+        allow_reuse_address = True
+
+    return GateHTTPServer((host, port), GateHandler)
 
 
 def main() -> None:
@@ -132,7 +136,7 @@ def main() -> None:
     )
     port = int(os.environ.get("GATE_PORT", "8787"))
     server = erstelle_server(gate, host="127.0.0.1", port=port)
-    print(f"Freigabe-Gate V3 laeuft lokal auf http://127.0.0.1:{port} (Beenden mit Strg+C)")
+    print(f"Freigabe-Gate V4 laeuft lokal auf http://127.0.0.1:{port} (Beenden mit Strg+C)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

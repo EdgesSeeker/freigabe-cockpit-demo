@@ -1,5 +1,5 @@
 """
-Automatische Prüffälle (44 feste Tests) für das Freigabe-Cockpit (V3).
+Automatische Prüffälle (45 feste Tests) für das Freigabe-Cockpit (V4).
 
 Prüft nach jeder Änderung automatisch:
 1. Risiko-Stufen (R1-R5)
@@ -9,7 +9,7 @@ Prüft nach jeder Änderung automatisch:
 5. Fail-Closed und Regel-Grenzen aus der Praxis (F1-F4)
 6. Outer Loop, Observe Mode, Circuit Breaker und Auflage (O1-O5)
 7. Agentur-Fallen als Positiv- und Negativ-Pärchen (G1-G6)
-8. Kryptografische Bindung, Replay/Parallelität, Audit-Hash-Kette & Server-Risiko (H1-H11)
+8. Kryptografische Bindung, Replay/Parallelität, Audit-Hash-Kette, Server-Risiko & Case-Normalisierung (H1-H12)
 9. Vorprüfungen vor Freigabe, Lage-Satz & KPI-Berechnung aus dem Protokoll (P1-P2, L1-L2, K1)
 
 Aufruf: python eval_check.py
@@ -400,6 +400,108 @@ def _pruefe_audit_hash_kette_und_abweisungen() -> bool:
         gekuerzt = original_zeilen[1:]
         audit_pfad.write_text("\n".join(gekuerzt) + "\n", encoding="utf-8")
         return pruefe_audit_kette(audit_pfad)["gueltig"] is False
+
+
+def _pruefe_tool_name_grossschreibung_und_edit_audit() -> bool:
+    """Prueft, dass grossgeschriebenes Google_Ads.Set_Budget weder Cooldown noch validate_only umgeht."""
+    with tempfile.TemporaryDirectory(prefix="eval_tool_case_") as tmp_dir:
+        tmp = Path(tmp_dir)
+        gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+        t0 = 1_700_000_000
+
+        # 1. Regulaere Budget-Aenderung ausfuehren, damit 12h-Cooldown startet
+        c1, p1 = gate.erstelle_proposal(
+            DEMO_AGENT_TOKEN,
+            {
+                "idempotency_key": "case-init-1",
+                "vorschlag_id": "case-init-01",
+                "mandant_id": "alpenblick-hotel",
+                "tool_name": "google_ads.set_budget",
+                "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 110},
+            },
+            jetzt_ts=t0,
+        )
+        c2, d1 = gate.entscheide_proposal(
+            DEMO_REVIEWER_TOKEN,
+            p1["proposal_id"],
+            {"decision": "approve", "notiz": "Erstfreigabe fuer Case-Cooldown-Test"},
+            jetzt_ts=t0 + 10,
+        )
+        c3, _ = gate.fuehre_aus(
+            DEMO_AGENT_TOKEN,
+            {
+                "mandant_id": "alpenblick-hotel",
+                "tool_name": "Google_Ads.Set_Budget",
+                "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 110},
+                "ticket": d1["ticket"],
+            },
+            jetzt_ts=t0 + 20,
+        )
+        if c1 != 202 or c2 != 200 or c3 != 200:
+            return False
+
+        # 2. Eine Stunde spaeter: grossgeschriebener tool_name mit -50 EUR im Cooldown -> MUSS 409 liefern!
+        c_cool, r_cool = gate.erstelle_proposal(
+            DEMO_AGENT_TOKEN,
+            {
+                "idempotency_key": "case-bypass-1",
+                "vorschlag_id": "case-bypass-01",
+                "mandant_id": "alpenblick-hotel",
+                "tool_name": "Google_Ads.Set_Budget",
+                "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": -50},
+            },
+            jetzt_ts=t0 + 3620,
+        )
+        if c_cool != 409 or r_cool.get("code") != "ads_budget_cooldown":
+            return False
+
+        # 3. Auf frischer Kampagne ohne Cooldown: grossgeschriebenes Google_Ads.Set_Budget mit -50 EUR -> 400 validate_only_failed
+        c_dry, r_dry = gate.erstelle_proposal(
+            DEMO_AGENT_TOKEN,
+            {
+                "idempotency_key": "case-dry-1",
+                "vorschlag_id": "case-dry-01",
+                "mandant_id": "alpenblick-hotel",
+                "tool_name": "Google_Ads.Set_Budget",
+                "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": -50},
+            },
+            jetzt_ts=t0 + 3630,
+        )
+        if c_dry != 400 or r_dry.get("code") != "validate_only_failed":
+            return False
+
+        # 4. Edit-Abweisungen (fehlendes edited_args & ungueltiges Budget im Edit) landen im Audit-Log
+        _, p_ed = gate.erstelle_proposal(
+            DEMO_AGENT_TOKEN,
+            {
+                "idempotency_key": "case-edit-1",
+                "vorschlag_id": "case-edit-01",
+                "mandant_id": "alpenblick-hotel",
+                "tool_name": "google_ads.set_budget",
+                "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 120},
+            },
+            jetzt_ts=t0 + 3640,
+        )
+        c_ed1, _ = gate.entscheide_proposal(
+            DEMO_REVIEWER_TOKEN,
+            p_ed["proposal_id"],
+            {"decision": "edit", "notiz": "Edit ohne Objekt muss geblockt werden"},
+            jetzt_ts=t0 + 3650,
+        )
+        c_ed2, _ = gate.entscheide_proposal(
+            DEMO_REVIEWER_TOKEN,
+            p_ed["proposal_id"],
+            {"decision": "edit", "notiz": "Negatives Budget im Edit muss geblockt werden", "edited_args": {"daily_budget_eur": -20}},
+            jetzt_ts=t0 + 3660,
+        )
+        events = {e["event"] for e in gate.lese_audit_log()}
+        return (
+            c_ed1 == 400
+            and c_ed2 == 400
+            and "decision.rejected_bad_request" in events
+            and "decision.validate_only_failed" in events
+            and gate.pruefe_audit_kette()["gueltig"] is True
+        )
 
 
 def _pruefe_kpi_berechnung_aus_protokoll() -> bool:
@@ -802,6 +904,10 @@ def laufe_evals() -> int:
         (
             "H11: Audit-Hash-Kette protokolliert abgewiesene Anfragen und erkennt Manipulation sowie Löschung",
             _pruefe_audit_hash_kette_und_abweisungen(),
+        ),
+        (
+            "H12: Großgeschriebenes Google_Ads.Set_Budget umgeht weder 12h-Cooldown (409) noch Trockenlauf (400)",
+            _pruefe_tool_name_grossschreibung_und_edit_audit(),
         ),
         # --- Gruppe 9: Automatische Karten-Vorprüfungen vor Freigabe (2 Fälle) ---
         (

@@ -3,7 +3,7 @@ Reine Entscheidungs- und Prüfregeln für das Freigabe-Cockpit.
 
 Architektur-Prinzip:
 Diese Datei enthält nur reine Logik (keine Dateien, kein Netzwerk, keine UI).
-Dadurch prüft eval_check.py alle 44 Prüffälle direkt und reproduzierbar gegen
+Dadurch prüft eval_check.py alle 45 Prüffälle direkt und reproduzierbar gegen
 dieselbe Wahrheit, die auch Daten-Generator und HTTP-Gate nutzen.
 """
 
@@ -130,7 +130,7 @@ def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
             "stufe": 2,
             "modus": "ein_klick",
             "label": "Stufe 2, Sofort-Prüfung (Fehler)",
-            "begruendung": "Fehler im automatischen Lauf. Meldet sich sofort statt im Wochenbericht.",
+            "begruendung": "Fehler im automatischen Lauf. Meldet sich sofort statt im Sammelbericht.",
         }
 
     if fall["oeffentlich_oder_kunde"]:
@@ -405,7 +405,7 @@ def pruefe_ads_budget_cooldown(
             "code": "ads_budget_cooldown",
             "grund": (
                 f"Google-Ads-Cooldown aktiv: letzte Budget-Änderung erst vor "
-                f"{round(max(0.0, letzte_aenderung_vor_stunden), 1)} Stunden (mind. {int(mindest_stunden)} h, noch ca. {rest} h)."
+                f"{round(max(0.0, letzte_aenderung_vor_stunden), 1)} Stunden (mind. {int(mindest_stunden)} h, noch {rest} h)."
             ),
         }
     return {

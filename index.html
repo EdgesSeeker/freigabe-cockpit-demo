@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Freigabe-Cockpit (Demo mit erfundenen Daten)</title>
+  <title>Freigabe-Cockpit, Arbeitsprobe von Ole Fiegenbaum</title>
+  <meta name="description" content="Wenn KI-Agenten liefern, wird das Prüfen zum Engpass. Interaktive Demo für risikobasierte KI-Freigaben, Sammelbericht und geprüfte Sicherheit im Code." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -2183,7 +2184,7 @@
     <main id="view-container"></main>
 
     <footer>
-      <span>Logik in <code>rules.py</code> &amp; <code>handoff.py</code>, lokales Gate in <code>demo_connector.py</code>, <span id="footer-eval-count">44 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
+      <span>Logik in <code>rules.py</code> &amp; <code>handoff.py</code>, lokales Gate in <code>demo_connector.py</code>, <span id="footer-eval-count">45 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
       <span>Keine Live-KI und kein API-Schlüssel im Browser.</span>
     </footer>
   </div>
@@ -2348,7 +2349,7 @@
     }
 
     function basisPrueffaelle() {
-      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 44;
+      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 45;
     }
 
     function erzeugeVorgangsId(prefix) {
@@ -2410,7 +2411,7 @@
               nachlauf_zeit: istFreigabe ? `Geplant ${karte.nachpruefung_datum}` : "Gestoppt",
               nachlauf_kurz: istFreigabe
                 ? karte.verlauf.nachlauf_kurz
-                : "Dauerhaft gesperrt, wird nicht erneut vorgelegt.",
+                : "Dauerhaft gesperrt, derselbe Inhalt wird nicht erneut vorgelegt.",
             }
           : null,
       };
@@ -2430,7 +2431,7 @@
             ? `Auflage gespeichert („${auflage}“). Der Agent setzt sie direkt um, kein zweiter Klick bei gleichem Umfang nötig.`
             : typ === "freigegeben"
             ? `Automatische Nachprüfung am ${karte.nachpruefung_datum} eingeplant.`
-            : "Dauerhaft gesperrt, wird nicht erneut vorgelegt.",
+            : "Dauerhaft gesperrt, derselbe Inhalt wird nicht erneut vorgelegt.",
       };
       state.neueProtokolle.unshift(eintrag);
       if (typ === "abgelehnt") state.extraGeblockt += 1;
@@ -2857,7 +2858,7 @@
         menschSub = effektiveEntscheidung.notiz ? `Notiz: „${effektiveEntscheidung.notiz}“` : "";
         if (!istOk && !v.nachlauf_zeit) {
           nachlaufZeit = "Gestoppt";
-          nachlaufText = "Dauerhaft gesperrt, dieser Vorschlag wird nicht erneut vorgelegt.";
+          nachlaufText = "Dauerhaft gesperrt, derselbe Inhalt wird nicht erneut vorgelegt.";
         }
       }
 
@@ -3183,7 +3184,7 @@
               <h2 class="metrics-title">Cockpit-Kennzahlen</h2>
               <span class="metrics-caption">${escapeHtml(kpi.zeitraum_hinweis)}</span>
             </div>
-            <button class="inline-link" type="button" data-goto="protokoll">Alle ${alleProtokolle.length} Einträge im Protokoll ansehen</button>
+            <button class="inline-link" type="button" data-goto="protokoll">Alle ${alleProtokolle.length} Beispiel-Entscheidungen im Protokoll ansehen</button>
           </div>
           <div class="metrics-grid">
             <div class="kpi-tile ${autoOk ? "" : "warn"}">
@@ -3828,7 +3829,7 @@
                 <div class="loop-down"></div>
                 <div class="loop-box" id="loop-step-6">
                   <div class="loop-box-title">
-                    <span>6. Gezielte Notbremse &amp; 44 Prüffälle</span>
+                    <span>6. Gezielte Notbremse &amp; 45 Prüffälle</span>
                     <span class="loop-box-code">eval_check.py</span>
                   </div>
                   <div class="loop-box-sub">Ein Fehler stuft nur diese eine Regel auf Stufe 2 zurück und ergänzt einen Positiv- und Negativ-Prüffall.</div>
@@ -3848,13 +3849,13 @@
 
             <div class="loop-caption">
               <span><strong>ABB. 1</strong> · Innerer Durchsetzungs-Loop (Marineblau) und äußerer Lern-Loop (Orange)</span>
-              <span>Direkt aus dem V3-Code (0 externe Pakete)</span>
+              <span>Direkt aus dem Code (0 externe Pakete)</span>
             </div>
           </article>
 
           <article class="card">
             <div class="card-meta">
-              <span class="client-name">V3-Schloss-Prüfstand (handoff.py + gate_core.py)</span>
+              <span class="client-name">Gate-Prüfstand (handoff.py + gate_core.py)</span>
               <span class="stufe-chip s2">Interaktive Vorschau</span>
             </div>
             <h2 class="card-title">Was passiert, wenn ein Agent eine Regel umgehen will</h2>
@@ -3932,7 +3933,7 @@
               <div class="version-card current">
                 <div class="version-head">
                   <span class="version-title">V4 · Gegen-Review &amp; Design</span>
-                  <span class="stufe-chip s2">44 + 14 Tests</span>
+                  <span class="stufe-chip s2">45 + 14 Tests</span>
                 </div>
                 <div class="version-meta">Nach unabhängigem Review (Claude Opus 5.5)</div>
                 <ul class="version-list">
@@ -3950,7 +3951,7 @@
               <details class="faq-item">
                 <summary>Mein Bauweg vor dem Code (Planung nach Shape Up statt blindem Coden)</summary>
                 <div class="faq-body">
-                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt. Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2 bis 3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut. Zuerst kam das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln und erst am Schluss die Oberfläche. Später kamen gezielt nur Muster dazu, die bei Marketing-Freigaben direkt Vertrauen schaffen (fallspezifische Vorprüfungen mit Dauer, einheitlicher PR-Verlauf über alle Ansichten, 1-Satz-Lage-Blick oben, Budget-Zeile und 4 berechnete Cockpit-KPIs mit Ziel und Datenquelle). Neue Modelle teste ich dabei nie über Benchmarks, sondern am echten Werkstück. Ich habe Stufen, Regeln und Prüffälle festgelegt, den Code mit <strong>Google Gemini 4 Neon</strong> umgesetzt, gegen 44 feste Python-Prüffälle und 14 HTTP-Szenarien abgesichert und unabhängig mit <strong>Claude Opus 5.5</strong> gegenprüfen lassen.
+                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt. Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2 bis 3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut. Zuerst kam das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln und erst am Schluss die Oberfläche. Später kamen gezielt nur Muster dazu, die bei Marketing-Freigaben direkt Vertrauen schaffen (fallspezifische Vorprüfungen mit Dauer, einheitlicher PR-Verlauf über alle Ansichten, 1-Satz-Lage-Blick oben, Budget-Zeile und 4 berechnete Cockpit-KPIs mit Ziel und Datenquelle). Neue Modelle teste ich dabei nie über Benchmarks, sondern am echten Werkstück. Ich habe Stufen, Regeln und Prüffälle festgelegt, den Code mit <strong>Google Gemini 4 Neon</strong> umgesetzt, gegen 45 feste Python-Prüffälle und 14 HTTP-Szenarien abgesichert und unabhängig mit <strong>Claude Opus 5.5</strong> gegenprüfen lassen.
                 </div>
               </details>
 
@@ -3982,7 +3983,7 @@
               </details>
 
               <details class="faq-item">
-                <summary>Wie verhindert V3 konkret TOCTOU, Replay, Selbstfreigabe und Mandanten-Verwechslung?</summary>
+                <summary>Wie verhindert das Gate konkret TOCTOU, Replay, Selbstfreigabe und Mandanten-Verwechslung?</summary>
                 <div class="faq-body">
                   Nach dem Prinzip minimaler Rechte hat der planende Agent nur sein <code>AGENT_TOKEN</code> (Leserechte) und kennt weder <code>REVIEWER_TOKEN</code> noch Schreib-Passwörter. Die Risikostufe leitet der Server selbst aus dem Werkzeugnamen ab. Erst der Reviewer versiegelt in <code>handoff.py</code> Mandant, Parameter, Ablaufzeit und Ausgangszustand per HMAC-SHA256. Beim Ausführen sperrt <code>gate_core.py</code> die SQLite-Datenbank per <code>BEGIN IMMEDIATE</code>, prüft Siegel, Frist (<code>410</code>) und Ausgangszustand (<code>409</code>) und verbraucht das Ticket in einem Zug per <code>UPDATE ... WHERE status='APPROVED'</code> (<code>rowcount = 1</code>). In dieser Demo liegt das simulierte Zielsystem in derselben Datenbank. Bei einem echten externen Aufruf (etwa Google Ads) käme ein eigener Rückweg dazu, der fehlgeschlagene Aufrufe als Fehler protokolliert statt still neu zu versuchen. Fremde Mandanten (<code>403</code>) und Google-Ads-Änderungen unter 12 Stunden (<code>409</code>) fliegen schon vor dem Ticket raus.
                 </div>

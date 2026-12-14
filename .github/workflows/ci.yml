@@ -19,7 +19,7 @@ jobs:
       - name: Demo-Daten frisch erzeugen
         run: python generate_data.py
 
-      - name: 44 Regel- und Sicherheits-Prueffaelle ausfuehren
+      - name: 45 Regel- und Sicherheits-Prueffaelle ausfuehren
         run: python eval_check.py
 
       - name: 14 lokale HTTP- und SQLite-Gate-Szenarien ausfuehren

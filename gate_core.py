@@ -399,7 +399,7 @@ class FreigabeGate:
             return 403, {"error": "forbidden", "grund": "Nur Agenten duerfen Vorschlaege einreichen."}
 
         mandant_id = str(daten.get("mandant_id", "")).strip().lower()
-        tool_name = str(daten.get("tool_name", "")).strip()
+        tool_name = str(daten.get("tool_name", "")).strip().lower()
         vorschlag_id = str(daten.get("vorschlag_id", "")).strip()
         idempotency_key = str(daten.get("idempotency_key", "")).strip() or f"idem-{uuid.uuid4().hex[:10]}"
         raw_args = daten.get("args")
@@ -752,7 +752,16 @@ class FreigabeGate:
             if entscheidung == "edit":
                 edited_args = daten.get("edited_args")
                 if not isinstance(edited_args, dict) or not edited_args:
-                    return 400, {"error": "bad_request", "grund": "Bei decision='edit' muss edited_args ein JSON-Objekt sein."}
+                    grund = "Bei decision='edit' muss edited_args ein JSON-Objekt sein."
+                    self._log_audit(
+                        event="decision.rejected_bad_request",
+                        status_code=400,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={"proposal_id": proposal_id, "grund": grund},
+                        jetzt_ts=now,
+                    )
+                    return 400, {"error": "bad_request", "grund": grund}
                 final_args.update(edited_args)
                 if "campaign_id" in final_args and isinstance(final_args["campaign_id"], str):
                     final_args["campaign_id"] = final_args["campaign_id"].strip().lower()
@@ -784,10 +793,26 @@ class FreigabeGate:
                 stunden_her = ((now - int(letzte_ts)) / 3600.0) if letzte_ts is not None else None
                 cooldown = pruefe_ads_budget_cooldown(stunden_her, mindest_stunden=12.0)
                 if not cooldown["erlaubt"]:
+                    self._log_audit(
+                        event="decision.denied_ads_cooldown",
+                        status_code=409,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={"proposal_id": proposal_id, "code": cooldown["code"], "grund": cooldown["grund"]},
+                        jetzt_ts=now,
+                    )
                     return 409, {"error": cooldown["code"], "grund": cooldown["grund"]}
                 dry_run_edit = self._google_ads_validate_only(aktueller_zustand, final_args)
                 dry_check_edit = pruefe_validate_only_ergebnis(dry_run_edit.get("validate_only_ok"), str(dry_run_edit.get("grund", "")))
                 if not dry_check_edit["erlaubt"]:
+                    self._log_audit(
+                        event="decision.validate_only_failed",
+                        status_code=400,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={"proposal_id": proposal_id, "code": dry_check_edit["code"], "grund": dry_check_edit["grund"]},
+                        jetzt_ts=now,
+                    )
                     return 400, {"error": dry_check_edit["code"], "grund": dry_check_edit["grund"]}
 
             ticket_ttl, ticket_ttl_fehler = _pruefe_ttl_sekunden(daten, "ticket_ttl_seconds", 300)
@@ -877,7 +902,7 @@ class FreigabeGate:
         rolle, akteur_id = akteur
         ticket = daten.get("ticket")
         mandant_id = str(daten.get("mandant_id", "")).strip().lower()
-        tool_name = str(daten.get("tool_name", "")).strip()
+        tool_name = str(daten.get("tool_name", "")).strip().lower()
         raw_args = daten.get("args")
 
         if not ticket or not isinstance(raw_args, dict):

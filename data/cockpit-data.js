@@ -2,9 +2,9 @@
 window.COCKPIT_DATA = {
   "meta": {
     "titel": "Freigabe-Cockpit",
-    "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 44 automatische Prüffälle in eval_check.py.",
+    "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 45 automatische Prüffälle in eval_check.py.",
     "erzeugt_am": "2026-12-14",
-    "prueffaelle_anzahl": 44,
+    "prueffaelle_anzahl": 45,
     "geblockte_wiederholungen": 1,
     "geblockte_vorpruefungen": 0
   },
@@ -66,10 +66,10 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (44/44)",
+          "label": "evals (45/45)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 45 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "validate_only",
@@ -190,10 +190,10 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (44/44)",
+          "label": "evals (45/45)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 45 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "Datenlücken-Check",
@@ -309,10 +309,10 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (44/44)",
+          "label": "evals (45/45)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 45 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "HTML-Struktur",
@@ -440,10 +440,10 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (44/44)",
+          "label": "evals (45/45)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 45 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "Alt-Länge & A11y",
@@ -1433,7 +1433,7 @@ window.COCKPIT_DATA = {
         "entscheidung_zeit": "24.11.2026, 10:20",
         "entscheidung_notiz": "Passt nicht zur Marke, bitte nicht erneut vorschlagen.",
         "nachlauf_zeit": "Dauerhaft gesperrt",
-        "nachlauf_kurz": "ID „demo-popups-blog-01“ in rules.py dauerhaft blockiert (wird nie erneut vorgelegt)"
+        "nachlauf_kurz": "ID „demo-popups-blog-01“ in rules.py dauerhaft blockiert (derselbe Inhalt wird nicht erneut vorgelegt)"
       }
     }
   ],
