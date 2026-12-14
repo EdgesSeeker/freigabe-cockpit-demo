@@ -3,7 +3,7 @@ Reine Entscheidungs- und Prüfregeln für das Freigabe-Cockpit.
 
 Architektur-Prinzip:
 Diese Datei enthält nur reine Logik (keine Dateien, kein Netzwerk, keine UI).
-Dadurch prüft eval_check.py alle 39 Prüffälle direkt und reproduzierbar gegen
+Dadurch prüft eval_check.py alle 44 Prüffälle direkt und reproduzierbar gegen
 dieselbe Wahrheit, die auch Daten-Generator und HTTP-Gate nutzen.
 """
 
@@ -15,6 +15,76 @@ PFLICHT_RISIKOFELDER = (
     "oeffentlich_oder_kunde",
     "ungetestet",
 )
+
+# Serverseitige Mindest-Risikoklassen je Werkzeug (kein Agent darf ein Werkzeug herunterstufen).
+WERKZEUG_RISIKO_TABELLE: dict[str, dict[str, bool]] = {
+    "google_ads.set_budget": {
+        "kostet_geld": True,
+        "unumkehrbar": False,
+        "oeffentlich_oder_kunde": True,
+        "ungetestet": False,
+    },
+    "google_ads.pause_campaign": {
+        "kostet_geld": True,
+        "unumkehrbar": False,
+        "oeffentlich_oder_kunde": True,
+        "ungetestet": False,
+    },
+    "cms.update_robots": {
+        "kostet_geld": False,
+        "unumkehrbar": False,
+        "oeffentlich_oder_kunde": True,
+        "ungetestet": False,
+        "deindexierungs_risiko": True,
+    },
+    "cms.publish_page": {
+        "kostet_geld": False,
+        "unumkehrbar": False,
+        "oeffentlich_oder_kunde": True,
+        "ungetestet": False,
+    },
+    "reporting.send_client_report": {
+        "kostet_geld": False,
+        "unumkehrbar": False,
+        "oeffentlich_oder_kunde": True,
+        "ungetestet": False,
+    },
+    "cms.save_draft": {
+        "kostet_geld": False,
+        "unumkehrbar": False,
+        "oeffentlich_oder_kunde": False,
+        "ungetestet": False,
+    },
+    "qa.mark_draft_links": {
+        "kostet_geld": False,
+        "unumkehrbar": False,
+        "oeffentlich_oder_kunde": False,
+        "ungetestet": False,
+    },
+}
+
+
+def bestimme_server_risikofaktoren(
+    tool_name: str,
+    agent_faktoren: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """Leitet die Risikofelder serverseitig aus dem Werkzeugnamen ab.
+
+    - Bekannte Werkzeuge erhalten ihre feste Mindest-Risikoklasse vom Server.
+    - Ein Agent darf Risiko-Flags nur nach oben eskalieren (True), niemals nach unten (False).
+    - Unbekannte Werkzeuge liefern ein leeres Risikodict -> bewerte_risiko() greift Fail-Closed mit Stufe 3.
+    """
+    ziel = (tool_name or "").strip().lower()
+    basis = WERKZEUG_RISIKO_TABELLE.get(ziel)
+    if basis is None:
+        return {}
+
+    ergebnis: dict[str, Any] = dict(basis)
+    if isinstance(agent_faktoren, dict):
+        for feld in (*PFLICHT_RISIKOFELDER, "deindexierungs_risiko", "fehler"):
+            if agent_faktoren.get(feld) is True:
+                ergebnis[feld] = True
+    return ergebnis
 
 
 def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
@@ -227,6 +297,15 @@ def darf_vorgeschlagen_werden(vorschlag_id: str, abgelehnte_ids: list[str]) -> b
     """Sperrt abgelehnte Vorschläge gegen erneutes Vorlegen (normalisiert gegen Umgehung)."""
     ziel = (vorschlag_id or "").strip().lower()
     gesperrt = {(a or "").strip().lower() for a in abgelehnte_ids}
+    return ziel not in gesperrt
+
+
+def darf_inhalt_vorgeschlagen_werden(payload_hash: str, abgelehnte_hashes: list[str]) -> bool:
+    """Sperrt inhaltlich identische abgelehnte Vorschläge über ihren Payload-Hash (unabhängig von der ID)."""
+    ziel = (payload_hash or "").strip().lower()
+    if not ziel:
+        return False
+    gesperrt = {(h or "").strip().lower() for h in abgelehnte_hashes if (h or "").strip()}
     return ziel not in gesperrt
 
 
@@ -447,7 +526,7 @@ def berechne_lage_satz(offene_karten: list[dict[str, Any]]) -> dict[str, Any]:
         status = "normal"
 
     gate_teil = (
-        f" Alle {pruefungen_gesamt} automatischen Vorprüfungen sind grün."
+        f" Alle {pruefungen_gesamt} Beispiel-Vorprüfungen sind grün."
         if pruefungen_gesamt > 0
         else ""
     )
@@ -457,4 +536,77 @@ def berechne_lage_satz(offene_karten: list[dict[str, Any]]) -> dict[str, Any]:
         "geld_anzahl": geld_anzahl,
         "pruefungen_gesamt": pruefungen_gesamt,
         "text": f"{anzahl} {wort}, {geld_teil}.{gate_teil}",
+    }
+
+
+def berechne_cockpit_kpis(eintraege: list[dict[str, Any]]) -> dict[str, Any]:
+    """Berechnet die vier Cockpit-KPIs und Wochen-Trends direkt aus Protokoll-Einträgen.
+
+    Jeder Eintrag beschreibt einen Lauf mit:
+      - woche (int, 1..4)
+      - stufe (1, 2 oder 3)
+      - gate_erster_lauf_gruen (bool)
+      - direkt_freigegeben (Optional[bool], nur bei Stufe 2/3 relevant)
+      - nachgeprueft (bool)
+      - schaden_oder_revert (bool)
+    """
+    gesamt = len(eintraege)
+    if gesamt == 0:
+        return {
+            "laeufe_gesamt": 0,
+            "stufe1_auto_anzahl": 0,
+            "gate_erster_lauf_gruen": 0,
+            "gate_abgefangen": 0,
+            "direkt_freigegeben_basis": 0,
+            "entschieden_basis": 0,
+            "fruehwarn_ohne_schaden": 0,
+            "fruehwarn_geprueft": 0,
+            "reverts_30t": 0,
+            "trends": {"auto_pct": [], "gate_pct": [], "direkt_pct": [], "schadenfrei_pct": []},
+        }
+
+    stufe1 = [e for e in eintraege if e.get("stufe") == 1]
+    gate_gruen = [e for e in eintraege if e.get("gate_erster_lauf_gruen") is True]
+    mensch_entschieden = [e for e in eintraege if e.get("direkt_freigegeben") is not None]
+    direkt_frei = [e for e in mensch_entschieden if e.get("direkt_freigegeben") is True]
+    nachgeprueft = [e for e in eintraege if e.get("nachgeprueft") is True]
+    schadenfrei = [e for e in nachgeprueft if e.get("schaden_oder_revert") is False]
+    reverts = [e for e in nachgeprueft if e.get("schaden_oder_revert") is True]
+
+    wochen = sorted({int(e.get("woche", 1)) for e in eintraege})
+    trend_auto: list[int] = []
+    trend_gate: list[int] = []
+    trend_direkt: list[int] = []
+    trend_schadenfrei: list[int] = []
+
+    for w in wochen:
+        sub = [e for e in eintraege if int(e.get("woche", 1)) == w]
+        sub_s1 = sum(1 for e in sub if e.get("stufe") == 1)
+        sub_gate = sum(1 for e in sub if e.get("gate_erster_lauf_gruen") is True)
+        sub_m = [e for e in sub if e.get("direkt_freigegeben") is not None]
+        sub_df = sum(1 for e in sub_m if e.get("direkt_freigegeben") is True)
+        sub_np = [e for e in sub if e.get("nachgeprueft") is True]
+        sub_sf = sum(1 for e in sub_np if e.get("schaden_oder_revert") is False)
+
+        trend_auto.append(round((sub_s1 / len(sub)) * 100) if sub else 0)
+        trend_gate.append(round((sub_gate / len(sub)) * 100) if sub else 0)
+        trend_direkt.append(round((sub_df / len(sub_m)) * 100) if sub_m else 100)
+        trend_schadenfrei.append(round((sub_sf / len(sub_np)) * 100) if sub_np else 100)
+
+    return {
+        "laeufe_gesamt": gesamt,
+        "stufe1_auto_anzahl": len(stufe1),
+        "gate_erster_lauf_gruen": len(gate_gruen),
+        "gate_abgefangen": gesamt - len(gate_gruen),
+        "direkt_freigegeben_basis": len(direkt_frei),
+        "entschieden_basis": len(mensch_entschieden),
+        "fruehwarn_ohne_schaden": len(schadenfrei),
+        "fruehwarn_geprueft": len(nachgeprueft),
+        "reverts_30t": len(reverts),
+        "trends": {
+            "auto_pct": trend_auto,
+            "gate_pct": trend_gate,
+            "direkt_pct": trend_direkt,
+            "schadenfrei_pct": trend_schadenfrei,
+        },
     }

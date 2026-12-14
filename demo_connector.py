@@ -1,7 +1,7 @@
 """Echter Ende-zu-Ende-Durchlauf (Google-Ads-Mini-Connector gegen lokales HTTP-Gate).
 
 Startet gate_server.py lokal auf einem freien Port mit frischer SQLite-DB + audit.jsonl
-und beweist alle 13 Sicherheits-Szenarien live ueber echte HTTP-Aufrufe (0 externe Pakete):
+und beweist alle 14 Sicherheits-Szenarien live ueber echte HTTP-Aufrufe (0 externe Pakete):
   1. Direkter Schreibversuch ohne Siegel -> 403 FORBIDDEN (und ohne Token -> 401)
   2. Google-Ads-Budget-Proposal inkl. validate_only-Diff -> 202 PENDING_APPROVAL
   3. Doppelter idempotency_key -> 202 selbe proposal_id (dedupliziert)
@@ -11,10 +11,11 @@ und beweist alle 13 Sicherheits-Szenarien live ueber echte HTTP-Aufrufe (0 exter
   7. Replay desselben gueltigen Tickets -> 409 CONFLICT
   8. TOCTOU-Manipulation nach Klick (130 -> 1300 EUR) -> 403 FORBIDDEN
   9. Abgelaufenes Ticket (ticket_expires_at vorbei) -> 410 GONE
- 10. Geaenderter Zielzustand (State-Witness) -> 409 CONFLICT + Reject-Sperre -> 403 DENY
+ 10. Geaenderter Zielzustand (State-Witness) -> 409 CONFLICT + Inhalts-Reject-Sperre -> 403 DENY
  11. Cross-Mandant-Angriff (nicht in Allowlist) -> 403 DENY
  12. 12-Stunden-Google-Ads-Cooldown (inkl. Case-Normalisierung) -> 409 DENY
- 13. Authentifiziertes append-only Audit-Log (audit.jsonl) vollstaendig -> 200 OK
+ 13. 30 gleichzeitige HTTP-Ausfuehrungen auf dasselbe Ticket -> exakt 1x 200, 29x 409
+ 14. Hash-verkettetes Audit-Log (401 ohne Token, 200 mit Reviewer-Token, Integritaetspruefung gruen)
 """
 
 from __future__ import annotations
@@ -267,7 +268,7 @@ def laufe_connector_durchlauf() -> int:
                 token=DEMO_AGENT_TOKEN,
             )
 
-            # 10b. Reject + dauerhafte Ablehnungs-Sperre -> 403 DENY beim Wiederholungsversuch
+            # 10b. Reject + dauerhafte Ablehnungs-Sperre ueber Inhalts-Hash (auch bei neuer vorschlag_id!) -> 403 DENY
             _, p_rej = _http_post(
                 f"{base}/v1/proposals",
                 {
@@ -288,7 +289,7 @@ def laufe_connector_durchlauf() -> int:
             c_rep, r_rep = _http_post(
                 f"{base}/v1/proposals",
                 {
-                    "vorschlag_id": "ads-popup-verboten-99",
+                    "vorschlag_id": "ads-popup-verboten-neue-id-100",
                     "idempotency_key": "idem-rej-2",
                     "mandant_id": "alpenblick-hotel",
                     "tool_name": "google_ads.set_budget",
@@ -341,10 +342,58 @@ def laufe_connector_durchlauf() -> int:
                 f"HTTP {c12} ({r12.get('code')})",
             )
 
-            # Audit-Log-Schutz (ohne Token -> 401) & Vollstaendigkeit (mit Reviewer-Token -> 200) pruefen
+            # 13. 30 gleichzeitige HTTP-Ausfuehrungen auf dasselbe Ticket -> exakt 1x 200, 29x 409 replay_blocked
+            c13_p, p13 = _http_post(
+                f"{base}/v1/proposals",
+                {
+                    "vorschlag_id": "ads-parallel-30-13",
+                    "idempotency_key": "idem-parallel-30",
+                    "mandant_id": "bergwerk-sport",
+                    "tool_name": "google_ads.set_budget",
+                    "args": {"campaign_id": "e-bike-sommer", "daily_budget_eur": 95},
+                },
+                token=DEMO_AGENT_TOKEN,
+            )
+            c13_d, d13 = _http_post(
+                f"{base}/v1/proposals/{p13['proposal_id']}/decide",
+                {"decision": "approve", "notiz": "Freigabe fuer 30-fach Parallelitaetstest"},
+                token=DEMO_REVIEWER_TOKEN,
+            )
+            barriere = threading.Barrier(30)
+            parallel_antworten: list[tuple[int, str | None]] = []
+            antwort_lock = threading.Lock()
+            parallel_payload = {
+                "mandant_id": "bergwerk-sport",
+                "tool_name": "google_ads.set_budget",
+                "args": {"campaign_id": "e-bike-sommer", "daily_budget_eur": 95},
+                "ticket": d13.get("ticket"),
+            }
+
+            def _parallel_exec() -> None:
+                barriere.wait()
+                c_res, r_res = _http_post(f"{base}/v1/execute", parallel_payload, token=DEMO_AGENT_TOKEN)
+                with antwort_lock:
+                    parallel_antworten.append((c_res, r_res.get("error")))
+
+            worker_threads = [threading.Thread(target=_parallel_exec) for _ in range(30)]
+            for t in worker_threads:
+                t.start()
+            for t in worker_threads:
+                t.join(timeout=15)
+
+            ok_parallel = sum(1 for c_res, _ in parallel_antworten if c_res == 200)
+            blocked_parallel = sum(1 for c_res, err in parallel_antworten if c_res == 409 and err == "replay_blocked")
+            check(
+                "S13 30 parallele HTTP-Anfragen auf 1 Ticket (exakt 1x 200, 29x 409)",
+                c13_p == 202 and c13_d == 200 and ok_parallel == 1 and blocked_parallel == 29,
+                f"200 OK={ok_parallel}, 409 replay_blocked={blocked_parallel}",
+            )
+
+            # 14. Audit-Log-Schutz (ohne Token -> 401), Hash-Kette & Vollstaendigkeit (mit Reviewer-Token -> 200)
             c_aud_unauth, _ = _http_get(f"{base}/v1/audit")
             c_aud, r_aud = _http_get(f"{base}/v1/audit", token=DEMO_REVIEWER_TOKEN)
             events = {e["event"] for e in r_aud.get("eintraege", [])}
+            kette = r_aud.get("kette", {})
             erwartete_events = {
                 "execute.blocked_no_ticket",
                 "decision.self_approval_blocked",
@@ -358,12 +407,18 @@ def laufe_connector_durchlauf() -> int:
                 "proposal.denied_blocked",
                 "proposal.denied_tenant",
                 "proposal.denied_ads_cooldown",
+                "audit.unauthorized",
             }
-            audit_ok = c_aud_unauth == 401 and c_aud == 200 and erwartete_events.issubset(events)
+            audit_ok = (
+                c_aud_unauth == 401
+                and c_aud == 200
+                and kette.get("gueltig") is True
+                and erwartete_events.issubset(events)
+            )
             check(
-                "Audit-Log geschuetzt (401 ohne Token) & append-only vollstaendig",
+                "S14 Audit-Log geschuetzt (401 ohne Token), hash-verkettet & vollstaendig",
                 audit_ok,
-                f"unauth=HTTP {c_aud_unauth}, {len(r_aud.get('eintraege', []))} Eintraege, alle Pflicht-Events vorhanden={audit_ok}",
+                f"unauth=HTTP {c_aud_unauth}, {len(r_aud.get('eintraege', []))} Eintraege, Kette gueltig={kette.get('gueltig')}",
             )
         finally:
             server.shutdown()

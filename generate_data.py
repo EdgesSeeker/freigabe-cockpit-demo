@@ -12,6 +12,7 @@ import json
 
 from rules import (
     berechne_agenten_score,
+    berechne_cockpit_kpis,
     berechne_lage_satz,
     bewerte_observe_status,
     bewerte_risiko,
@@ -67,7 +68,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
-                {"label": "evals (39/39)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
+                {"label": "evals (44/44)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "validate_only", "bestanden": True, "dauer_s": 0.4, "detail": "Google-Ads-Trockenlauf ohne Live-Buchung bestanden"},
                 {"label": "12h-Cooldown", "bestanden": True, "dauer_s": 0.1, "detail": "Letzte Budget-Änderung liegt mehr als 12 Stunden zurück"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Alpenblick Hotel ist für diesen Agenten freigegeben"},
@@ -141,8 +142,8 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
-                {"label": "evals (39/39)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
-                {"label": "Datenlücken-Check", "bestanden": True, "dauer_s": 0.3, "detail": "3 Ausfalltage (18.–20.11.) als „Daten fehlen“ erkannt"},
+                {"label": "evals (44/44)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
+                {"label": "Datenlücken-Check", "bestanden": True, "dauer_s": 0.3, "detail": "3 Ausfalltage (18. bis 20.11.) als „Daten fehlen“ erkannt"},
                 {"label": "Keine-0-Falle", "bestanden": True, "dauer_s": 0.1, "detail": "Fehlende API-Tage wurden nicht als 0 Klicks gezählt"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Alpenblick Hotel ist für diesen Agenten freigegeben"},
                 {"label": "PDF-Entwurf", "bestanden": True, "dauer_s": 0.8, "detail": "Bericht im Entwurfs-Ordner gebaut, Versand noch gesperrt"},
@@ -152,7 +153,7 @@ def baue_demo_daten() -> dict:
                 "auftrag_kurz": "Monatsbericht November für Alpenblick Hotel erstellen",
                 "auftrag_details": "Planmäßiger Monatslauf: Daten aus Search Console, GA4, Google Ads und 20 GEO-Prompts zusammenführen und als Entwurf bereitstellen.",
                 "analyse_zeit": "14.12., 07:41",
-                "analyse_kurz": "Search-Console-Ausfall (18.–20.11.) abgefangen, Monat ohne Lücke +4 %",
+                "analyse_kurz": "Search-Console-Ausfall (18. bis 20.11.) abgefangen, Monat ohne Lücke +4 %",
                 "analyse_quelle": "Search Console, GA4, Google Ads, 20 GEO-Prompts, Nov. 2026 (erfunden)",
                 "analyse_details": "Ohne den Fehlende-Daten-Schutz hätte der Bericht einen scheinbaren Klick-Einbruch von 42 % gezeigt. Bereinigt um die 3 Ausfalltage liegt der Monat leicht im Plus (+4 %).",
                 "gate_zeit": "14.12., 07:42",
@@ -215,7 +216,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
-                {"label": "evals (39/39)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
+                {"label": "evals (44/44)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "HTML-Struktur", "bestanden": True, "dauer_s": 0.2, "detail": "Sauberes FAQ-Markup ohne Script- oder Inline-Style-Tags"},
                 {"label": "noindex-Schutz", "bestanden": True, "dauer_s": 0.1, "detail": "Keine De-Indexierung (robots.txt und meta robots unberührt)"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Bergwerk Sport ist für diesen Agenten freigegeben"},
@@ -295,7 +296,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
-                {"label": "evals (39/39)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
+                {"label": "evals (44/44)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "Alt-Länge & A11y", "bestanden": True, "dauer_s": 0.2, "detail": "Alle 6 Bildtexte unter 125 Zeichen und beschreibend"},
                 {"label": "Markenregeln", "bestanden": True, "dauer_s": 0.2, "detail": "Ton und Begriffe passen zu Alpenblick Hotel"},
                 {"label": "Observe 19/20", "bestanden": True, "dauer_s": 0.1, "detail": "19/19 bisherige Übereinstimmungen, noch 1 Fall bis Stufe 1"},
@@ -736,7 +737,7 @@ def baue_demo_daten() -> dict:
                 "gate_zeit": "24.11., 09:53",
                 "zweitpruefer_zeit": "24.11., 09:53",
                 "zweitpruefer_urteil": "FREI",
-                "zweitpruefer_kurz": "Technisch gültig — Marken-Passung liegt beim Menschen",
+                "zweitpruefer_kurz": "Technisch gültig, Marken-Passung liegt beim Menschen",
                 "zweitpruefer_details": "Genau dafür bleibt der Mensch im Loop: Technik OK, aber Marken-Geschmack entscheidet das Team.",
                 "entscheidung_typ": "abgelehnt",
                 "entscheidung_zeit": "24.11.2026, 10:20",
@@ -778,12 +779,48 @@ def baue_demo_daten() -> dict:
         risiko = bewerte_risiko(item["risiko_faktoren"])
         sammelbericht.append({**item, "risiko": risiko})
 
+    # 42 erfundene 30-Tage-Protokoll-Eintraege ueber 4 Wochen (inkl. realistischem Knick in Woche 3).
+    # Alle vier Cockpit-KPIs und Wochen-Trends werden direkt von rules.berechne_cockpit_kpis() berechnet.
+    demo_protokoll_30t = [
+        # Woche 1 (10 Laeufe: 6x Stufe 1, 8x Gate gruen, 3/4 direkt frei, 3/3 schadenfrei)
+        *[{"woche": 1, "stufe": 1, "gate_erster_lauf_gruen": True, "direkt_freigegeben": None, "nachgeprueft": False, "schaden_oder_revert": False} for _ in range(5)],
+        {"woche": 1, "stufe": 1, "gate_erster_lauf_gruen": False, "direkt_freigegeben": None, "nachgeprueft": False, "schaden_oder_revert": False},
+        {"woche": 1, "stufe": 2, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+        {"woche": 1, "stufe": 2, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+        {"woche": 1, "stufe": 3, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+        {"woche": 1, "stufe": 2, "gate_erster_lauf_gruen": False, "direkt_freigegeben": False, "nachgeprueft": False, "schaden_oder_revert": False},
+        # Woche 2 (10 Laeufe: 7x Stufe 1, 9x Gate gruen, 3/3 direkt frei, 3/3 schadenfrei)
+        *[{"woche": 2, "stufe": 1, "gate_erster_lauf_gruen": True, "direkt_freigegeben": None, "nachgeprueft": False, "schaden_oder_revert": False} for _ in range(6)],
+        {"woche": 2, "stufe": 1, "gate_erster_lauf_gruen": False, "direkt_freigegeben": None, "nachgeprueft": False, "schaden_oder_revert": False},
+        {"woche": 2, "stufe": 2, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+        {"woche": 2, "stufe": 2, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+        {"woche": 2, "stufe": 3, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+        # Woche 3 (11 Laeufe, Knick durch API-Ausfall & neue Regel: 6x Stufe 1, 8x Gate gruen, 3/5 direkt frei, 3/4 schadenfrei, 1 Revert)
+        *[{"woche": 3, "stufe": 1, "gate_erster_lauf_gruen": True, "direkt_freigegeben": None, "nachgeprueft": False, "schaden_oder_revert": False} for _ in range(5)],
+        {"woche": 3, "stufe": 1, "gate_erster_lauf_gruen": False, "direkt_freigegeben": None, "nachgeprueft": False, "schaden_oder_revert": False},
+        {"woche": 3, "stufe": 2, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+        {"woche": 3, "stufe": 2, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+        {"woche": 3, "stufe": 3, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": True},
+        {"woche": 3, "stufe": 2, "gate_erster_lauf_gruen": False, "direkt_freigegeben": False, "nachgeprueft": True, "schaden_oder_revert": False},
+        {"woche": 3, "stufe": 2, "gate_erster_lauf_gruen": False, "direkt_freigegeben": False, "nachgeprueft": False, "schaden_oder_revert": False},
+        # Woche 4 (11 Laeufe nach Regel-Nachschaerfung: 8x Stufe 1, 10x Gate gruen, 3/3 direkt frei, 3/3 schadenfrei)
+        *[{"woche": 4, "stufe": 1, "gate_erster_lauf_gruen": True, "direkt_freigegeben": None, "nachgeprueft": False, "schaden_oder_revert": False} for _ in range(7)],
+        {"woche": 4, "stufe": 1, "gate_erster_lauf_gruen": False, "direkt_freigegeben": None, "nachgeprueft": False, "schaden_oder_revert": False},
+        {"woche": 4, "stufe": 2, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+        {"woche": 4, "stufe": 2, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+        {"woche": 4, "stufe": 3, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
+    ]
+    cockpit_kpis_30t = {
+        "zeitraum_hinweis": "Berechnet von rules.py aus 42 erfundenen 30-Tage-Protokoll-Einträgen (2 Demo-Mandanten) plus deine Klicks",
+        **berechne_cockpit_kpis(demo_protokoll_30t),
+    }
+
     return {
         "meta": {
             "titel": "Freigabe-Cockpit",
-            "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 39 automatische Prüffälle in eval_check.py.",
+            "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 44 automatische Prüffälle in eval_check.py.",
             "erzeugt_am": "2026-12-14",
-            "prueffaelle_anzahl": 39,
+            "prueffaelle_anzahl": 44,
             "geblockte_wiederholungen": geblockte_wiederholungen,
             "geblockte_vorpruefungen": geblockte_vorpruefungen,
         },
@@ -793,26 +830,9 @@ def baue_demo_daten() -> dict:
         "faellige_nachpruefungen": faellige_nachpruefungen,
         "wochen_sammelbericht": sammelbericht,
         "protokoll": protokoll,
+        "demo_protokoll_30t": demo_protokoll_30t,
         "agenten_score": berechne_agenten_score(protokoll),
-        "cockpit_kpis_30t": {
-            "zeitraum_hinweis": "30-Tage-Demo-Verlauf (erfunden, 2 Mandanten) + deine Live-Klicks",
-            "stufe1_auto_anzahl": 29,
-            "laeufe_gesamt": 42,
-            "gate_erster_lauf_gruen": 37,
-            "gate_abgefangen": 5,
-            "direkt_freigegeben_basis": 11,
-            "entschieden_basis": 13,
-            "entscheidungszeit_sek": 38,
-            "fruehwarn_ohne_schaden": 11,
-            "fruehwarn_geprueft": 12,
-            "reverts_30t": 0,
-            "trends": {
-                "auto_pct": [54, 58, 60, 62, 65, 67, 69],
-                "gate_pct": [79, 82, 81, 85, 86, 87, 88],
-                "direkt_pct": [76, 78, 80, 82, 83, 84, 85],
-                "schadenfrei_pct": [88, 90, 91, 90, 92, 92, 92],
-            },
-        },
+        "cockpit_kpis_30t": cockpit_kpis_30t,
         "datenmodell_tabellen": [
             {
                 "name": "regeln",

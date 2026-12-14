@@ -1,28 +1,32 @@
-"""Zustandsbehafteter Gate-Kern mit SQLite, getrennten Rollen-Tokens und append-only Audit-Log.
+"""Zustandsbehafteter Gate-Kern mit SQLite, getrennten Rollen-Tokens und hash-verkettetem Audit-Log.
 
-Reine Python-3.12-Standardbibliothek (sqlite3, json, hmac, time, uuid).
+Reine Python-3.12-Standardbibliothek (sqlite3, json, hmac, hashlib, threading, time, uuid).
 Wird vom HTTP-Server (gate_server.py) aufgerufen und erzwingt:
 - Serverseitige Rollen-Trennung (AGENT_TOKEN vs. REVIEWER_TOKEN gegen Selbstfreigabe)
 - Idempotenz bei /v1/proposals ueber idempotency_key
-- Einheitliche Regel-Wahrheit aus rules.py (inkl. Stufe-3-Pflichtnotiz & Ablehnungs-Sperre)
+- Serverseitige Risikoklassen aus rules.py (inkl. Stufe-3-Pflichtnotiz & Inhalts-Hash-Sperre)
 - Atomarer Einmal-Verbrauch in SQLite gegen Replay (UPDATE ... WHERE status='APPROVED')
-- Lueckenloses append-only audit.jsonl (erlaubt, editiert, abgelehnt, geblockt)
+- Hash-verkettetes audit.jsonl mit Integritaetspruefung (erlaubt, editiert, abgelehnt, abgewiesen)
 """
 
 from __future__ import annotations
 
 from contextlib import contextmanager
+import hashlib
 import hmac
 import json
 import sqlite3
+import threading
 import time
 import uuid
 from pathlib import Path
 from typing import Any, Iterator
 
-from handoff import erzeuge_payload_hash, erzeuge_state_witness, pruefe_ticket, signiere_ticket
+from handoff import erzeuge_payload_hash, erzeuge_state_witness, kanonisches_json, pruefe_ticket, signiere_ticket
 from rules import (
+    bestimme_server_risikofaktoren,
     bewerte_risiko,
+    darf_inhalt_vorgeschlagen_werden,
     darf_vorgeschlagen_werden,
     pruefe_ads_budget_cooldown,
     pruefe_freigabe_entscheidung,
@@ -56,8 +60,48 @@ def _pruefe_ttl_sekunden(daten: dict[str, Any], feldname: str, default: int) -> 
     return wert, None
 
 
+def _berechne_audit_entry_hash(eintrag_ohne_hash: dict[str, Any]) -> str:
+    """Berechnet den deterministischen SHA-256-Hash einer Audit-Zeile."""
+    return hashlib.sha256(kanonisches_json(eintrag_ohne_hash).encode("utf-8")).hexdigest()
+
+
+def pruefe_audit_kette(audit_pfad: str | Path) -> dict[str, Any]:
+    """Prueft die Hash-Kette von audit.jsonl auf nachtraegliche Aenderungen oder Loeschungen."""
+    pfad = Path(audit_pfad)
+    if not pfad.exists():
+        return {"gueltig": True, "eintraege": 0, "fehler": None}
+
+    zeilen = [z for z in pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
+    erwarteter_prev = "GENESIS"
+    for idx, zeile in enumerate(zeilen, start=1):
+        try:
+            obj = json.loads(zeile)
+        except json.JSONDecodeError as err:
+            return {"gueltig": False, "eintraege": idx - 1, "fehler": f"Zeile {idx}: ungueltiges JSON ({err})."}
+        if not isinstance(obj, dict):
+            return {"gueltig": False, "eintraege": idx - 1, "fehler": f"Zeile {idx}: kein JSON-Objekt."}
+        if obj.get("prev_hash") != erwarteter_prev:
+            return {
+                "gueltig": False,
+                "eintraege": idx - 1,
+                "fehler": f"Zeile {idx}: prev_hash stimmt nicht (Kette unterbrochen oder Zeile geloescht).",
+            }
+        gespeicherter_hash = obj.get("entry_hash")
+        ohne_hash = {k: v for k, v in obj.items() if k != "entry_hash"}
+        berechnet = _berechne_audit_entry_hash(ohne_hash)
+        if not isinstance(gespeicherter_hash, str) or not hmac.compare_digest(gespeicherter_hash, berechnet):
+            return {
+                "gueltig": False,
+                "eintraege": idx - 1,
+                "fehler": f"Zeile {idx}: entry_hash stimmt nicht (Eintrag manipuliert).",
+            }
+        erwarteter_prev = gespeicherter_hash
+
+    return {"gueltig": True, "eintraege": len(zeilen), "fehler": None, "letzter_hash": erwarteter_prev}
+
+
 class FreigabeGate:
-    """Kapselt SQLite-Zustand, simulierte Zielsystem-Daten und append-only Audit-Log."""
+    """Kapselt SQLite-Zustand, simulierte Zielsystem-Daten und hash-verkettetes Audit-Log."""
 
     def __init__(
         self,
@@ -75,6 +119,7 @@ class FreigabeGate:
         self.reviewer_token = reviewer_token
         self.hmac_secret = hmac_secret
         self.erlaubte_mandanten = erlaubte_mandanten
+        self._audit_lock = threading.Lock()
         self._init_db()
 
     @contextmanager
@@ -137,6 +182,13 @@ class FreigabeGate:
                     grund TEXT NOT NULL,
                     blocked_at INTEGER NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS blocked_hashes (
+                    payload_hash TEXT PRIMARY KEY,
+                    vorschlag_id TEXT NOT NULL,
+                    grund TEXT NOT NULL,
+                    blocked_at INTEGER NOT NULL
+                );
                 """
             )
 
@@ -186,24 +238,42 @@ class FreigabeGate:
         details: dict[str, Any],
         jetzt_ts: float | None = None,
     ) -> None:
-        """Haengt einen unveraenderlichen Audit-Eintrag als JSONL-Zeile an."""
-        eintrag = {
-            "ts": int(time.time() if jetzt_ts is None else jetzt_ts),
-            "event": event,
-            "status_code": status_code,
-            "akteur_rolle": akteur_rolle,
-            "akteur_id": akteur_id,
-            **details,
-        }
-        with self.audit_pfad.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
+        """Haengt einen hash-verketteten Audit-Eintrag als JSONL-Zeile an."""
+        with self._audit_lock:
+            prev_hash = "GENESIS"
+            if self.audit_pfad.exists():
+                zeilen = [z for z in self.audit_pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
+                if zeilen:
+                    try:
+                        prev_hash = str(json.loads(zeilen[-1]).get("entry_hash", "GENESIS"))
+                    except json.JSONDecodeError:
+                        prev_hash = "BROKEN"
+
+            eintrag = {
+                "ts": int(time.time() if jetzt_ts is None else jetzt_ts),
+                "event": event,
+                "status_code": status_code,
+                "akteur_rolle": akteur_rolle,
+                "akteur_id": akteur_id,
+                **details,
+                "prev_hash": prev_hash,
+            }
+            eintrag["entry_hash"] = _berechne_audit_entry_hash(eintrag)
+            with self.audit_pfad.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
+
+    def pruefe_audit_kette(self) -> dict[str, Any]:
+        """Prueft die Hash-Kette des eigenen Audit-Logs auf Integritaet."""
+        with self._audit_lock:
+            return pruefe_audit_kette(self.audit_pfad)
 
     def lese_audit_log(self) -> list[dict[str, Any]]:
-        """Liest alle bisherigen append-only Audit-Zeilen aus audit.jsonl."""
-        if not self.audit_pfad.exists():
-            return []
-        zeilen = self.audit_pfad.read_text(encoding="utf-8").splitlines()
-        return [json.loads(z) for z in zeilen if z.strip()]
+        """Liest alle bisherigen Audit-Zeilen aus audit.jsonl."""
+        with self._audit_lock:
+            if not self.audit_pfad.exists():
+                return []
+            zeilen = self.audit_pfad.read_text(encoding="utf-8").splitlines()
+            return [json.loads(z) for z in zeilen if z.strip()]
 
     def identifiziere_akteur(self, token: str | None) -> tuple[str, str] | None:
         """Ermittelt Rolle und ID serverseitig anhand getrennter Demo-Tokens (zeitkonstant)."""
@@ -302,7 +372,7 @@ class FreigabeGate:
         *,
         jetzt_ts: float | None = None,
     ) -> tuple[int, dict[str, Any]]:
-        """POST /v1/proposals — Prueft Sperre, Risiko und Dry-Run, liefert DENY / AUTO_EXECUTED / PENDING_APPROVAL."""
+        """POST /v1/proposals — Prueft Sperre, Server-Risiko und Dry-Run, liefert DENY / AUTO_APPROVED / PENDING_APPROVAL."""
         akteur = self.identifiziere_akteur(token)
         if not akteur:
             self._log_audit(
@@ -316,10 +386,18 @@ class FreigabeGate:
             return 401, {"error": "unauthorized", "grund": "Gueltiges API-Token erforderlich."}
 
         rolle, akteur_id = akteur
+        now = int(time.time() if jetzt_ts is None else jetzt_ts)
         if rolle != "agent":
+            self._log_audit(
+                event="proposal.forbidden_role",
+                status_code=403,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"grund": "Nur Agenten duerfen Vorschlaege einreichen."},
+                jetzt_ts=now,
+            )
             return 403, {"error": "forbidden", "grund": "Nur Agenten duerfen Vorschlaege einreichen."}
 
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
         mandant_id = str(daten.get("mandant_id", "")).strip().lower()
         tool_name = str(daten.get("tool_name", "")).strip()
         vorschlag_id = str(daten.get("vorschlag_id", "")).strip()
@@ -328,14 +406,46 @@ class FreigabeGate:
         risiko_faktoren = daten.get("risiko_faktoren")
         frist_sek, ttl_fehler = _pruefe_ttl_sekunden(daten, "proposal_ttl_seconds", 3600)
         if ttl_fehler or frist_sek is None:
-            return 400, {"error": "bad_request", "grund": ttl_fehler or "Ungueltige proposal_ttl_seconds."}
+            grund = ttl_fehler or "Ungueltige proposal_ttl_seconds."
+            self._log_audit(
+                event="proposal.rejected_bad_request",
+                status_code=400,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"vorschlag_id": vorschlag_id, "grund": grund},
+                jetzt_ts=now,
+            )
+            return 400, {"error": "bad_request", "grund": grund}
 
         if not mandant_id or not tool_name or not vorschlag_id or not isinstance(raw_args, dict):
-            return 400, {"error": "bad_request", "grund": "Pflichtfelder mandant_id, tool_name, vorschlag_id oder args fehlen."}
+            grund = "Pflichtfelder mandant_id, tool_name, vorschlag_id oder args fehlen."
+            self._log_audit(
+                event="proposal.rejected_bad_request",
+                status_code=400,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"vorschlag_id": vorschlag_id, "grund": grund},
+                jetzt_ts=now,
+            )
+            return 400, {"error": "bad_request", "grund": grund}
 
         args = dict(raw_args)
         if "campaign_id" in args and isinstance(args["campaign_id"], str):
             args["campaign_id"] = args["campaign_id"].strip().lower()
+
+        try:
+            inhalt_hash = erzeuge_payload_hash(mandant_id, tool_name, args)
+        except ValueError as err:
+            grund = f"Ungueltige Argumente: {err}"
+            self._log_audit(
+                event="proposal.rejected_bad_request",
+                status_code=400,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"vorschlag_id": vorschlag_id, "grund": grund},
+                jetzt_ts=now,
+            )
+            return 400, {"error": "bad_request", "grund": grund}
 
         # 0. Mandanten-Allowlist (Fail-Closed gegen Mandanten-Verwechslung)
         mandant_check = pruefe_mandanten_allowlist(mandant_id, self.erlaubte_mandanten)
@@ -367,25 +477,40 @@ class FreigabeGate:
                     "proposal_expires_at": vorhanden["proposal_expires_at"],
                 }
 
-            # 2. Dauerhafte Ablehnungs-Sperre aus rules.py pruefen
+            # 2. Dauerhafte Ablehnungs-Sperre aus rules.py pruefen (sowohl ID als auch Inhalts-Hash!)
             gesperrte = [r["vorschlag_id"] for r in conn.execute("SELECT vorschlag_id FROM blocked_ids").fetchall()]
-            if not darf_vorgeschlagen_werden(vorschlag_id, gesperrte):
+            gesperrte_hashes = [r["payload_hash"] for r in conn.execute("SELECT payload_hash FROM blocked_hashes").fetchall()]
+            if not darf_vorgeschlagen_werden(vorschlag_id, gesperrte) or not darf_inhalt_vorgeschlagen_werden(inhalt_hash, gesperrte_hashes):
+                grund_text = (
+                    f"Vorschlag '{vorschlag_id}' wurde zuvor abgelehnt und ist dauerhaft gesperrt."
+                    if not darf_vorgeschlagen_werden(vorschlag_id, gesperrte)
+                    else "Inhaltlich identischer Vorschlag wurde zuvor abgelehnt und ist dauerhaft gesperrt (auch mit neuer ID)."
+                )
                 self._log_audit(
                     event="proposal.denied_blocked",
                     status_code=403,
                     akteur_rolle=rolle,
                     akteur_id=akteur_id,
-                    details={"vorschlag_id": vorschlag_id, "mandant_id": mandant_id, "grund": "Bereits dauerhaft abgelehnt."},
+                    details={
+                        "vorschlag_id": vorschlag_id,
+                        "mandant_id": mandant_id,
+                        "payload_hash": inhalt_hash,
+                        "grund": grund_text,
+                    },
                     jetzt_ts=now,
                 )
                 return 403, {
                     "outcome": "DENY",
                     "code": "dauerhaft_gesperrt",
-                    "grund": f"Vorschlag '{vorschlag_id}' wurde zuvor abgelehnt und ist dauerhaft gesperrt.",
+                    "grund": grund_text,
                 }
 
-        # 3. Risiko ueber rules.py einstufen (Fail-Closed bei fehlenden Risikofeldern!)
-        risiko = bewerte_risiko(risiko_faktoren if isinstance(risiko_faktoren, dict) else {})
+        # 3. Risiko serverseitig aus Werkzeugnamen ableiten (Agent darf nur hochstufen, nie herunterstufen!)
+        server_faktoren = bestimme_server_risikofaktoren(
+            tool_name,
+            risiko_faktoren if isinstance(risiko_faktoren, dict) else None,
+        )
+        risiko = bewerte_risiko(server_faktoren)
 
         # 4. Ausgangszustand lesen, 12h-Google-Ads-Cooldown & Dry-Run (validate_only) pruefen
         campaign_id = str(args.get("campaign_id", "skiurlaub-tirol"))
@@ -425,7 +550,7 @@ class FreigabeGate:
         witness_hash = erzeuge_state_witness(ziel_zustand)
         proposal_id = f"prop-{uuid.uuid4().hex[:10]}"
         proposal_expires_at = now + frist_sek
-        outcome = "AUTO_EXECUTED" if risiko["stufe"] == 1 else "PENDING_APPROVAL"
+        outcome = "AUTO_APPROVED" if risiko["stufe"] == 1 else "PENDING_APPROVAL"
 
         with self._connect() as conn:
             conn.execute(
@@ -456,7 +581,7 @@ class FreigabeGate:
 
         self._log_audit(
             event="proposal.created",
-            status_code=200 if outcome == "AUTO_EXECUTED" else 202,
+            status_code=200 if outcome == "AUTO_APPROVED" else 202,
             akteur_rolle=rolle,
             akteur_id=akteur_id,
             details={
@@ -469,7 +594,7 @@ class FreigabeGate:
             jetzt_ts=now,
         )
 
-        return (200 if outcome == "AUTO_EXECUTED" else 202), {
+        return (200 if outcome == "AUTO_APPROVED" else 202), {
             "outcome": outcome,
             "proposal_id": proposal_id,
             "dedupliziert": False,
@@ -489,11 +614,19 @@ class FreigabeGate:
     ) -> tuple[int, dict[str, Any]]:
         """POST /v1/proposals/{id}/decide — Nur REVIEWER_TOKEN erlaubt; approve, edit oder reject."""
         akteur = self.identifiziere_akteur(token)
+        now = int(time.time() if jetzt_ts is None else jetzt_ts)
         if not akteur:
+            self._log_audit(
+                event="decision.unauthorized",
+                status_code=401,
+                akteur_rolle="unbekannt",
+                akteur_id="unbekannt",
+                details={"proposal_id": proposal_id, "grund": "Ungueltiges oder fehlendes Reviewer-Token."},
+                jetzt_ts=now,
+            )
             return 401, {"error": "unauthorized", "grund": "Gueltiges Reviewer-Token erforderlich."}
 
         rolle, akteur_id = akteur
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
 
         # Harte Trennung gegen Selbstfreigabe (Segregation of Duties)
         if rolle != "reviewer":
@@ -513,9 +646,25 @@ class FreigabeGate:
         with self._connect() as conn:
             prop = conn.execute("SELECT * FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
             if not prop:
+                self._log_audit(
+                    event="decision.not_found",
+                    status_code=404,
+                    akteur_rolle=rolle,
+                    akteur_id=akteur_id,
+                    details={"proposal_id": proposal_id, "grund": "Proposal nicht gefunden."},
+                    jetzt_ts=now,
+                )
                 return 404, {"error": "not_found", "grund": f"Proposal '{proposal_id}' nicht gefunden."}
 
             if prop["status"] != "PENDING_APPROVAL":
+                self._log_audit(
+                    event="decision.already_decided",
+                    status_code=409,
+                    akteur_rolle=rolle,
+                    akteur_id=akteur_id,
+                    details={"proposal_id": proposal_id, "status": prop["status"], "grund": "Proposal bereits entschieden."},
+                    jetzt_ts=now,
+                )
                 return 409, {"error": "already_decided", "grund": f"Proposal steht bereits auf Status '{prop['status']}'."}
 
             # Proposal-Frist pruefen (Fail-Closed -> 410 GONE)
@@ -544,16 +693,26 @@ class FreigabeGate:
                     """,
                     (proposal_id, notiz or "Abgelehnt durch Reviewer.", json.dumps(original_args), akteur_id, now),
                 )
+                rejected_hash = erzeuge_payload_hash(prop["mandant_id"], prop["tool_name"], original_args)
                 conn.execute(
                     "INSERT OR REPLACE INTO blocked_ids (vorschlag_id, grund, blocked_at) VALUES (?, ?, ?)",
                     (prop["vorschlag_id"], notiz or "Abgelehnt durch Reviewer.", now),
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO blocked_hashes (payload_hash, vorschlag_id, grund, blocked_at) VALUES (?, ?, ?, ?)",
+                    (rejected_hash, prop["vorschlag_id"], notiz or "Abgelehnt durch Reviewer.", now),
                 )
                 self._log_audit(
                     event="decision.rejected",
                     status_code=200,
                     akteur_rolle=rolle,
                     akteur_id=akteur_id,
-                    details={"proposal_id": proposal_id, "vorschlag_id": prop["vorschlag_id"], "notiz": notiz},
+                    details={
+                        "proposal_id": proposal_id,
+                        "vorschlag_id": prop["vorschlag_id"],
+                        "payload_hash": rejected_hash,
+                        "notiz": notiz,
+                    },
                     jetzt_ts=now,
                 )
                 return 200, {
@@ -564,7 +723,16 @@ class FreigabeGate:
                 }
 
             if entscheidung not in ("approve", "edit"):
-                return 400, {"error": "bad_request", "grund": "decision muss 'approve', 'edit' oder 'reject' sein."}
+                grund = "decision muss 'approve', 'edit' oder 'reject' sein."
+                self._log_audit(
+                    event="decision.rejected_bad_request",
+                    status_code=400,
+                    akteur_rolle=rolle,
+                    akteur_id=akteur_id,
+                    details={"proposal_id": proposal_id, "grund": grund},
+                    jetzt_ts=now,
+                )
+                return 400, {"error": "bad_request", "grund": grund}
 
             # Stufe-3-Pflichtnotiz direkt ueber rules.py pruefen (eine Wahrheit!)
             regel_check = pruefe_freigabe_entscheidung(int(prop["stufe"]), "freigegeben", notiz)
@@ -624,7 +792,16 @@ class FreigabeGate:
 
             ticket_ttl, ticket_ttl_fehler = _pruefe_ttl_sekunden(daten, "ticket_ttl_seconds", 300)
             if ticket_ttl_fehler or ticket_ttl is None:
-                return 400, {"error": "bad_request", "grund": ticket_ttl_fehler or "Ungueltige ticket_ttl_seconds."}
+                grund = ticket_ttl_fehler or "Ungueltige ticket_ttl_seconds."
+                self._log_audit(
+                    event="decision.rejected_bad_request",
+                    status_code=400,
+                    akteur_rolle=rolle,
+                    akteur_id=akteur_id,
+                    details={"proposal_id": proposal_id, "grund": grund},
+                    jetzt_ts=now,
+                )
+                return 400, {"error": "bad_request", "grund": grund}
 
             ticket = signiere_ticket(
                 proposal_id=proposal_id,
@@ -722,7 +899,7 @@ class FreigabeGate:
             args["campaign_id"] = args["campaign_id"].strip().lower()
         campaign_id = str(args.get("campaign_id", "skiurlaub-tirol")).strip().lower()
 
-        # Eine einzige BEGIN-IMMEDIATE-Transaktion schliesst jedes TOCTOU-Fenster zwischen Lesen, Pruefen und Buchen
+        # Eine einzige BEGIN-IMMEDIATE-Transaktion schliesst das TOCTOU-Fenster in der Demo (weil das Zielsystem in derselben SQLite-DB simuliert ist)
         conn = sqlite3.connect(self.db_pfad, timeout=10.0, isolation_level=None)
         conn.row_factory = sqlite3.Row
         try:

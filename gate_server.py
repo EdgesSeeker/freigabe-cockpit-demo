@@ -71,9 +71,16 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 token = self.headers.get("X-Api-Token")
                 akteur = gate.identifiziere_akteur(token)
                 if not akteur or akteur[0] != "reviewer":
+                    gate._log_audit(
+                        event="audit.unauthorized",
+                        status_code=401,
+                        akteur_rolle=akteur[0] if akteur else "unbekannt",
+                        akteur_id=akteur[1] if akteur else "unbekannt",
+                        details={"pfad": "/v1/audit", "grund": "Audit-Log erfordert ein gueltiges Reviewer-Token."},
+                    )
                     self._sende_json(401, {"error": "unauthorized", "grund": "Audit-Log erfordert ein gueltiges Reviewer-Token."})
                     return
-                self._sende_json(200, {"eintraege": gate.lese_audit_log()})
+                self._sende_json(200, {"eintraege": gate.lese_audit_log(), "kette": gate.pruefe_audit_kette()})
                 return
             self._sende_json(404, {"error": "not_found"})
 
@@ -81,6 +88,14 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             token = self.headers.get("X-Api-Token")
             daten, fehler = self._lese_json_body()
             if fehler or daten is None:
+                akteur = gate.identifiziere_akteur(token)
+                gate._log_audit(
+                    event="http.invalid_json",
+                    status_code=400,
+                    akteur_rolle=akteur[0] if akteur else "unbekannt",
+                    akteur_id=akteur[1] if akteur else "unbekannt",
+                    details={"pfad": self.path, "grund": fehler or "Ungueltiger Request-Body."},
+                )
                 self._sende_json(400, {"error": "invalid_json", "grund": fehler})
                 return
 

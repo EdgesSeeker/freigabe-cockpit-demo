@@ -12,10 +12,10 @@ Stufe 3 verlangt einen Klick plus eine kurze schriftliche Begründung. Das gilt 
 ## 3. Warum Python, JSON, SQLite und eine statische Oberfläche
 Ich wollte keinen offenen API-Schlüssel im Browser und keine Installations-Hürde beim Prüfen.
 Deshalb läuft das gesamte Projekt mit reiner Python-Standardbibliothek und trennt die Aufgaben sauber.
-Die Datei `rules.py` enthält nur reine Entscheidungsregeln inklusive Mandanten-Allowlist, 12-Stunden-Budget-Cooldown und De-Indexierungs-Schutz.
+Die Datei `rules.py` enthält nur reine Entscheidungsregeln inklusive serverseitiger Werkzeug-Risikotabelle, Mandanten-Allowlist, 12-Stunden-Budget-Cooldown, De-Indexierungs-Schutz und KPI-Berechnung.
 Die Datei `handoff.py` versiegelt Freigaben mit kanonischem JSON, SHA-256, HMAC-SHA256, Ablaufzeit und State-Witness-Hash gegen nachträgliche Änderungen.
-Die Dateien `gate_core.py`, `gate_server.py` und `demo_connector.py` bilden das lokale HTTP- und SQLite-Durchsetzungs-Gate mit getrennten Rollen-Tokens, atomarem Einmal-Verbrauch und append-only `audit.jsonl`.
-Die Datei `eval_check.py` prüft 39 feste Prüffälle inklusive Positiv- und Negativ-Pärchen, automatischer Karten-Vorprüfungen, Live-Lage-Satz sowie gezielter Angriffs-Tests auf `handoff.py` und `gate_core.py`.
+Die Dateien `gate_core.py`, `gate_server.py` und `demo_connector.py` bilden das lokale HTTP- und SQLite-Durchsetzungs-Gate mit getrennten Rollen-Tokens, Inhalts-Hash-Sperre, atomarem Einmal-Verbrauch in der Demo-Datenbank und hash-verkettetem `audit.jsonl` mit Integritätsprüfung.
+Die Datei `eval_check.py` prüft 44 feste Prüffälle inklusive Positiv- und Negativ-Pärchen, Server-Risiko, 30 paralleler Anfragen, Audit-Hash-Kette, automatischer Karten-Vorprüfungen, Live-Lage-Satz und KPI-Berechnung.
 Die Datei `generate_data.py` erzeugt parallel das statische JSON für `index.html`, damit die Oberfläche auf GitHub Pages jederzeit ohne Server sofort klickbar bleibt.
 
 ## 4. Datenqualität, Observe Mode und ehrlicher Outer Loop
@@ -26,8 +26,8 @@ Neue Automatik-Regeln schalte ich nie blind live. Sie fahren zuerst im Observe M
 
 ## 5. Entwicklung in drei Ausbaustufen und was bewusst fehlt
 Ich habe das Cockpit absichtlich in drei klaren Ausbaustufen aufgebaut statt alles auf einmal zu mischen. Version 1 legte das Grundgerüst mit den drei Risikostufen, Fail-Closed auf Stufe 3, 17 Prüffällen, Diff und 7-Tage-Nachprüfung. In Version 2 kamen nach dem eigenen Durchklicken der Observe Mode, die gezielte Notbremse im Sammelbericht, Freigaben mit Auflage, das 4-Tabellen-Modell und 5 weitere Prüffälle dazu. In Version 3 schloss ich die Durchsetzungs-Lücke durch das kryptografische HMAC-Gate (`handoff.py`), das lokale HTTP- und SQLite-Gate (`gate_core.py`, `gate_server.py`, `demo_connector.py`), vier Agentur-Schutzregeln und eine sichtbare GitHub-Actions-Prüfung.
-Danach habe ich Version 3 noch einmal gezielt geschärft. Neu dazugekommen sind ein 1-Satz-Lage-Blick ganz oben, fallspezifische Vorprüfungen mit Laufzeit und Fail-Closed-Filter in `rules.py`, ein einheitlicher Pull-Request-Verlauf über alle vier Ansichten, eine klare Budget-Zeile bei Geldkarten, vier balancierte Cockpit-KPIs mit Ziel und Datenquelle sowie eine aufgeräumte Oberfläche ohne gestapelte Balken. Jeder Protokoll-Eintrag hält Entscheidung, Begründung und Nachprüfung fest, ähnlich wie ein kleines ADR für Marketing-Freigaben.
-Neue Sprachmodelle teste ich nicht über abstrakte Benchmarks, sondern an echten, isolierten Aufgaben. Dieses Cockpit habe ich bewusst mit Google Gemini 4 Neon gebaut, durch 39 feste Python-Prüffälle und 13 HTTP-Szenarien abgesichert und unabhängig mit Claude Opus 5.5 gegenprüfen lassen. So bleibe ich unabhängig von einem einzelnen Anbieter und decke blinde Flecken früh auf.
+Danach habe ich Version 3 noch einmal gezielt geschärft. Neu dazugekommen sind ein 1-Satz-Lage-Blick ganz oben, fallspezifische Vorprüfungen mit Laufzeit und Fail-Closed-Filter in `rules.py`, ein einheitlicher Pull-Request-Verlauf über alle vier Ansichten, eine klare Budget-Zeile bei Geldkarten, vier aus dem 30-Tage-Demo-Protokoll berechnete Cockpit-KPIs mit Ziel und Datenquelle, die serverseitige Risiko-Ableitung je Werkzeug, die Inhalts-Hash-Sperre, das hash-verkettete Audit-Log sowie eine aufgeräumte Oberfläche ohne gestapelte Balken. Jeder Protokoll-Eintrag hält Entscheidung, Begründung und Nachprüfung fest, ähnlich wie ein kleines ADR für Marketing-Freigaben.
+Neue Sprachmodelle teste ich nicht über abstrakte Benchmarks, sondern an echten, isolierten Aufgaben. Dieses Cockpit habe ich bewusst mit Google Gemini 4 Neon gebaut, durch 44 feste Python-Prüffälle und 14 lokale HTTP-Szenarien abgesichert und unabhängig mit Claude Opus 5.5 gegenprüfen lassen. Die Funde aus dem Gegen-Review habe ich danach direkt im Code behoben. So bleibe ich unabhängig von einem einzelnen Anbieter und decke blinde Flecken früh auf.
 Bewusst weggelassen habe ich eigenes Enterprise-IAM, echte Produktions-API-Keys, Live-KI-Aufrufe im Browser und echte Kundendaten. Alle Mandanten, Pakete und Messwerte sind frei erfunden.
 
 ## 6. So würde es im echten Betrieb weitergehen
@@ -38,7 +38,7 @@ Drittens prüft ein täglicher Zeitplan alle fälligen Wiedervorlagen, zieht die
 Für Datenschutz und Sicherheit gilt dabei immer das Prinzip minimaler Rechte. Kein Agent erhält mehr Zugriff als nötig, jede Aktion wird protokolliert und Änderungen an Regeln laufen vor dem Livegang durch feste automatische Prüfungen.
 
 ## 7. Fünf Technik-Fragen für den Produktivbetrieb
-Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen? Im echten Betrieb schätzt kein Agent sein eigenes Risiko ein. Jeder angebundene Konnektor und jedes Werkzeug wird beim Anschließen einmal fest einer Risikoklasse zugeordnet, zum Beispiel setzt `google_ads.set_budget` im Workflow immer `kostet_geld` auf wahr. Fehlt bei einem neuen Werkzeug diese Zuordnung, greift `rules.py` sicherheitshalber sofort mit Stufe 3.
+Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen? Kein Agent schätzt sein eigenes Risiko herunter. In `rules.py` ordnet eine feste Tabelle auf dem Server jedes Werkzeug seiner Mindest-Risikoklasse zu, zum Beispiel setzt `google_ads.set_budget` immer `kostet_geld` auf wahr. Der Agent darf ein Risiko höchstens nach oben eskalieren. Fehlt ein neues Werkzeug in der Tabelle, greift `rules.py` sicherheitshalber sofort mit Stufe 3.
 
 Wie verhindert das System, dass ein Agent am Cockpit vorbei direkt live ändert? Nach dem Prinzip minimaler Rechte hat der planende Agent nur Leserechte und darf Vorschläge ins Cockpit schicken. Schreibrechte auf Google Ads, CMS oder Mail-Versand liegen ausschließlich beim nachgelagerten Ausführungs-Workflow, der erst nach dem freigegebenen Übergabe-JSON startet.
 

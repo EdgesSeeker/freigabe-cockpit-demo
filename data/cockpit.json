@@ -1,9 +1,9 @@
 {
   "meta": {
     "titel": "Freigabe-Cockpit",
-    "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 39 automatische Prüffälle in eval_check.py.",
+    "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 44 automatische Prüffälle in eval_check.py.",
     "erzeugt_am": "2026-12-14",
-    "prueffaelle_anzahl": 39,
+    "prueffaelle_anzahl": 44,
     "geblockte_wiederholungen": 1,
     "geblockte_vorpruefungen": 0
   },
@@ -12,7 +12,7 @@
     "offene_anzahl": 4,
     "geld_anzahl": 1,
     "pruefungen_gesamt": 21,
-    "text": "4 Freigaben warten, 1 kostet Geld (Google Ads +60 EUR/Tag). Alle 21 automatischen Vorprüfungen sind grün."
+    "text": "4 Freigaben warten, 1 kostet Geld (Google Ads +60 EUR/Tag). Alle 21 Beispiel-Vorprüfungen sind grün."
   },
   "abgelehnte_ids": [
     "demo-popups-blog-01"
@@ -65,10 +65,10 @@
       },
       "pruefungen": [
         {
-          "label": "evals (39/39)",
+          "label": "evals (44/44)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "validate_only",
@@ -189,16 +189,16 @@
       },
       "pruefungen": [
         {
-          "label": "evals (39/39)",
+          "label": "evals (44/44)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "Datenlücken-Check",
           "bestanden": true,
           "dauer_s": 0.3,
-          "detail": "3 Ausfalltage (18.–20.11.) als „Daten fehlen“ erkannt"
+          "detail": "3 Ausfalltage (18. bis 20.11.) als „Daten fehlen“ erkannt"
         },
         {
           "label": "Keine-0-Falle",
@@ -224,7 +224,7 @@
         "auftrag_kurz": "Monatsbericht November für Alpenblick Hotel erstellen",
         "auftrag_details": "Planmäßiger Monatslauf: Daten aus Search Console, GA4, Google Ads und 20 GEO-Prompts zusammenführen und als Entwurf bereitstellen.",
         "analyse_zeit": "14.12., 07:41",
-        "analyse_kurz": "Search-Console-Ausfall (18.–20.11.) abgefangen, Monat ohne Lücke +4 %",
+        "analyse_kurz": "Search-Console-Ausfall (18. bis 20.11.) abgefangen, Monat ohne Lücke +4 %",
         "analyse_quelle": "Search Console, GA4, Google Ads, 20 GEO-Prompts, Nov. 2026 (erfunden)",
         "analyse_details": "Ohne den Fehlende-Daten-Schutz hätte der Bericht einen scheinbaren Klick-Einbruch von 42 % gezeigt. Bereinigt um die 3 Ausfalltage liegt der Monat leicht im Plus (+4 %).",
         "gate_zeit": "14.12., 07:42",
@@ -308,10 +308,10 @@
       },
       "pruefungen": [
         {
-          "label": "evals (39/39)",
+          "label": "evals (44/44)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "HTML-Struktur",
@@ -439,10 +439,10 @@
       },
       "pruefungen": [
         {
-          "label": "evals (39/39)",
+          "label": "evals (44/44)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 39 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 44 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "Alt-Länge & A11y",
@@ -1042,7 +1042,7 @@
         "gate_zeit": "24.11., 09:53",
         "zweitpruefer_zeit": "24.11., 09:53",
         "zweitpruefer_urteil": "FREI",
-        "zweitpruefer_kurz": "Technisch gültig — Marken-Passung liegt beim Menschen",
+        "zweitpruefer_kurz": "Technisch gültig, Marken-Passung liegt beim Menschen",
         "zweitpruefer_details": "Genau dafür bleibt der Mensch im Loop: Technik OK, aber Marken-Geschmack entscheidet das Team.",
         "entscheidung_typ": "abgelehnt",
         "entscheidung_zeit": "24.11.2026, 10:20",
@@ -1050,6 +1050,344 @@
         "nachlauf_zeit": "Dauerhaft gesperrt",
         "nachlauf_kurz": "ID „demo-popups-blog-01“ in rules.py dauerhaft blockiert (wird nie erneut vorgelegt)"
       }
+    }
+  ],
+  "demo_protokoll_30t": [
+    {
+      "woche": 1,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 1,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 1,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 1,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 1,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 1,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": false,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 1,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 1,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 1,
+      "stufe": 3,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 1,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": false,
+      "direkt_freigegeben": false,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 2,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 2,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 2,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 2,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 2,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 2,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 2,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": false,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 2,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 2,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 2,
+      "stufe": 3,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 3,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 3,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 3,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 3,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 3,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 3,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": false,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 3,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 3,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 3,
+      "stufe": 3,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": true
+    },
+    {
+      "woche": 3,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": false,
+      "direkt_freigegeben": false,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 3,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": false,
+      "direkt_freigegeben": false,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 1,
+      "gate_erster_lauf_gruen": false,
+      "direkt_freigegeben": null,
+      "nachgeprueft": false,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 2,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
+    },
+    {
+      "woche": 4,
+      "stufe": 3,
+      "gate_erster_lauf_gruen": true,
+      "direkt_freigegeben": true,
+      "nachgeprueft": true,
+      "schaden_oder_revert": false
     }
   ],
   "agenten_score": {
@@ -1061,53 +1399,40 @@
     "wirkung_pct": 67
   },
   "cockpit_kpis_30t": {
-    "zeitraum_hinweis": "30-Tage-Demo-Verlauf (erfunden, 2 Mandanten) + deine Live-Klicks",
-    "stufe1_auto_anzahl": 29,
+    "zeitraum_hinweis": "Berechnet von rules.py aus 42 erfundenen 30-Tage-Protokoll-Einträgen (2 Demo-Mandanten) plus deine Klicks",
     "laeufe_gesamt": 42,
-    "gate_erster_lauf_gruen": 37,
-    "gate_abgefangen": 5,
-    "direkt_freigegeben_basis": 11,
-    "entschieden_basis": 13,
-    "entscheidungszeit_sek": 38,
-    "fruehwarn_ohne_schaden": 11,
-    "fruehwarn_geprueft": 12,
-    "reverts_30t": 0,
+    "stufe1_auto_anzahl": 27,
+    "gate_erster_lauf_gruen": 35,
+    "gate_abgefangen": 7,
+    "direkt_freigegeben_basis": 12,
+    "entschieden_basis": 15,
+    "fruehwarn_ohne_schaden": 12,
+    "fruehwarn_geprueft": 13,
+    "reverts_30t": 1,
     "trends": {
       "auto_pct": [
-        54,
-        58,
         60,
-        62,
-        65,
-        67,
-        69
+        70,
+        55,
+        73
       ],
       "gate_pct": [
-        79,
-        82,
-        81,
-        85,
-        86,
-        87,
-        88
+        80,
+        90,
+        73,
+        91
       ],
       "direkt_pct": [
-        76,
-        78,
-        80,
-        82,
-        83,
-        84,
-        85
+        75,
+        100,
+        60,
+        100
       ],
       "schadenfrei_pct": [
-        88,
-        90,
-        91,
-        90,
-        92,
-        92,
-        92
+        100,
+        100,
+        75,
+        100
       ]
     }
   },

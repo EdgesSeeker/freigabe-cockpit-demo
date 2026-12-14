@@ -865,7 +865,7 @@
     .observe-fill-animate { animation: fillObserveToFull 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
     .banner-reveal { animation: fadeSlideUp 480ms 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-    /* Observe Mode (Probefahrt) — schlicht und kastenlos ohne Seitenstreifen */
+    /* Observe Mode (Probefahrt), schlicht und kastenlos ohne Seitenstreifen */
     .observe-box {
       background: transparent;
       border: none;
@@ -1502,7 +1502,7 @@
       margin-bottom: 16px;
     }
 
-    /* Datenqualität — einheitlicher 3-px-Akzentstrich statt gelber Box */
+    /* Datenqualität, einheitlicher 3-px-Akzentstrich statt gelber Box */
     .data-notice {
       background: transparent;
       border: none;
@@ -2183,7 +2183,7 @@
     <main id="view-container"></main>
 
     <footer>
-      <span>Logik in <code>rules.py</code> &amp; <code>handoff.py</code>, lokales Gate in <code>demo_connector.py</code>, <span id="footer-eval-count">39 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
+      <span>Logik in <code>rules.py</code> &amp; <code>handoff.py</code>, lokales Gate in <code>demo_connector.py</code>, <span id="footer-eval-count">44 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
       <span>Keine Live-KI und kein API-Schlüssel im Browser.</span>
     </footer>
   </div>
@@ -2229,7 +2229,7 @@
         status: "HTTP 403 · FORBIDDEN",
         chip: "s3",
         titel: "Heimliche Parameter-Änderung nach dem Klick erkannt",
-        erklaerung: "Der Reviewer hat 140 EUR freigegeben, zur Laufzeit schickt der Agent 1.400 EUR. handoff.py vergleicht den kanonischen SHA-256-Payload-Hash gegen das HMAC-Siegel – das Siegel platzt sofort.",
+        erklaerung: "Der Reviewer hat 140 EUR freigegeben, zur Laufzeit schickt der Agent 1.400 EUR. handoff.py vergleicht den kanonischen SHA-256-Payload-Hash gegen das HMAC-Siegel, das Siegel platzt sofort.",
         antwort: {
           status_code: 403,
           error: "toctou_parameter_geaendert",
@@ -2348,7 +2348,7 @@
     }
 
     function basisPrueffaelle() {
-      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 39;
+      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 44;
     }
 
     function erzeugeVorgangsId(prefix) {
@@ -2410,7 +2410,7 @@
               nachlauf_zeit: istFreigabe ? `Geplant ${karte.nachpruefung_datum}` : "Gestoppt",
               nachlauf_kurz: istFreigabe
                 ? karte.verlauf.nachlauf_kurz
-                : "Dauerhaft gesperrt — wird nicht erneut vorgelegt.",
+                : "Dauerhaft gesperrt, wird nicht erneut vorgelegt.",
             }
           : null,
       };
@@ -2660,8 +2660,8 @@
               ...item.verlauf,
               nachlauf_zeit: `${jetztString()} (${beibehalten ? "bestätigt" : "zurückgerollt"})`,
               nachlauf_kurz: beibehalten
-                ? `${item.messwert_nachher} — Einstellung bestätigt und aktiv belassen.`
-                : `${item.messwert_nachher} — Einstellung nach 7-Tage-Check zurückgerollt.`,
+                ? `${item.messwert_nachher}. Einstellung bestätigt und aktiv belassen.`
+                : `${item.messwert_nachher}. Einstellung nach 7-Tage-Check zurückgerollt.`,
             }
           : null,
       };
@@ -2759,7 +2759,7 @@
         geldTeil = `${geldKarten.length} kosten Geld`;
         status = "geld";
       }
-      const gateTeil = pruefungenGesamt > 0 ? ` Alle ${pruefungenGesamt} automatischen Vorprüfungen sind grün.` : "";
+      const gateTeil = pruefungenGesamt > 0 ? ` Alle ${pruefungenGesamt} Beispiel-Vorprüfungen sind grün.` : "";
       return {
         status,
         text: `${anzahl} ${wort}, ${geldTeil}.${gateTeil}`,
@@ -2857,7 +2857,7 @@
         menschSub = effektiveEntscheidung.notiz ? `Notiz: „${effektiveEntscheidung.notiz}“` : "";
         if (!istOk && !v.nachlauf_zeit) {
           nachlaufZeit = "Gestoppt";
-          nachlaufText = "Dauerhaft gesperrt — dieser Vorschlag wird nicht erneut vorgelegt.";
+          nachlaufText = "Dauerhaft gesperrt, dieser Vorschlag wird nicht erneut vorgelegt.";
         }
       }
 
@@ -3074,17 +3074,16 @@
           : `${offene.length} offene Freigabe${offene.length === 1 ? "" : "n"} prüfen`;
 
       const kpi = baseData.cockpit_kpis_30t || {
-        zeitraum_hinweis: "30-Tage-Demo-Verlauf (erfunden, 2 Mandanten) + deine Live-Klicks",
-        stufe1_auto_anzahl: 29,
+        zeitraum_hinweis: "Berechnet von rules.py aus 42 erfundenen 30-Tage-Protokoll-Einträgen (2 Demo-Mandanten) plus deine Klicks",
+        stufe1_auto_anzahl: 27,
         laeufe_gesamt: 42,
-        gate_erster_lauf_gruen: 37,
-        gate_abgefangen: 5,
-        direkt_freigegeben_basis: 11,
-        entschieden_basis: 13,
-        entscheidungszeit_sek: 38,
-        fruehwarn_ohne_schaden: 11,
-        fruehwarn_geprueft: 12,
-        reverts_30t: 0,
+        gate_erster_lauf_gruen: 35,
+        gate_abgefangen: 7,
+        direkt_freigegeben_basis: 12,
+        entschieden_basis: 15,
+        fruehwarn_ohne_schaden: 12,
+        fruehwarn_geprueft: 13,
+        reverts_30t: 1,
       };
 
       const neueEntscheidungen = (state.neueProtokolle || []).filter(
@@ -3198,8 +3197,8 @@
                 </div>
                 ${renderKpiSparkline(trends.auto_pct, autoPct, 60, autoOk)}
               </div>
-              <p class="metric-sub">${autoZaehler} von ${autoGesamt} Läufen liefen still im Sammelbericht — nur ${autoGesamt - autoZaehler} brauchten einen Menschen.</p>
-              <div class="kpi-source">Quelle: rules.py + sammelbericht</div>
+              <p class="metric-sub">${autoZaehler} von ${autoGesamt} Läufen liefen still im Sammelbericht. Nur ${autoGesamt - autoZaehler} brauchten einen Menschen.</p>
+              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus deine Klicks</div>
             </div>
 
             <div class="kpi-tile ${gateOk ? "" : "warn"}">
@@ -3212,8 +3211,8 @@
                 </div>
                 ${renderKpiSparkline(trends.gate_pct, gatePct, 85, gateOk)}
               </div>
-              <p class="metric-sub">${kpi.gate_erster_lauf_gruen} von ${kpi.laeufe_gesamt} Vorschlägen bestanden vorab — ${kpi.gate_abgefangen} wurden abgefangen, bevor sie ein Mensch sah.</p>
-              <div class="kpi-source">Quelle: gate_core.py / audit.jsonl</div>
+              <p class="metric-sub">${kpi.gate_erster_lauf_gruen} von ${kpi.laeufe_gesamt} Vorschlägen bestanden vorab. ${kpi.gate_abgefangen} wurden abgefangen, bevor sie ein Mensch sah.</p>
+              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden)</div>
             </div>
 
             <div class="kpi-tile ${direktOk ? "" : "warn"}">
@@ -3226,8 +3225,8 @@
                 </div>
                 ${renderKpiSparkline(trends.direkt_pct, direktPct, 80, direktOk)}
               </div>
-              <p class="metric-sub">${direktZaehler} von ${direktGesamt} vorgelegten Karten · Ø ${kpi.entscheidungszeit_sek} Sek. bis Klick · ${geblockt} Wiederholung${geblockt === 1 ? "" : "en"} gestoppt.</p>
-              <div class="kpi-source">Quelle: protokoll + vorfaelle_evals (live)</div>
+              <p class="metric-sub">${direktZaehler} von ${direktGesamt} vorgelegten Karten ohne Änderung freigegeben · ${geblockt} Wiederholung${geblockt === 1 ? "" : "en"} gestoppt.</p>
+              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus deine Klicks</div>
             </div>
 
             <div class="kpi-tile ${schadenOk ? "" : "warn"}">
@@ -3240,8 +3239,8 @@
                 </div>
                 ${renderKpiSparkline(trends.schadenfrei_pct, schadenPct, 90, schadenOk)}
               </div>
-              <p class="metric-sub">${schadenFrei} von ${schadenGesamt} nachgeprüften Freigaben ohne Ausreißer oder Datenlücke (${revertsGesamt} Reverts, Gegengewicht zu Stufe 1).</p>
-              <div class="kpi-source">Quelle: nachpruefungen (7/14 Tage)</div>
+              <p class="metric-sub">${schadenFrei} von ${schadenGesamt} nachgeprüften Freigaben ohne Ausreißer oder Datenlücke (${revertsGesamt} Revert${revertsGesamt === 1 ? "" : "s"}, Gegengewicht zu Stufe 1).</p>
+              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus deine Klicks</div>
             </div>
           </div>
         </section>
@@ -3354,7 +3353,7 @@
                       <div class="observe-fill" style="width: ${pct}%;"></div>
                     </div>
                     <div class="observe-sub">
-                      <strong>Schatten-Urteil:</strong> ${escapeHtml(k.observe.schatten_urteil)}. Neue Automatik-Regeln fahren erst 20 Fälle auf Stufe 2 zur Probe mit – nach diesem letzten Fall schlägt das Cockpit die Scharfschaltung auf Stufe 1 vor.
+                      <strong>Schatten-Urteil:</strong> ${escapeHtml(k.observe.schatten_urteil)}. Neue Automatik-Regeln fahren erst 20 Fälle auf Stufe 2 zur Probe mit. Nach diesem letzten Fall schlägt das Cockpit die Scharfschaltung auf Stufe 1 vor.
                     </div>
                   </div>
                 `;
@@ -3762,7 +3761,7 @@
           <article class="card">
             <div class="card-meta">
               <span class="client-name">System-Überblick</span>
-              <span class="stufe-chip s1">${anzahlPrueffaelle} Prüffälle + 13 HTTP-Szenarien grün${vorfallZusatz}</span>
+              <span class="stufe-chip s1">${anzahlPrueffaelle} Prüffälle + 14 HTTP-Szenarien grün${vorfallZusatz}</span>
             </div>
             <h2 class="card-title">Was nach der Freigabe passiert, entscheidet über die nächste</h2>
 
@@ -3798,7 +3797,7 @@
                     <span>4. Einmal-Ausführung &amp; Protokoll</span>
                     <span class="loop-box-code">gate_core.py</span>
                   </div>
-                  <div class="loop-box-sub">SQLite verbraucht das Ticket atomar (rowcount = 1), blockt Replay/TOCTOU und schreibt append-only audit.jsonl.</div>
+                  <div class="loop-box-sub">SQLite verbraucht das Ticket atomar (rowcount = 1), blockt Replay/TOCTOU in der Demo und schreibt ein hash-verkettetes audit.jsonl.</div>
                 </div>
               </div>
 
@@ -3814,7 +3813,7 @@
                 <div class="loop-down"></div>
                 <div class="loop-box" id="loop-step-6">
                   <div class="loop-box-title">
-                    <span>6. Gezielte Notbremse &amp; 39 Prüffälle</span>
+                    <span>6. Gezielte Notbremse &amp; 44 Prüffälle</span>
                     <span class="loop-box-code">eval_check.py</span>
                   </div>
                   <div class="loop-box-sub">Ein Fehler stuft nur diese eine Regel auf Stufe 2 zurück und ergänzt einen Positiv- und Negativ-Prüffall.</div>
@@ -3873,7 +3872,7 @@
               <span class="client-name">Entwicklung &amp; Architektur-Entscheidungen</span>
               <span class="stufe-chip s2">Version 1 → Version 2 → Version 3</span>
             </div>
-            <h2 class="card-title">In drei Ausbaustufen gewachsen – Details bei Bedarf aufklappen</h2>
+            <h2 class="card-title">In drei Ausbaustufen gewachsen, Details bei Bedarf aufklappen</h2>
             <p class="hero-text" style="margin-bottom: 18px; font-size: 14px;">
               Bestehende Agenten-Frameworks pausieren zwar Tool-Aufrufe, lassen Teams aber oft bei kryptografischer Bindung und Audit allein; reine Sicherheits-Gateways kennen umgekehrt weder Sammelberichte gegen Abnick-Müdigkeit noch Agentur-Fallen. Ich habe diese Lücke gezielt in drei festen Shape-Up-Runden mit klarem Appetit und jeweils eigener Prüfrunde geschlossen.
             </p>
@@ -3906,14 +3905,14 @@
               <div class="version-card current">
                 <div class="version-head">
                   <span class="version-title">V3 · Echtes Gate</span>
-                  <span class="stufe-chip s2">39 + 13 Tests</span>
+                  <span class="stufe-chip s2">44 + 14 Tests</span>
                 </div>
                 <div class="version-meta">Appetit: 3 Runden + Feinschliff</div>
                 <ul class="version-list">
                   <li><code>handoff.py</code> mit HMAC-Siegel, Ablaufzeit und State-Witness</li>
-                  <li>Lokales HTTP/SQLite-Gate + <code>403</code>-Connector (0 Fremdpakete)</li>
+                  <li>Lokales HTTP/SQLite-Gate + <code>403</code>-Connector inkl. Server-Risikotabelle und hash-verkettetem Audit-Log (0 Fremdpakete)</li>
                   <li>Allowlist, 12h-Cooldown, <code>noindex</code>-Schutz &amp; GitHub Actions CI</li>
-                  <li>Live-Lage-Satz, fallspezifische Prüfungen, einheitlicher PR-Verlauf über alle Ansichten &amp; 4 balancierte Cockpit-KPIs</li>
+                  <li>Live-Lage-Satz, fallspezifische Prüfungen, einheitlicher PR-Verlauf über alle Ansichten &amp; 4 berechnete Cockpit-KPIs</li>
                 </ul>
               </div>
             </div>
@@ -3924,14 +3923,14 @@
               <details class="faq-item">
                 <summary>Mein Bauweg vor dem Code (Planung nach Shape Up statt blindem Coden)</summary>
                 <div class="faq-body">
-                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt: Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2–3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut – erst das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln, dann die Oberfläche. Später kamen gezielt nur Muster dazu, die bei Marketing-Freigaben direkt Vertrauen schaffen (fallspezifische Vorprüfungen mit Dauer, einheitlicher PR-Verlauf über alle Ansichten, 1-Satz-Lage-Blick oben, Budget-Zeile und 4 Cockpit-KPIs mit Ziel und Quelle). Neue Modelle teste ich dabei nie über Benchmarks, sondern am echten Werkstück: gebaut mit <strong>Google Gemini 4 Neon</strong>, abgesichert gegen 39 feste Python-Prüffälle + 13 HTTP-Szenarien und unabhängig gegengeprüft mit <strong>Claude Opus 5.5</strong> (kein Lock-in, weniger blinde Flecken).
+                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt. Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2 bis 3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut. Zuerst kam das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln und erst am Schluss die Oberfläche. Später kamen gezielt nur Muster dazu, die bei Marketing-Freigaben direkt Vertrauen schaffen (fallspezifische Vorprüfungen mit Dauer, einheitlicher PR-Verlauf über alle Ansichten, 1-Satz-Lage-Blick oben, Budget-Zeile und 4 berechnete Cockpit-KPIs mit Ziel und Datenquelle). Neue Modelle teste ich dabei nie über Benchmarks, sondern am echten Werkstück. Gebaut mit <strong>Google Gemini 4 Neon</strong>, abgesichert gegen 44 feste Python-Prüffälle und 14 HTTP-Szenarien und unabhängig gegengeprüft mit <strong>Claude Opus 5.5</strong>.
                 </div>
               </details>
 
               <details class="faq-item">
                 <summary>Markt- &amp; Framework-Abwägung (Warum nicht einfach LangGraph, n8n oder Google CAGE?)</summary>
                 <div class="faq-body">
-                  Ein Marktvergleich aktueller 2026er-Lösungen zeigt eine klare Zweiteilung: Agenten-Frameworks wie <strong>LangGraph</strong> (<code>interrupt()</code>), <strong>OpenAI Agents SDK</strong>, <strong>PydanticAI</strong> oder <strong>n8n</strong> pausieren zwar Tool-Calls, überlassen Teams aber oft kryptografische Bindung, strikte Timeouts (n8n setzt nach Fristablauf teils fort statt Fail-Closed) und revisionssichere Ablehnungs-Logs. Sicherheits-Gateways wie <strong>Google CAGE</strong>, <strong>Lelu</strong> oder <strong>Permit MCP Gateway</strong> lösen das Schloss stark, kennen aber weder Sammelberichte gegen Abnick-Müdigkeit noch Agentur-Fallen (12h-Google-Ads-Cooldown, <code>noindex</code>, Mandanten-Allowlist). Dieses Cockpit schließt genau diese Schnittstelle – orientiert an Produktions-Mustern von Anthropic (risikobasierte Freigaben + Observe Mode) und Uber/Airbnb (Positiv-/Negativ-Regressions-Pärchen statt LLM-Selbstoptimierung).
+                  Ein Marktvergleich aktueller 2026er-Lösungen zeigt eine klare Zweiteilung. Agenten-Frameworks wie <strong>LangGraph</strong> (<code>interrupt()</code>), <strong>OpenAI Agents SDK</strong>, <strong>PydanticAI</strong> oder <strong>n8n</strong> pausieren zwar Tool-Calls, überlassen Teams aber oft kryptografische Bindung, strikte Timeouts (n8n setzt nach Fristablauf teils fort statt Fail-Closed) und revisionssichere Ablehnungs-Logs. Sicherheits-Gateways wie <strong>Google CAGE</strong>, <strong>Lelu</strong> oder <strong>Permit MCP Gateway</strong> lösen das Schloss stark, kennen aber weder Sammelberichte gegen Abnick-Müdigkeit noch Agentur-Fallen (12h-Google-Ads-Cooldown, <code>noindex</code>, Mandanten-Allowlist). Dieses Cockpit schließt genau diese Schnittstelle, orientiert an Produktions-Mustern von Anthropic (risikobasierte Freigaben + Observe Mode) und Uber/Airbnb (Positiv-/Negativ-Regressions-Pärchen statt LLM-Selbstoptimierung).
                 </div>
               </details>
 
@@ -3958,12 +3957,12 @@
               <details class="faq-item">
                 <summary>Wie verhindert V3 konkret TOCTOU, Replay, Selbstfreigabe und Mandanten-Verwechslung?</summary>
                 <div class="faq-body">
-                  Nach dem Prinzip minimaler Rechte hat der planende Agent nur sein <code>AGENT_TOKEN</code> (Leserechte) und kennt weder <code>REVIEWER_TOKEN</code> noch Schreib-Passwörter. Erst der Reviewer versiegelt in <code>handoff.py</code> Mandant, Parameter, Ablaufzeit und Ausgangszustand per HMAC-SHA256. Beim Ausführen sperrt <code>gate_core.py</code> die SQLite-Datenbank per <code>BEGIN IMMEDIATE</code>, prüft Siegel, Frist (<code>410</code>) und Ausgangszustand (<code>409</code>) und verbraucht das Ticket in einem Zug per <code>UPDATE ... WHERE status='APPROVED'</code> (<code>rowcount = 1</code>). Fremde Mandanten (<code>403</code>) und Google-Ads-Änderungen unter 12 Stunden (<code>409</code>) fliegen schon vor dem Ticket raus.
+                  Nach dem Prinzip minimaler Rechte hat der planende Agent nur sein <code>AGENT_TOKEN</code> (Leserechte) und kennt weder <code>REVIEWER_TOKEN</code> noch Schreib-Passwörter. Die Risikostufe leitet der Server selbst aus dem Werkzeugnamen ab. Erst der Reviewer versiegelt in <code>handoff.py</code> Mandant, Parameter, Ablaufzeit und Ausgangszustand per HMAC-SHA256. Beim Ausführen sperrt <code>gate_core.py</code> die SQLite-Datenbank per <code>BEGIN IMMEDIATE</code>, prüft Siegel, Frist (<code>410</code>) und Ausgangszustand (<code>409</code>) und verbraucht das Ticket in einem Zug per <code>UPDATE ... WHERE status='APPROVED'</code> (<code>rowcount = 1</code>). In dieser Demo liegt das simulierte Zielsystem in derselben Datenbank. Bei einem echten externen Aufruf (etwa Google Ads) käme ein eigener Rückweg dazu, der fehlgeschlagene Aufrufe als Fehler protokolliert statt still neu zu versuchen. Fremde Mandanten (<code>403</code>) und Google-Ads-Änderungen unter 12 Stunden (<code>409</code>) fliegen schon vor dem Ticket raus.
                 </div>
               </details>
 
               <details class="faq-item">
-                <summary>Wie wächst Stufe 1 sicher – und warum ist die 7-Tage-Prüfung eine Frühwarnung statt eines Optimizers?</summary>
+                <summary>Wie wächst Stufe 1 sicher und warum ist die 7-Tage-Prüfung eine Frühwarnung statt eines Optimizers?</summary>
                 <div class="faq-body">
                   Neue Automatik-Regeln laufen zuerst im Observe Mode auf Stufe 2 mit und werden erst nach 20 von 20 Treffern ohne Abweichung für Stufe 1 vorgeschlagen. Tritt später im Sammelbericht ein Fehler auf, zieht die Notbremse nur diese eine Regel zurück auf Stufe 2. Die 7-/14-Tage-Nachprüfung dient bewusst als Schadens- und Anomalie-Frühwarnung (Tracking-Ausfall, Indexierungsverlust, Spend-Ausreißer) und nicht als automatischer Erfolgsbeweis, weil kurzfristige Zahlen bei Ads/SEO/GEO täuschen und automatisches Regel-Umschreiben über Goodhart’s Law Sicherheitslücken öffnet.
                 </div>
