@@ -781,7 +781,7 @@
     /* V1 -> V2 -> V3 Ausbaustufen-Vergleich im Architektur-Tab */
     .version-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(2, 1fr);
       gap: 12px;
       margin-bottom: 20px;
     }
@@ -3885,11 +3885,11 @@
           <article class="card">
             <div class="card-meta">
               <span class="client-name">Entwicklung &amp; Architektur-Entscheidungen</span>
-              <span class="stufe-chip s2">Version 1 → Version 2 → Version 3</span>
+              <span class="stufe-chip s2">Version 1 → Version 2 → Version 3 → Version 4</span>
             </div>
-            <h2 class="card-title">Vom Regel-Entwurf zum geprüften Gate in drei Stufen</h2>
+            <h2 class="card-title">Vom Regel-Entwurf zum geprüften Gate in vier Stufen</h2>
             <p class="hero-text" style="margin-bottom: 18px; font-size: 14px;">
-              Bestehende Agenten-Frameworks pausieren zwar Tool-Aufrufe, lassen Teams aber oft bei kryptografischer Bindung und Audit allein; reine Sicherheits-Gateways kennen umgekehrt weder Sammelberichte gegen Abnick-Müdigkeit noch Agentur-Fallen. Ich habe diese Lücke gezielt in drei festen Shape-Up-Runden mit klarem Appetit und jeweils eigener Prüfrunde geschlossen.
+              Bestehende Agenten-Frameworks pausieren zwar Tool-Aufrufe, lassen Teams aber oft bei kryptografischer Bindung und Audit allein; reine Sicherheits-Gateways kennen umgekehrt weder Sammelberichte gegen Abnick-Müdigkeit noch Agentur-Fallen. Ich habe diese Lücke gezielt in vier festen Shape-Up-Runden mit klarem Appetit und jeweils eigener Prüfrunde geschlossen.
             </p>
 
             <div class="version-grid">
@@ -3917,17 +3917,28 @@
                   <li>Freigabe mit Auflage &amp; 4-Tabellen-Datenmodell</li>
                 </ul>
               </div>
-              <div class="version-card current">
+              <div class="version-card">
                 <div class="version-head">
                   <span class="version-title">V3 · Echtes Gate</span>
-                  <span class="stufe-chip s2">44 + 14 Tests</span>
+                  <span class="stufe-chip s1">35 + 13 Tests</span>
                 </div>
-                <div class="version-meta">Appetit: 3 Runden + Feinschliff</div>
+                <div class="version-meta">Appetit: 3 Runden</div>
                 <ul class="version-list">
                   <li><code>handoff.py</code> mit HMAC-Siegel, Ablaufzeit und State-Witness</li>
-                  <li>Lokales HTTP/SQLite-Gate + <code>403</code>-Connector inkl. Server-Risikotabelle und hash-verkettetem Audit-Log (0 Fremdpakete)</li>
+                  <li>Lokales HTTP/SQLite-Gate + <code>403</code>-Connector (0 Fremdpakete)</li>
                   <li>Allowlist, 12h-Cooldown, <code>noindex</code>-Schutz &amp; GitHub Actions CI</li>
-                  <li>Live-Lage-Satz, fallspezifische Prüfungen, einheitlicher PR-Verlauf über alle Ansichten &amp; 4 berechnete Cockpit-KPIs</li>
+                </ul>
+              </div>
+              <div class="version-card current">
+                <div class="version-head">
+                  <span class="version-title">V4 · Gegen-Review &amp; Härtung</span>
+                  <span class="stufe-chip s2">44 + 14 Tests</span>
+                </div>
+                <div class="version-meta">Nach unabhängigem Review (Claude Opus 5.5)</div>
+                <ul class="version-list">
+                  <li>Serverseitige Risikotabelle, Inhalts-Hash-Sperre &amp; ehrlicher Status <code>AUTO_APPROVED</code></li>
+                  <li>Hash-verkettetes <code>audit.jsonl</code> (inkl. Abweisungen) &amp; Test mit 30 parallelen HTTP-Anfragen</li>
+                  <li>4 berechnete 30-Tage-KPIs (mit Woche-3-Knick), Live-Lage-Satz, einheitlicher PR-Verlauf &amp; 8 Sammelbericht-Läufe</li>
                 </ul>
               </div>
             </div>
@@ -3984,9 +3995,9 @@
               </details>
 
               <details class="faq-item">
-                <summary>Ausblick auf Version 4 (bewusst als nächste eigene Wette geplant)</summary>
+                <summary>Ausblick auf Version 5 (bewusst als nächste eigene Wette geplant)</summary>
                 <div class="faq-body">
-                  Nach dem Shape-Up-Prinzip („Wann aufhören“) bleibt V3 bewusst schlank und ohne Fremdpakete. Für die nächste Ausbaustufe sind genau zwei gezielte Erweiterungen geplant: ein dünner <strong>MCP-Proxy / n8n-Workflow-Export</strong>, damit echte Coding- oder Agentur-Agenten live gegen <code>gate_server.py</code> anklopfen, sowie ein kleines <strong>Shadow-Mode-Replay-Werkzeug (<code>replay_policy.py</code>)</strong>, das geänderte Regeln vor dem Livegang gegen das historische <code>audit.jsonl</code> abspielt und zusätzliche geblockte Risiken gegen zusätzliche Prüf-Klicks abwägt.
+                  Nach dem Shape-Up-Prinzip („Wann aufhören“) bleibt V4 bewusst schlank und ohne Fremdpakete. Für die nächste Ausbaustufe sind genau zwei gezielte Erweiterungen geplant: ein dünner <strong>MCP-Proxy / n8n-Workflow-Export</strong>, damit echte Coding- oder Agentur-Agenten live gegen <code>gate_server.py</code> anklopfen, sowie ein kleines <strong>Shadow-Mode-Replay-Werkzeug (<code>replay_policy.py</code>)</strong>, das geänderte Regeln vor dem Livegang gegen das historische <code>audit.jsonl</code> abspielt und zusätzliche geblockte Risiken gegen zusätzliche Prüf-Klicks abwägt.
                 </div>
               </details>
             </div>
