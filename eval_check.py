@@ -1,5 +1,5 @@
 """
-Automatische Prüffälle (45 feste Tests) für das Freigabe-Cockpit (V4).
+Automatische Prüffälle (46 feste Tests) für das Freigabe-Cockpit (V4).
 
 Prüft nach jeder Änderung automatisch:
 1. Risiko-Stufen (R1-R5)
@@ -9,7 +9,7 @@ Prüft nach jeder Änderung automatisch:
 5. Fail-Closed und Regel-Grenzen aus der Praxis (F1-F4)
 6. Outer Loop, Observe Mode, Circuit Breaker und Auflage (O1-O5)
 7. Agentur-Fallen als Positiv- und Negativ-Pärchen (G1-G6)
-8. Kryptografische Bindung, Replay/Parallelität, Audit-Hash-Kette, Server-Risiko & Case-Normalisierung (H1-H12)
+8. Kryptografische Bindung, Replay/Parallelität, Audit-Hash-Kette, Server-Risiko, Case- & Idempotenz-Schutz (H1-H13)
 9. Vorprüfungen vor Freigabe, Lage-Satz & KPI-Berechnung aus dem Protokoll (P1-P2, L1-L2, K1)
 
 Aufruf: python eval_check.py
@@ -504,6 +504,65 @@ def _pruefe_tool_name_grossschreibung_und_edit_audit() -> bool:
         )
 
 
+def _pruefe_idempotenz_konflikt_und_edit_nan() -> bool:
+    """Prueft, dass derselbe idempotency_key mit anderem Inhalt 409 liefert und NaN im Edit 400 statt 500 ergibt."""
+    with tempfile.TemporaryDirectory(prefix="eval_idem_conflict_") as tmp_dir:
+        tmp = Path(tmp_dir)
+        gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+
+        c1, p1 = gate.erstelle_proposal(
+            DEMO_AGENT_TOKEN,
+            {
+                "idempotency_key": "idem-same-key-01",
+                "vorschlag_id": "idem-prop-01",
+                "mandant_id": "alpenblick-hotel",
+                "tool_name": "google_ads.set_budget",
+                "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120},
+            },
+        )
+        # Identischer Inhalt -> 202 dedupliziert
+        c2, p2 = gate.erstelle_proposal(
+            DEMO_AGENT_TOKEN,
+            {
+                "idempotency_key": "idem-same-key-01",
+                "vorschlag_id": "idem-prop-01",
+                "mandant_id": "alpenblick-hotel",
+                "tool_name": "google_ads.set_budget",
+                "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120},
+            },
+        )
+        # Abweichender Inhalt unter demselben idempotency_key -> 409 idempotency_conflict!
+        c3, r3 = gate.erstelle_proposal(
+            DEMO_AGENT_TOKEN,
+            {
+                "idempotency_key": "idem-same-key-01",
+                "vorschlag_id": "idem-prop-01",
+                "mandant_id": "alpenblick-hotel",
+                "tool_name": "google_ads.set_budget",
+                "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 9999},
+            },
+        )
+        # NaN in edited_args -> sauber 400 bad_request (kein 500-Absturz)
+        c4, r4 = gate.entscheide_proposal(
+            DEMO_REVIEWER_TOKEN,
+            p1["proposal_id"],
+            {"decision": "edit", "notiz": "Test mit NaN im Edit", "edited_args": {"note": float("nan")}},
+        )
+        events = {e["event"] for e in gate.lese_audit_log()}
+        return (
+            c1 == 202
+            and c2 == 202
+            and p2.get("dedupliziert") is True
+            and p2.get("proposal_id") == p1.get("proposal_id")
+            and c3 == 409
+            and r3.get("error") == "idempotency_conflict"
+            and c4 == 400
+            and r4.get("error") == "bad_request"
+            and "proposal.idempotency_conflict" in events
+            and gate.pruefe_audit_kette()["gueltig"] is True
+        )
+
+
 def _pruefe_kpi_berechnung_aus_protokoll() -> bool:
     """Prueft, dass die 4 Cockpit-KPIs inkl. Wochen-Trendknick direkt aus Protokoll-Eintraegen berechnet werden."""
     eintraege = [
@@ -908,6 +967,10 @@ def laufe_evals() -> int:
         (
             "H12: Großgeschriebenes Google_Ads.Set_Budget umgeht weder 12h-Cooldown (409) noch Trockenlauf (400)",
             _pruefe_tool_name_grossschreibung_und_edit_audit(),
+        ),
+        (
+            "H13: Idempotenz-Konflikt bei geändertem Inhalt (409) & NaN im Edit sauber abgefangen (400)",
+            _pruefe_idempotenz_konflikt_und_edit_nan(),
         ),
         # --- Gruppe 9: Automatische Karten-Vorprüfungen vor Freigabe (2 Fälle) ---
         (

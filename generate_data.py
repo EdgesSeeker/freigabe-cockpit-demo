@@ -68,7 +68,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
-                {"label": "evals (45/45)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 45 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
+                {"label": "evals (46/46)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 46 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "validate_only", "bestanden": True, "dauer_s": 0.4, "detail": "Google-Ads-Trockenlauf ohne Live-Buchung bestanden"},
                 {"label": "12h-Cooldown", "bestanden": True, "dauer_s": 0.1, "detail": "Letzte Budget-Änderung liegt mehr als 12 Stunden zurück"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Alpenblick Hotel ist für diesen Agenten freigegeben"},
@@ -142,7 +142,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
-                {"label": "evals (45/45)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 45 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
+                {"label": "evals (46/46)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 46 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "Datenlücken-Check", "bestanden": True, "dauer_s": 0.3, "detail": "3 Ausfalltage (18. bis 20.11.) als „Daten fehlen“ erkannt"},
                 {"label": "Keine-0-Falle", "bestanden": True, "dauer_s": 0.1, "detail": "Fehlende API-Tage wurden nicht als 0 Klicks gezählt"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Alpenblick Hotel ist für diesen Agenten freigegeben"},
@@ -216,7 +216,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
-                {"label": "evals (45/45)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 45 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
+                {"label": "evals (46/46)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 46 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "HTML-Struktur", "bestanden": True, "dauer_s": 0.2, "detail": "Sauberes FAQ-Markup ohne Script- oder Inline-Style-Tags"},
                 {"label": "noindex-Schutz", "bestanden": True, "dauer_s": 0.1, "detail": "Keine De-Indexierung (robots.txt und meta robots unberührt)"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Bergwerk Sport ist für diesen Agenten freigegeben"},
@@ -296,7 +296,7 @@ def baue_demo_daten() -> dict:
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
             "pruefungen": [
-                {"label": "evals (45/45)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 45 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
+                {"label": "evals (46/46)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 46 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "Alt-Länge & A11y", "bestanden": True, "dauer_s": 0.2, "detail": "Alle 6 Bildtexte unter 125 Zeichen und beschreibend"},
                 {"label": "Markenregeln", "bestanden": True, "dauer_s": 0.2, "detail": "Ton und Begriffe passen zu Alpenblick Hotel"},
                 {"label": "Observe 19/20", "bestanden": True, "dauer_s": 0.1, "detail": "19/19 bisherige Übereinstimmungen, noch 1 Fall bis Stufe 1"},
@@ -1097,9 +1097,9 @@ def baue_demo_daten() -> dict:
     return {
         "meta": {
             "titel": "Freigabe-Cockpit",
-            "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 45 automatische Prüffälle in eval_check.py.",
+            "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 46 automatische Prüffälle in eval_check.py.",
             "erzeugt_am": "2026-12-14",
-            "prueffaelle_anzahl": 45,
+            "prueffaelle_anzahl": 46,
             "geblockte_wiederholungen": geblockte_wiederholungen,
             "geblockte_vorpruefungen": geblockte_vorpruefungen,
         },

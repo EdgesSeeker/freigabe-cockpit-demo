@@ -178,9 +178,17 @@ def pruefe_ticket(
             "grund": "HMAC-Wachssiegel ungueltig. Ticket wurde manipuliert oder fremd erstellt.",
         }
 
-    # 2. Ablaufzeit pruefen (Fail-Closed -> 410 GONE)
+    # 2. Ablaufzeit pruefen (Fail-Closed -> 403 bei ungueltigem Typ, 410 GONE bei Ablauf)
+    expires_at = ticket["ticket_expires_at"]
+    if isinstance(expires_at, bool) or not isinstance(expires_at, int):
+        return {
+            "gueltig": False,
+            "status_code": 403,
+            "code": "ticket_unvollstaendig",
+            "grund": "ticket_expires_at muss eine Ganzzahl sein (Fail-Closed).",
+        }
     pruef_ts = int(time.time() if jetzt_ts is None else jetzt_ts)
-    if pruef_ts > int(ticket["ticket_expires_at"]):
+    if pruef_ts > expires_at:
         return {
             "gueltig": False,
             "status_code": 410,

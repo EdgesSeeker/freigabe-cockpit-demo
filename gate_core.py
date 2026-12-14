@@ -461,13 +461,33 @@ class FreigabeGate:
             return 403, {"outcome": "DENY", "code": mandant_check["code"], "grund": mandant_check["grund"]}
 
         with self._connect() as conn:
-            # 1. Idempotenz-Check gegen Doppel-Einreichung
+            # 1. Idempotenz-Check gegen Doppel-Einreichung (bei abweichendem Inhalt: 409 Konflikt!)
             vorhanden = conn.execute(
                 "SELECT * FROM proposals WHERE idempotency_key = ?",
                 (idempotency_key,),
             ).fetchone()
             if vorhanden:
-                return 202, {
+                vorhanden_hash = erzeuge_payload_hash(
+                    vorhanden["mandant_id"],
+                    vorhanden["tool_name"],
+                    json.loads(vorhanden["args_json"]),
+                )
+                if not hmac.compare_digest(vorhanden_hash, inhalt_hash):
+                    grund_konflikt = "idempotency_key wurde bereits fuer einen inhaltlich anderen Vorschlag verwendet."
+                    self._log_audit(
+                        event="proposal.idempotency_conflict",
+                        status_code=409,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={
+                            "idempotency_key": idempotency_key,
+                            "bestehende_proposal_id": vorhanden["proposal_id"],
+                            "grund": grund_konflikt,
+                        },
+                        jetzt_ts=now,
+                    )
+                    return 409, {"error": "idempotency_conflict", "grund": grund_konflikt}
+                return (200 if vorhanden["status"] == "AUTO_APPROVED" else 202), {
                     "outcome": vorhanden["status"],
                     "proposal_id": vorhanden["proposal_id"],
                     "dedupliziert": True,
@@ -765,6 +785,19 @@ class FreigabeGate:
                 final_args.update(edited_args)
                 if "campaign_id" in final_args and isinstance(final_args["campaign_id"], str):
                     final_args["campaign_id"] = final_args["campaign_id"].strip().lower()
+                try:
+                    erzeuge_payload_hash(prop["mandant_id"], prop["tool_name"], final_args)
+                except ValueError as err:
+                    grund = f"Ungueltige edited_args: {err}"
+                    self._log_audit(
+                        event="decision.rejected_bad_request",
+                        status_code=400,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={"proposal_id": proposal_id, "grund": grund},
+                        jetzt_ts=now,
+                    )
+                    return 400, {"error": "bad_request", "grund": grund}
                 wurde_editiert = True
 
             campaign_id = str(final_args.get("campaign_id", "skiurlaub-tirol")).strip().lower()
