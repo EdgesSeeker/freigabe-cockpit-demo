@@ -3,7 +3,7 @@ Reine Entscheidungs- und Prüfregeln für das Freigabe-Cockpit.
 
 Architektur-Prinzip:
 Diese Datei enthält nur reine Logik (keine Dateien, kein Netzwerk, keine UI).
-Dadurch prüft eval_check.py alle 35 Prüffälle direkt und reproduzierbar gegen
+Dadurch prüft eval_check.py alle 39 Prüffälle direkt und reproduzierbar gegen
 dieselbe Wahrheit, die auch Daten-Generator und HTTP-Gate nutzen.
 """
 
@@ -355,4 +355,106 @@ def pruefe_validate_only_ergebnis(
         "status_code": 400,
         "code": "validate_only_failed",
         "grund": grund,
+    }
+
+
+def pruefe_karte_vorpruefungen(
+    pruefungen: Optional[list[dict[str, Any]]],
+) -> dict[str, Any]:
+    """Prüft Fail-Closed, ob alle automatischen Vorprüfungen einer Karte bestanden sind.
+
+    Eine Freigabe-Karte darf erst dann zur menschlichen Entscheidung vorrücken,
+    wenn mindestens eine Vorprüfung vorliegt und jede einzelne bestanden ist.
+    """
+    if not pruefungen or not isinstance(pruefungen, list):
+        return {
+            "alle_bestanden": False,
+            "anzahl_bestanden": 0,
+            "anzahl_gesamt": 0,
+            "fehlgeschlagen": ["keine_vorpruefungen"],
+            "grund": "Keine automatischen Vorprüfungen vorhanden (Fail-Closed blockiert).",
+        }
+
+    fehlgeschlagen: list[str] = []
+    bestanden_anzahl = 0
+    gesamt_dauer_s = 0.0
+    for eintrag in pruefungen:
+        if not isinstance(eintrag, dict):
+            fehlgeschlagen.append("ungueltiger_eintrag")
+            continue
+        label = str(eintrag.get("label") or "").strip() or "unbenannte_pruefung"
+        dauer = eintrag.get("dauer_s")
+        if isinstance(dauer, (int, float)) and not isinstance(dauer, bool) and dauer >= 0:
+            gesamt_dauer_s += float(dauer)
+        if eintrag.get("bestanden") is True:
+            bestanden_anzahl += 1
+        else:
+            fehlgeschlagen.append(label)
+
+    alle_ok = len(fehlgeschlagen) == 0 and bestanden_anzahl == len(pruefungen)
+    return {
+        "alle_bestanden": alle_ok,
+        "anzahl_bestanden": bestanden_anzahl,
+        "anzahl_gesamt": len(pruefungen),
+        "gesamt_dauer_s": round(gesamt_dauer_s, 1),
+        "fehlgeschlagen": fehlgeschlagen,
+        "grund": (
+            f"Alle {bestanden_anzahl}/{len(pruefungen)} automatischen Vorprüfungen bestanden."
+            if alle_ok
+            else f"Vorprüfung nicht bestanden: {', '.join(fehlgeschlagen)}."
+        ),
+    }
+
+
+def berechne_lage_satz(offene_karten: list[dict[str, Any]]) -> dict[str, Any]:
+    """Erzeugt einen kurzen Lage-Satz über alle offenen Freigaben.
+
+    Ziel: In zwei Sekunden sichtbar machen, ob Handlungsbedarf besteht und ob
+    eine Entscheidung Geld kostet.
+    """
+    anzahl = len(offene_karten)
+    if anzahl == 0:
+        return {
+            "status": "erledigt",
+            "offene_anzahl": 0,
+            "geld_anzahl": 0,
+            "pruefungen_gesamt": 0,
+            "text": "Alle Freigaben für heute sind erledigt. Kein offener Handlungsbedarf.",
+        }
+
+    geld_karten = [
+        k
+        for k in offene_karten
+        if (k.get("kosten_wirkung") or {}).get("kostet_geld") is True
+        or (k.get("risiko_faktoren") or {}).get("kostet_geld") is True
+    ]
+    geld_anzahl = len(geld_karten)
+    pruefungen_gesamt = sum(
+        len([p for p in (k.get("pruefungen") or []) if isinstance(p, dict) and p.get("bestanden") is True])
+        for k in offene_karten
+    )
+
+    wort = "Freigabe wartet" if anzahl == 1 else "Freigaben warten"
+    if geld_anzahl == 1:
+        kurz = ((geld_karten[0].get("kosten_wirkung") or {}).get("kurz") or "").strip()
+        geld_teil = f"1 kostet Geld ({kurz})" if kurz else "1 kostet Geld"
+        status = "geld"
+    elif geld_anzahl > 1:
+        geld_teil = f"{geld_anzahl} kosten Geld"
+        status = "geld"
+    else:
+        geld_teil = "keine kostet Geld"
+        status = "normal"
+
+    gate_teil = (
+        f" Alle {pruefungen_gesamt} automatischen Vorprüfungen sind grün."
+        if pruefungen_gesamt > 0
+        else ""
+    )
+    return {
+        "status": status,
+        "offene_anzahl": anzahl,
+        "geld_anzahl": geld_anzahl,
+        "pruefungen_gesamt": pruefungen_gesamt,
+        "text": f"{anzahl} {wort}, {geld_teil}.{gate_teil}",
     }

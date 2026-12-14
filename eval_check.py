@@ -1,5 +1,5 @@
 """
-Automatische Prüffälle (35 feste Tests) für das Freigabe-Cockpit (V3).
+Automatische Prüffälle (39 feste Tests) für das Freigabe-Cockpit (V3).
 
 Prüft nach jeder Änderung automatisch:
 1. Risiko-Stufen (R1-R5)
@@ -10,6 +10,7 @@ Prüft nach jeder Änderung automatisch:
 6. Outer Loop, Observe Mode, Circuit Breaker und Auflage (O1-O5)
 7. Agentur-Fallen als Positiv- und Negativ-Pärchen (G1-G6)
 8. Kryptografische Bindung, Angriffs- & Eingabe-Tests auf handoff.py / gate_core.py (H1-H7)
+9. Automatische Karten-Vorprüfungen vor Freigabe & Lage-Satz (P1-P2, L1-L2)
 
 Aufruf: python eval_check.py
 """
@@ -22,12 +23,14 @@ from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 from handoff import erzeuge_payload_hash, kanonisches_json, pruefe_ticket, signiere_ticket
 from rules import (
     berechne_agenten_score,
+    berechne_lage_satz,
     bewerte_observe_status,
     bewerte_risiko,
     darf_vorgeschlagen_werden,
     loese_notbremse_aus,
     pruefe_ads_budget_cooldown,
     pruefe_freigabe_entscheidung,
+    pruefe_karte_vorpruefungen,
     pruefe_mandanten_allowlist,
     pruefe_messwert,
     pruefe_validate_only_ergebnis,
@@ -445,6 +448,70 @@ def laufe_evals() -> int:
         (
             "H7: TTL-Prüfung in gate_core.py blockt zu groß, negativ, Text und bool mit 400 bad_request",
             _pruefe_ttl_validierung(),
+        ),
+        # --- Gruppe 9: Automatische Karten-Vorprüfungen vor Freigabe (2 Fälle) ---
+        (
+            "P1: [Positiv] Karte ohne oder mit fehlgeschlagener Vorprüfung wird Fail-Closed geblockt",
+            pruefe_karte_vorpruefungen([])["alle_bestanden"] is False
+            and pruefe_karte_vorpruefungen(None)["alle_bestanden"] is False
+            and pruefe_karte_vorpruefungen(
+                [
+                    {"label": "Tests", "bestanden": True},
+                    {"label": "Budget", "bestanden": False},
+                    {"label": "Vorschau", "bestanden": True},
+                ]
+            )["alle_bestanden"]
+            is False,
+        ),
+        (
+            "P2: [Negativ] Karte mit bestandenen Vorprüfungen (Tests, Budget, Vorschau) darf zur Freigabe inkl. Laufzeit",
+            (
+                lambda res: res["alle_bestanden"] is True and res["gesamt_dauer_s"] == 0.9
+            )(
+                pruefe_karte_vorpruefungen(
+                    [
+                        {"label": "validate_only", "bestanden": True, "dauer_s": 0.4},
+                        {"label": "12h-Cooldown", "bestanden": True, "dauer_s": 0.2},
+                        {"label": "Diff", "bestanden": True, "dauer_s": 0.3},
+                    ]
+                )
+            ),
+        ),
+        (
+            "L1: Lage-Satz nennt offene Anzahl, Geld-Karte und grüne Vorprüfungen",
+            (
+                lambda lage: lage["status"] == "geld"
+                and lage["offene_anzahl"] == 2
+                and lage["geld_anzahl"] == 1
+                and lage["pruefungen_gesamt"] == 3
+                and "2 Freigaben warten" in lage["text"]
+                and "1 kostet Geld (Google Ads +60 EUR/Tag)" in lage["text"]
+            )(
+                berechne_lage_satz(
+                    [
+                        {
+                            "kosten_wirkung": {"kostet_geld": True, "kurz": "Google Ads +60 EUR/Tag"},
+                            "pruefungen": [
+                                {"label": "validate_only", "bestanden": True},
+                                {"label": "12h-Cooldown", "bestanden": True},
+                            ],
+                        },
+                        {
+                            "kosten_wirkung": {"kostet_geld": False, "kurz": "0 EUR"},
+                            "pruefungen": [{"label": "HTML-Struktur", "bestanden": True}],
+                        },
+                    ]
+                )
+            ),
+        ),
+        (
+            "L2: Lage-Satz bei 0 offenen Karten meldet sauber erledigt",
+            (
+                lambda lage: lage["status"] == "erledigt"
+                and lage["offene_anzahl"] == 0
+                and lage["geld_anzahl"] == 0
+                and "erledigt" in lage["text"]
+            )(berechne_lage_satz([])),
         ),
     ]
 

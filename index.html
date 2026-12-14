@@ -375,10 +375,11 @@
     }
 
     .metrics-card {
-      background: var(--bg-surface);
+      background: var(--bg-card);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-card);
-      padding: 16px 22px;
+      box-shadow: var(--shadow-card);
+      padding: 20px 24px;
     }
 
     .metrics-head {
@@ -387,7 +388,13 @@
       align-items: baseline;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 10px;
+      margin-bottom: 14px;
+    }
+
+    .metrics-head-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
     }
 
     .metrics-title {
@@ -399,32 +406,77 @@
       color: var(--text-tertiary);
     }
 
+    .metrics-caption {
+      font-size: 12.5px;
+      color: var(--text-tertiary);
+    }
+
     .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 14px;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px 24px;
       border-top: 1px solid var(--border-subtle);
-      padding-top: 12px;
+      padding-top: 16px;
+    }
+
+    .kpi-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kpi-top {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     .metric-val {
-      font-size: 21px;
+      font-size: 23px;
       font-weight: 700;
       letter-spacing: -0.02em;
       font-variant-numeric: tabular-nums;
       color: var(--text-primary);
-      line-height: 1.15;
+      line-height: 1.1;
+    }
+
+    .kpi-target {
+      font-size: 12px;
+      color: var(--text-tertiary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-status {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+
+    .kpi-status.warn {
+      background: var(--warn-soft);
+      color: var(--warn);
     }
 
     .metric-label {
       font-size: 13.5px;
       font-weight: 600;
       color: var(--text-primary);
-      margin-top: 4px;
+      margin-top: 2px;
     }
 
     .metric-sub {
       font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .kpi-source {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
       color: var(--text-tertiary);
       margin-top: 2px;
     }
@@ -468,8 +520,8 @@
     .stufe-chip {
       font-size: 12px;
       font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 8px;
+      padding: 4px 11px;
+      border-radius: 999px;
       white-space: nowrap;
     }
 
@@ -519,74 +571,101 @@
       line-height: 1.45;
     }
 
-    /* Einklappbarer, skalierbarer Diff-Block direkt über den Fakten (ruhig, neutral, scrollt bei 100 Zeilen) */
-    .diff-details {
-      background: #FAFBFD;
-      border: 1px solid var(--border-default);
-      border-radius: var(--radius-sm);
-      overflow: hidden;
-      margin-bottom: 16px;
+    /* Einheitliche aufklappbare Fakten-Zeile (identisches 152px-Raster wie statische Zeilen) */
+    .fact-details {
+      border-bottom: 1px solid var(--border-subtle);
     }
 
-    .diff-summary {
+    .fact-details:last-child { border-bottom: none; }
+
+    .fact-summary {
       list-style: none;
       cursor: pointer;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      padding: 10px 14px;
-      background: var(--bg-surface);
-      font-size: 12.5px;
-      color: var(--text-secondary);
+      display: grid;
+      grid-template-columns: 152px 1fr 20px;
+      gap: 14px;
+      align-items: baseline;
+      padding: 13px 0;
       user-select: none;
+      transition: background 140ms ease;
     }
 
-    .diff-summary::-webkit-details-marker { display: none; }
+    .fact-summary::-webkit-details-marker { display: none; }
 
-    .diff-summary-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      min-width: 0;
+    @media (hover: hover) and (pointer: fine) {
+      .fact-summary:hover .fact-chevron {
+        color: var(--marine);
+      }
     }
 
-    .diff-filename {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-
-    .diff-stat {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11.5px;
+    .fact-chevron {
+      width: 16px;
+      height: 16px;
       color: var(--text-tertiary);
+      justify-self: end;
+      align-self: center;
+      transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), color 140ms ease;
     }
 
-    .diff-stat .del { color: var(--danger); font-weight: 600; }
-    .diff-stat .add { color: var(--ok); font-weight: 600; }
+    .fact-details[open] > .fact-summary .fact-chevron {
+      transform: rotate(180deg);
+      color: var(--marine);
+    }
 
-    .diff-preflight-note {
+    .fact-expand {
+      padding: 0 0 14px 166px;
+    }
+
+    .fact-expand-box {
+      background: #FAFBFD;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 11px 14px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+    }
+
+    .fact-expand-box p {
+      margin: 0 0 8px;
+    }
+
+    .fact-expand-box p:last-child {
+      margin-bottom: 0;
+    }
+
+    .fact-expand-meta {
       font-size: 12px;
       color: var(--text-tertiary);
     }
 
-    .diff-toggle-label {
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--marine);
-      white-space: nowrap;
+    .fact-expand-full {
+      padding: 0 0 14px 0;
     }
 
-    .diff-details[open] .diff-toggle-label .closed-lbl { display: none; }
-    .diff-details:not([open]) .diff-toggle-label .open-lbl { display: none; }
+    .fact-inline-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .fact-inline-stat {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: var(--text-tertiary);
+      margin-left: 6px;
+    }
+
+    .fact-inline-stat .del { color: var(--danger); font-weight: 600; }
+    .fact-inline-stat .add { color: var(--ok); font-weight: 600; }
 
     .diff-body {
       max-height: 240px;
       overflow-y: auto;
-      border-top: 1px solid var(--border-subtle);
+      background: #FAFBFD;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      margin: 0;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 12.5px;
     }
@@ -751,13 +830,14 @@
     .observe-fill-animate { animation: fillObserveToFull 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
     .banner-reveal { animation: fadeSlideUp 480ms 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-    /* Observe Mode (Probefahrt) Box */
+    /* Observe Mode (Probefahrt) — schlicht und kastenlos ohne Seitenstreifen */
     .observe-box {
-      background: var(--marine-soft);
-      border: 1px solid rgba(36, 66, 107, 0.16);
-      border-radius: var(--radius-md);
-      padding: 14px 16px;
-      margin-bottom: 16px;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0 0 12px;
+      margin: 0 0 12px;
+      border-bottom: 1px solid var(--border-subtle);
     }
 
     .observe-top {
@@ -1003,12 +1083,352 @@
     }
 
     .card-title {
-      margin: 0 0 16px;
+      margin: 0 0 18px;
       font-size: 19px;
       line-height: 1.3;
       font-weight: 700;
       letter-spacing: -0.015em;
       color: var(--text-primary);
+    }
+
+    /* 1-Satz-Lage-Leiste ganz oben (Übersicht & Offene Freigaben, klares Punkt-Muster ohne Seitenstreifen) */
+    .lage-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      padding: 13px 20px;
+      margin-bottom: 14px;
+    }
+
+    .lage-bar.geld {
+      background: var(--bg-card);
+    }
+
+    .lage-bar.erledigt {
+      background: var(--bg-card);
+    }
+
+    .lage-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .lage-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: var(--marine);
+      flex-shrink: 0;
+    }
+
+    .lage-bar.geld .lage-dot { background: var(--danger); }
+    .lage-bar.erledigt .lage-dot { background: var(--ok); }
+
+    .lage-text {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.4;
+    }
+
+    .lage-meta {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+    }
+
+    /* Fallbezogene Gate-Zeile flach und ruhig auf Weiß (ohne farbigen Kasten) */
+    .check-strip {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      margin: -6px 0 14px;
+      padding: 0;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      font-size: 12px;
+      color: var(--text-tertiary);
+    }
+
+    .gate-head-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ok);
+      font-weight: 600;
+      font-size: 12px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .gate-head-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--ok);
+      flex-shrink: 0;
+    }
+
+    .gate-checks-inline {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 2px 6px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .gate-check-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+      cursor: help;
+    }
+
+    .gate-check-sep {
+      color: var(--text-tertiary);
+      user-select: none;
+    }
+
+    .check-pill-icon {
+      color: var(--ok);
+      font-weight: 700;
+    }
+
+    .check-pill-time {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+
+    .fact-alert-danger {
+      color: var(--danger);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fact-alert-warn {
+      color: var(--warn);
+      font-weight: 600;
+    }
+
+    .fact-sub-inline {
+      color: var(--text-tertiary);
+      font-weight: 400;
+    }
+
+    .pr-panel {
+      background: #FAFBFD;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      margin: 0;
+    }
+
+    .facts.compact {
+      margin-top: 8px;
+      margin-bottom: 10px;
+    }
+
+    .card-done .facts.compact {
+      margin-top: 4px;
+      margin-bottom: 0;
+    }
+
+    .pr-timeline-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px 14px;
+      flex-wrap: wrap;
+      padding: 8px 14px;
+      background: #F4F6F9;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .pr-cost-meta {
+      font-size: 12px;
+      color: var(--text-tertiary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .pr-timeline {
+      padding: 14px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .pr-step {
+      display: grid;
+      grid-template-columns: 30px 1fr;
+      gap: 12px;
+      position: relative;
+      padding-bottom: 14px;
+    }
+
+    .pr-step:last-child {
+      padding-bottom: 0;
+    }
+
+    .pr-step:not(:last-child)::before {
+      content: "";
+      position: absolute;
+      left: 14px;
+      top: 30px;
+      bottom: 0;
+      width: 2px;
+      background: var(--border-default);
+    }
+
+    .pr-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      z-index: 1;
+      flex-shrink: 0;
+    }
+
+    .pr-avatar.au { background: var(--marine-soft); color: var(--marine); }
+    .pr-avatar.ag { background: #EEF2FF; color: #3730A3; }
+    .pr-avatar.ga { background: var(--ok-soft); color: var(--ok); }
+    .pr-avatar.zp { background: var(--warn-soft); color: var(--warn); }
+    .pr-avatar.me { background: var(--marine); color: #FFFFFF; }
+    .pr-avatar.me.done-ok { background: var(--ok); color: #FFFFFF; }
+    .pr-avatar.me.done-no { background: var(--danger); color: #FFFFFF; }
+    .pr-avatar.nl { background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border-default); }
+
+    .pr-step-body {
+      min-width: 0;
+      padding-top: 2px;
+    }
+
+    .pr-step-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
+
+    .pr-step-role {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .pr-step-title {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .pr-step-time {
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pr-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+
+    .pr-badge.ok { background: var(--ok-soft); color: var(--ok); }
+    .pr-badge.wait { background: var(--marine-soft); color: var(--marine); }
+    .pr-badge.no { background: var(--danger-soft); color: var(--danger); }
+
+    .pr-gate-inline {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.65;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 6px 10px;
+      margin-top: 4px;
+    }
+
+    .pr-gate-inline .ok-mark {
+      color: var(--ok);
+      font-weight: 700;
+      margin-right: 2px;
+    }
+
+    .pr-step-sub {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .pr-sub-details {
+      margin-top: 5px;
+    }
+
+    .pr-sub-details summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--marine);
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      user-select: none;
+    }
+
+    .pr-sub-details summary::-webkit-details-marker { display: none; }
+
+    .pr-sub-details summary::before {
+      content: "▸";
+      font-size: 11px;
+      transition: transform 140ms ease;
+    }
+
+    .pr-sub-details[open] summary::before {
+      transform: rotate(90deg);
+    }
+
+    .pr-sub-text {
+      margin-top: 6px;
+      padding: 9px 11px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .pr-sub-source {
+      margin-top: 5px;
+      font-size: 11.5px;
+      color: var(--text-tertiary);
     }
 
     .card-agent {
@@ -1018,14 +1438,22 @@
       margin-bottom: 16px;
     }
 
+    /* Datenqualität — einheitlicher 3-px-Akzentstrich statt gelber Box */
     .data-notice {
-      background: var(--warn-soft);
-      color: var(--warn);
-      border-radius: var(--radius-sm);
-      padding: 11px 14px;
-      font-size: 13.5px;
+      background: transparent;
+      border: none;
+      border-left: 3px solid var(--warn);
+      border-radius: 0;
+      color: var(--text-secondary);
+      padding: 3px 0 3px 12px;
+      font-size: 13px;
       font-weight: 500;
-      margin-bottom: 16px;
+      margin: 0 0 14px;
+    }
+
+    .data-notice strong {
+      color: var(--warn);
+      font-weight: 700;
     }
 
     /* Klar getrennte 2-Spalten-Zeilen (links fett, rechts Inhalt) mit Trennstrichen */
@@ -1177,53 +1605,88 @@
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
       flex-wrap: wrap;
     }
 
     .note-label {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-
-    .mic-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-default);
-      color: var(--marine);
-      font-family: var(--font);
       font-size: 12.5px;
       font-weight: 600;
-      padding: 6px 12px;
+      color: var(--text-secondary);
+    }
+
+    .note-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+    }
+
+    .mic-inline-btn {
+      position: absolute;
+      right: 8px;
+      top: 8px;
+      width: 32px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-card);
+      border: 1px solid var(--border-default);
+      color: var(--text-secondary);
       border-radius: 999px;
       cursor: pointer;
+      padding: 0;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
     }
 
-    .mic-pill:hover {
+    .mic-inline-btn:hover {
       background: var(--marine-soft);
       border-color: var(--marine);
+      color: var(--marine);
     }
 
-    .mic-pill.recording {
+    .mic-inline-btn.recording {
       background: var(--danger);
       border-color: var(--danger);
       color: #FFFFFF;
     }
 
+    .gate-expand-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .gate-expand-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .gate-expand-left {
+      color: var(--text-primary);
+    }
+
+    .gate-expand-detail {
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+
     .note-box textarea {
       width: 100%;
-      min-height: 62px;
-      background: var(--bg-surface);
-      border: 1.5px solid transparent;
-      border-radius: var(--radius-md);
+      min-height: 52px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
       color: var(--text-primary);
       font-family: var(--font);
-      font-size: 14.5px;
-      padding: 12px 14px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      padding: 11px 46px 11px 12px;
       resize: vertical;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
     }
 
     .note-box textarea::placeholder { color: var(--text-tertiary); }
@@ -1232,6 +1695,7 @@
       outline: none;
       background: var(--bg-card);
       border-color: var(--marine);
+      box-shadow: 0 0 0 3px rgba(36, 66, 107, 0.08);
     }
 
     .mic-status {
@@ -1265,7 +1729,10 @@
     .actions .btn-primary { flex: 1 1 200px; }
 
     .btn-primary:hover:not(:disabled) { background: var(--marine-hover); }
-    .btn-primary:active:not(:disabled) { transform: scale(0.985); }
+    .btn-primary:active:not(:disabled) {
+      transform: scale(0.97);
+      transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
 
     .btn-primary:disabled {
       background: #E4E7EC;
@@ -1284,8 +1751,10 @@
       font-size: 14.5px;
       font-weight: 500;
       cursor: pointer;
-      transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+      transition: border-color 140ms ease, color 140ms ease, background 140ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
     }
+
+    .btn-secondary:active { transform: scale(0.97); }
 
     .btn-secondary:hover {
       border-color: var(--marine);
@@ -1605,6 +2074,11 @@
       .hero-card h1 { font-size: 23px; }
       .card { padding: 20px; }
       .fact-row { grid-template-columns: 1fr; gap: 3px; }
+      .fact-summary { grid-template-columns: 1fr 20px; gap: 3px 10px; }
+      .fact-summary .fact-label { grid-column: 1; }
+      .fact-summary .fact-text { grid-column: 1; }
+      .fact-summary .fact-chevron { grid-column: 2; grid-row: 1 / span 2; }
+      .fact-expand { padding: 0 0 14px 0; }
       .arch-flow { grid-template-columns: 1fr; }
       .compare-grid { grid-template-columns: 1fr; }
       .log-facts { grid-template-columns: 1fr; }
@@ -1645,7 +2119,7 @@
     <main id="view-container"></main>
 
     <footer>
-      <span>Logik in <code>rules.py</code> &amp; <code>handoff.py</code>, lokales Gate in <code>demo_connector.py</code>, <span id="footer-eval-count">35 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
+      <span>Logik in <code>rules.py</code> &amp; <code>handoff.py</code>, lokales Gate in <code>demo_connector.py</code>, <span id="footer-eval-count">39 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
       <span>Keine Live-KI und kein API-Schlüssel im Browser.</span>
     </footer>
   </div>
@@ -1810,7 +2284,7 @@
     }
 
     function basisPrueffaelle() {
-      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 35;
+      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 39;
     }
 
     function erzeugeVorgangsId(prefix) {
@@ -1858,11 +2332,30 @@
         messwert_verbessert: null,
         wiedervorlage: istFreigabe ? `Automatisch am ${karte.nachpruefung_datum}` : "Dauerhaft gesperrt",
         gesperrt: typ === "abgelehnt",
+        pruefungen: karte.pruefungen || [],
+        laufkosten_demo: karte.laufkosten_demo || null,
+        verlauf: karte.verlauf
+          ? {
+              ...karte.verlauf,
+              entscheidung_typ: typ,
+              entscheidung_zeit: jetztString(),
+              entscheidung_notiz:
+                typ === "freigegeben_mit_auflage"
+                  ? `Auflage: ${auflage}`
+                  : notiz || (typ === "freigegeben" ? "Per Klick freigegeben." : "Abgelehnt ohne Zusatznotiz."),
+              nachlauf_zeit: istFreigabe ? `Geplant ${karte.nachpruefung_datum}` : "Gestoppt",
+              nachlauf_kurz: istFreigabe
+                ? karte.verlauf.nachlauf_kurz
+                : "Dauerhaft gesperrt — wird nicht erneut vorgelegt.",
+            }
+          : null,
       };
 
       state.erledigteIds.push(karteId);
       state.entscheidungenMap[karteId] = {
         typ,
+        zeitpunkt: eintrag.zeitpunkt,
+        notiz: eintrag.notiz,
         auflage: typ === "freigegeben_mit_auflage" ? auflage : null,
         observeReif,
         observeAbweichung,
@@ -1899,6 +2392,22 @@
         agent: karte.agent,
         titel: `${karte.observe.regel_name} (neu auf Stufe 1 scharfgeschaltet)`,
         zeitpunkt: jetztString(),
+        laufkosten_demo: { eur: "~0,02 EUR", tokens: "9.800 Token", hinweis: "Demo-Schätzung (Observe -> Stufe 1)" },
+        pruefungen: karte.pruefungen || [],
+        verlauf: {
+          modus: "stufe_1_auto",
+          auftrag_zeit: jetztString(),
+          auftrag_kurz: `Regel „${karte.observe.regel_name}“ nach 20/20 Treffern auf Stufe 1 aktiviert`,
+          auftrag_details: "Observe-Probefahrt mit 100 % Übereinstimmung bestanden und vom Menschen scharfgeschaltet.",
+          analyse_zeit: jetztString(),
+          analyse_kurz: "Künftige Fälle laufen still im Wochenbericht ohne Klick-Unterbrechung",
+          analyse_quelle: "Observe Mode (20 von 20 Treffern ohne Abweichung)",
+          analyse_details: "Bei jeder künftigen Abweichung greift die gezielte Notbremse und stuft nur diese eine Regel zurück auf Stufe 2.",
+          gate_zeit: jetztString(),
+          auto_zeit: jetztString(),
+          auto_kurz: "Stufe 1 scharfgeschaltet · läuft ab jetzt automatisch mit Notbremse",
+          nachlauf_kurz: "0 Fehler und 0 Rücknahmen in 7 Tagen · Notbremse jederzeit aktiv",
+        },
         details: {
           quelle: "Observe Mode (Probefahrt abgeschlossen mit 20 von 20 Treffern)",
           befund: "Nach 20 übereinstimmenden Entscheidungen ohne Abweichung vom Menschen auf Stufe 1 freigeschaltet. Künftige Fälle laufen still im Wochenbericht mit gezielter Notbremse.",
@@ -1989,6 +2498,37 @@
           warnung: false,
           grund: "Vorfall sauber erfasst.",
         },
+        kosten_wirkung: {
+          kostet_geld: false,
+          kurz: "0 EUR",
+          anzeige: "Keine Budget-Änderung (0 EUR)",
+          detail: "Nur Regel-Status von Stufe 1 auf Stufe 2 zurückgestellt",
+        },
+        laufkosten_demo: {
+          eur: "~0,01 EUR",
+          tokens: "4.200 Token",
+          hinweis: "Demo-Schätzung (Vorfall-Analyse)",
+        },
+        pruefungen: [
+          { label: "Vorfall-Eval", bestanden: true, dauer_s: 0.2, detail: `Vorfall #${vorfallNr} als neuer Prüffall angelegt` },
+          { label: "Nachbar-Isolierung", bestanden: true, dauer_s: 0.1, detail: "Alle übrigen Stufe-1-Regeln laufen ungestört weiter" },
+          { label: "Rücknahme-Diff", bestanden: true, dauer_s: 0.1, detail: "Rücknahme auf Stufe 2 im Diff dokumentiert" },
+        ],
+        verlauf: {
+          auftrag_zeit: zeit,
+          auftrag_kurz: `Notbremse im Sammelbericht für „${item.regel_name || item.titel}“ ausgelöst`,
+          auftrag_details: `Auslöser: Mensch hat im Sammelbericht einen Fehler gemeldet und zurückgerollt. Regel ${regelId} wurde isoliert.`,
+          analyse_zeit: zeit,
+          analyse_kurz: "loese_notbremse_aus() stuft nur diese eine Regel auf Stufe 2 zurück",
+          analyse_quelle: `Outer-Loop-Sammelbericht (${zeit})`,
+          analyse_details: "Statt das ganze System anzuhalten, reagiert die gezielte Notbremse wie eine einzelne Küchen-Sicherung. Nur diese Regel fällt zurück auf Stufe 2.",
+          gate_zeit: zeit,
+          zweitpruefer_zeit: zeit,
+          zweitpruefer_urteil: "FREI",
+          zweitpruefer_kurz: `Vorfall #${vorfallNr} als neuer Prüffall vermerkt, Nachbar-Regeln grün`,
+          zweitpruefer_details: "Prüf-Tor bestätigt: genau eine Regel pausiert, neuer Regressionsfall vorgemerkt, keine Nebenwirkung auf andere Mandanten.",
+          nachlauf_kurz: "Beobachtungsmodus (Stufe 2) bis 20/20 erneute Treffer ohne Fehler",
+        },
         nachpruefung_datum: "19.12.2026",
         bericht: {
           quelle: `Outer-Loop-Sammelbericht (${zeit})`,
@@ -2049,6 +2589,17 @@
         messwert_verbessert: item.verbessert,
         wiedervorlage: "Abgeschlossen",
         gesperrt: !beibehalten,
+        pruefungen: item.pruefungen || [],
+        laufkosten_demo: item.laufkosten_demo || null,
+        verlauf: item.verlauf
+          ? {
+              ...item.verlauf,
+              nachlauf_zeit: `${jetztString()} (${beibehalten ? "bestätigt" : "zurückgerollt"})`,
+              nachlauf_kurz: beibehalten
+                ? `${item.messwert_nachher} — Einstellung bestätigt und aktiv belassen.`
+                : `${item.messwert_nachher} — Einstellung nach 7-Tage-Check zurückgerollt.`,
+            }
+          : null,
       };
 
       state.erledigteNachpruefungen.push(reviewId);
@@ -2112,6 +2663,313 @@
       }
     }
 
+    function formatDauer(sek) {
+      if (typeof sek !== "number" || Number.isNaN(sek)) return "";
+      return `${sek.toFixed(1).replace(".", ",")} s`;
+    }
+
+    function berechneLageLive(offene) {
+      const anzahl = offene.length;
+      if (anzahl === 0) {
+        return {
+          status: "erledigt",
+          text: "Alle Freigaben für heute sind erledigt. Kein offener Handlungsbedarf.",
+          meta: "0 offen",
+        };
+      }
+      const geldKarten = offene.filter(
+        (k) => (k.kosten_wirkung && k.kosten_wirkung.kostet_geld) || (k.risiko_faktoren && k.risiko_faktoren.kostet_geld)
+      );
+      const pruefungenGesamt = offene.reduce(
+        (sum, k) => sum + (Array.isArray(k.pruefungen) ? k.pruefungen.filter((p) => p && p.bestanden).length : 0),
+        0
+      );
+      const wort = anzahl === 1 ? "Freigabe wartet" : "Freigaben warten";
+      let geldTeil = "keine kostet Geld";
+      let status = "normal";
+      if (geldKarten.length === 1) {
+        const kurz = geldKarten[0].kosten_wirkung && geldKarten[0].kosten_wirkung.kurz ? geldKarten[0].kosten_wirkung.kurz : "";
+        geldTeil = kurz ? `1 kostet Geld (${kurz})` : "1 kostet Geld";
+        status = "geld";
+      } else if (geldKarten.length > 1) {
+        geldTeil = `${geldKarten.length} kosten Geld`;
+        status = "geld";
+      }
+      const gateTeil = pruefungenGesamt > 0 ? ` Alle ${pruefungenGesamt} automatischen Vorprüfungen sind grün.` : "";
+      return {
+        status,
+        text: `${anzahl} ${wort}, ${geldTeil}.${gateTeil}`,
+        meta: geldKarten.length > 0 ? "Geld-Entscheidung offen" : "Nur Stufe 2 offen",
+      };
+    }
+
+    function renderLageLeiste(offene) {
+      const lage = berechneLageLive(offene);
+      return `
+        <div class="lage-bar ${lage.status}" role="status" aria-live="polite">
+          <div class="lage-left">
+            <span class="lage-dot" aria-hidden="true"></span>
+            <span class="lage-text">${escapeHtml(lage.text)}</span>
+          </div>
+          <span class="lage-meta">${escapeHtml(lage.meta)}</span>
+        </div>
+      `;
+    }
+
+    const CHEVRON_SVG = `<svg class="fact-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.5L10 12l4.5-4.5"/></svg>`;
+
+    function renderDiffZeile(diff) {
+      if (!diff) return "";
+      const diffLines = [
+        ...diff.entfernt.map((l) => `<div class="diff-line diff-del">- ${escapeHtml(l)}</div>`),
+        ...diff.hinzugefuegt.map((l) => `<div class="diff-line diff-add">+ ${escapeHtml(l)}</div>`),
+      ].join("");
+      return `
+        <details class="fact-details">
+          <summary class="fact-summary">
+            <span class="fact-label">Diff</span>
+            <p class="fact-text"><span class="fact-inline-code">${escapeHtml(diff.datei)}</span><span class="fact-inline-stat"><span class="del">-${diff.entfernt.length}</span> / <span class="add">+${diff.hinzugefuegt.length}</span> Zeilen</span></p>
+            ${CHEVRON_SVG}
+          </summary>
+          <div class="fact-expand-full">
+            <div class="diff-body">${diffLines}</div>
+          </div>
+        </details>
+      `;
+    }
+
+    function renderPrVerlauf(k, erledigtInfo) {
+      if (!k.verlauf) return "";
+      const v = k.verlauf;
+      const istAuto = v.modus === "stufe_1_auto";
+      const schritteAnzahl = istAuto ? 5 : 6;
+      const checks = Array.isArray(k.pruefungen) ? k.pruefungen.filter((p) => p && p.bestanden) : [];
+      const summeDauer = checks.reduce((s, p) => s + (typeof p.dauer_s === "number" ? p.dauer_s : 0), 0);
+      const gateInline = checks
+        .map((p) => `<span class="ok-mark">✓</span>${escapeHtml(p.label)}${typeof p.dauer_s === "number" ? ` ${formatDauer(p.dauer_s)}` : ""}`)
+        .join(" · ");
+
+      const effektiveEntscheidung = erledigtInfo
+        ? {
+            typ: erledigtInfo.typ,
+            zeitpunkt: erledigtInfo.zeitpunkt || "gerade eben",
+            notiz: erledigtInfo.notiz || erledigtInfo.wiedervorlage || "",
+          }
+        : v.entscheidung_typ
+        ? {
+            typ: v.entscheidung_typ,
+            zeitpunkt: v.entscheidung_zeit || k.zeitpunkt || "",
+            notiz: v.entscheidung_notiz || k.notiz || "",
+          }
+        : null;
+
+      let menschAvatarClass = "me";
+      let menschBadge = `<span class="pr-badge wait">WARTET</span>`;
+      let menschZeit = "jetzt";
+      let menschSub =
+        k.risiko && k.risiko.stufe === 3
+          ? "Wartet auf deine Freigabe mit kurzer Pflicht-Notiz (Stufe 3)."
+          : "Wartet auf deine Entscheidung per Klick oder mit Auflage (Stufe 2).";
+      let nachlaufZeit = v.nachlauf_zeit || (k.nachpruefung_datum ? `Geplant ${k.nachpruefung_datum}` : "Aktiv");
+      let nachlaufText = v.nachlauf_kurz || "";
+
+      if (effektiveEntscheidung) {
+        const istOk =
+          effektiveEntscheidung.typ === "freigegeben" ||
+          effektiveEntscheidung.typ === "freigegeben_mit_auflage";
+        menschAvatarClass = istOk ? "me done-ok" : "me done-no";
+        const label =
+          effektiveEntscheidung.typ === "freigegeben_mit_auflage"
+            ? "MIT AUFLAGE"
+            : effektiveEntscheidung.typ === "freigegeben"
+            ? "FREIGEGEBEN"
+            : "ABGELEHNT";
+        menschBadge = `<span class="pr-badge ${istOk ? "ok" : "no"}">${label}</span>`;
+        menschZeit = effektiveEntscheidung.zeitpunkt;
+        menschSub = effektiveEntscheidung.notiz ? `Notiz: „${effektiveEntscheidung.notiz}“` : "";
+        if (!istOk && !v.nachlauf_zeit) {
+          nachlaufZeit = "Gestoppt";
+          nachlaufText = "Dauerhaft gesperrt — dieser Vorschlag wird nicht erneut vorgelegt.";
+        }
+      }
+
+      const costMeta = k.laufkosten_demo
+        ? `<span class="pr-cost-meta" title="${escapeHtml(k.laufkosten_demo.hinweis || "Demo-Schätzung")}">Laufkosten: ${escapeHtml(k.laufkosten_demo.eur)} (${escapeHtml(k.laufkosten_demo.tokens)}, Demo)</span>`
+        : "";
+      const risikoMeta = k.risiko && k.risiko.begruendung
+        ? `<span><strong>Risiko-Grund:</strong> ${escapeHtml(k.risiko.begruendung)} (${escapeHtml(k.agent)})</span>`
+        : `<span><strong>Agent:</strong> ${escapeHtml(k.agent || "System")}</span>`;
+
+      const mittelSchritte = istAuto
+        ? `
+            <div class="pr-step">
+              <span class="pr-avatar me done-ok" aria-hidden="true">S1</span>
+              <div class="pr-step-body">
+                <div class="pr-step-head">
+                  <span class="pr-step-role">Ausführung</span>
+                  <span class="pr-badge ok">STUFE 1 AUTO</span>
+                  <span class="pr-step-time">${escapeHtml(v.auto_zeit || k.zeitpunkt || "")}</span>
+                </div>
+                <p class="pr-step-sub">${escapeHtml(v.auto_kurz || "Automatisch ohne Klick ausgeführt.")}</p>
+              </div>
+            </div>
+          `
+        : `
+            <div class="pr-step">
+              <span class="pr-avatar zp" aria-hidden="true">ZP</span>
+              <div class="pr-step-body">
+                <div class="pr-step-head">
+                  <span class="pr-step-role">Zweitprüfer</span>
+                  <span class="pr-badge ok">${escapeHtml(v.zweitpruefer_urteil || "FREI")}</span>
+                  <span class="pr-step-time">${escapeHtml(v.zweitpruefer_zeit || "")}</span>
+                </div>
+                <p class="pr-step-sub">${escapeHtml(v.zweitpruefer_kurz || "")}</p>
+                ${v.zweitpruefer_details ? `
+                  <details class="pr-sub-details">
+                    <summary>Prüf-Notiz lesen</summary>
+                    <div class="pr-sub-text">${escapeHtml(v.zweitpruefer_details)}</div>
+                  </details>
+                ` : ""}
+              </div>
+            </div>
+
+            <div class="pr-step">
+              <span class="pr-avatar ${menschAvatarClass}" aria-hidden="true">ME</span>
+              <div class="pr-step-body">
+                <div class="pr-step-head">
+                  <span class="pr-step-role">Freigabe (Mensch)</span>
+                  ${menschBadge}
+                  <span class="pr-step-time">${escapeHtml(menschZeit)}</span>
+                </div>
+                ${menschSub ? `<p class="pr-step-sub">${escapeHtml(menschSub)}</p>` : ""}
+              </div>
+            </div>
+          `;
+
+      return `
+        <details class="fact-details">
+          <summary class="fact-summary">
+            <span class="fact-label">Verlauf</span>
+            <p class="fact-text">${schritteAnzahl} Schritte (${istAuto ? "Auftrag bis Stufe 1" : "Auftrag bis Nachlauf"})</p>
+            ${CHEVRON_SVG}
+          </summary>
+
+          <div class="fact-expand-full">
+            <div class="pr-panel">
+              <div class="pr-timeline-meta">
+                ${risikoMeta}
+                ${costMeta}
+              </div>
+
+              <div class="pr-timeline">
+                <div class="pr-step">
+                  <span class="pr-avatar au" aria-hidden="true">AU</span>
+                  <div class="pr-step-body">
+                    <div class="pr-step-head">
+                      <span class="pr-step-role">Auftrag</span>
+                      <span class="pr-step-time">${escapeHtml(v.auftrag_zeit)}</span>
+                    </div>
+                    <p class="pr-step-sub">${escapeHtml(v.auftrag_kurz)}</p>
+                    ${v.auftrag_details ? `
+                      <details class="pr-sub-details">
+                        <summary>Auftrag lesen</summary>
+                        <div class="pr-sub-text">${escapeHtml(v.auftrag_details)}</div>
+                      </details>
+                    ` : ""}
+                  </div>
+                </div>
+
+                <div class="pr-step">
+                  <span class="pr-avatar ag" aria-hidden="true">AG</span>
+                  <div class="pr-step-body">
+                    <div class="pr-step-head">
+                      <span class="pr-step-role">${escapeHtml(k.agent)}</span>
+                      <span class="pr-step-title">Analyse</span>
+                      <span class="pr-step-time">${escapeHtml(v.analyse_zeit)}</span>
+                    </div>
+                    <p class="pr-step-sub">${escapeHtml(v.analyse_kurz)}</p>
+                    ${v.analyse_details ? `
+                      <details class="pr-sub-details">
+                        <summary>Analyse &amp; Quelle lesen</summary>
+                        <div class="pr-sub-text">
+                          ${escapeHtml(v.analyse_details)}
+                          ${v.analyse_quelle ? `<div class="pr-sub-source">Quelle: ${escapeHtml(v.analyse_quelle)}</div>` : ""}
+                        </div>
+                      </details>
+                    ` : ""}
+                  </div>
+                </div>
+
+                <div class="pr-step">
+                  <span class="pr-avatar ga" aria-hidden="true">GA</span>
+                  <div class="pr-step-body">
+                    <div class="pr-step-head">
+                      <span class="pr-step-role">Gate</span>
+                      <span class="pr-badge ok">grün${summeDauer > 0 ? ` · ${formatDauer(summeDauer)}` : ""}</span>
+                      <span class="pr-step-time">${escapeHtml(v.gate_zeit)}</span>
+                    </div>
+                    ${gateInline ? `<div class="pr-gate-inline">${gateInline}</div>` : ""}
+                  </div>
+                </div>
+
+                ${mittelSchritte}
+
+                <div class="pr-step">
+                  <span class="pr-avatar nl" aria-hidden="true">NL</span>
+                  <div class="pr-step-body">
+                    <div class="pr-step-head">
+                      <span class="pr-step-role">Nachlauf</span>
+                      <span class="pr-step-time">${escapeHtml(nachlaufZeit)}</span>
+                    </div>
+                    <p class="pr-step-sub">${escapeHtml(nachlaufText)}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+      `;
+    }
+
+    function renderPruefungenZeile(pruefungen) {
+      const bestandene = Array.isArray(pruefungen) ? pruefungen.filter((p) => p && p.bestanden) : [];
+      if (bestandene.length === 0) return "";
+      const summe = bestandene.reduce((s, p) => s + (typeof p.dauer_s === "number" ? p.dauer_s : 0), 0);
+      const namen = bestandene.map((p) => p.label).join(", ");
+      const detailsHtml = bestandene
+        .map(
+          (p) => `
+            <div class="gate-expand-item">
+              <span class="gate-expand-left">
+                <span class="check-pill-icon" aria-hidden="true">✓</span>
+                <strong>${escapeHtml(p.label)}</strong>
+                ${p.detail ? ` <span class="gate-expand-detail">· ${escapeHtml(p.detail)}</span>` : ""}
+              </span>
+              ${typeof p.dauer_s === "number" ? `<span class="check-pill-time">${formatDauer(p.dauer_s)}</span>` : ""}
+            </div>
+          `
+        )
+        .join("");
+
+      return `
+        <details class="fact-details">
+          <summary class="fact-summary">
+            <span class="fact-label">Prüfungen</span>
+            <p class="fact-text">
+              <span class="gate-head-inline"><span class="gate-head-dot" aria-hidden="true"></span>Alle ${bestandene.length} grün${summe > 0 ? ` (${formatDauer(summe)})` : ""}</span>
+              <span class="fact-sub-inline">· ${escapeHtml(namen)}</span>
+            </p>
+            ${CHEVRON_SVG}
+          </summary>
+          <div class="fact-expand">
+            <div class="fact-expand-box">
+              <div class="gate-expand-list">${detailsHtml}</div>
+            </div>
+          </div>
+        </details>
+      `;
+    }
+
     function renderUebersicht(offene, offeneReviews, alleProtokolle, score) {
       const geblockt = baseData.meta.geblockte_wiederholungen + state.extraGeblockt;
       const offenLabel =
@@ -2119,7 +2977,45 @@
           ? "Alle Freigaben für heute sind erledigt"
           : `${offene.length} offene Freigabe${offene.length === 1 ? "" : "n"} prüfen`;
 
+      const kpi = baseData.cockpit_kpis_30t || {
+        zeitraum_hinweis: "30-Tage-Demo-Verlauf (erfunden, 2 Mandanten) + deine Live-Klicks",
+        stufe1_auto_anzahl: 29,
+        laeufe_gesamt: 42,
+        gate_erster_lauf_gruen: 37,
+        gate_abgefangen: 5,
+        direkt_freigegeben_basis: 11,
+        entschieden_basis: 13,
+        entscheidungszeit_sek: 38,
+        fruehwarn_ohne_schaden: 11,
+        fruehwarn_geprueft: 12,
+        reverts_30t: 0,
+      };
+
+      const neueEntscheidungen = (state.neueProtokolle || []).filter(
+        (e) => e.entscheidung === "freigegeben" || e.entscheidung === "freigegeben_mit_auflage" || e.entscheidung === "abgelehnt"
+      );
+      const neueDirektFrei = neueEntscheidungen.filter((e) => e.entscheidung === "freigegeben").length;
+      const extraAuto = (state.extraSammelbericht || []).length;
+      const gezogeneReverts = Object.keys(state.gezogeneSicherungen || {}).length;
+
+      const autoZaehler = kpi.stufe1_auto_anzahl + extraAuto;
+      const autoGesamt = kpi.laeufe_gesamt + extraAuto + neueEntscheidungen.length;
+      const autoPct = Math.round((autoZaehler / autoGesamt) * 100);
+
+      const gatePct = Math.round((kpi.gate_erster_lauf_gruen / kpi.laeufe_gesamt) * 100);
+
+      const direktZaehler = kpi.direkt_freigegeben_basis + neueDirektFrei;
+      const direktGesamt = kpi.entschieden_basis + neueEntscheidungen.length;
+      const direktPct = Math.round((direktZaehler / direktGesamt) * 100);
+
+      const schadenFrei = Math.max(0, kpi.fruehwarn_ohne_schaden - gezogeneReverts);
+      const schadenGesamt = kpi.fruehwarn_geprueft + gezogeneReverts;
+      const schadenPct = Math.round((schadenFrei / schadenGesamt) * 100);
+      const revertsGesamt = kpi.reverts_30t + gezogeneReverts;
+
       return `
+        ${renderLageLeiste(offene)}
+
         <section class="hero-card">
           <div class="hero-eyebrow">Arbeitsprobe, Demo mit erfundenen Mandanten</div>
           <h1>Freigabe-Cockpit gegen Freigabe-Müdigkeit</h1>
@@ -2159,7 +3055,7 @@
               <span class="tile-arrow">Öffnen</span>
             </div>
             <div class="tile-title">Offene Freigaben</div>
-            <div class="tile-desc">Stufe 2 (Klick, Auflage oder Observe-Probefahrt) und Stufe 3 (Budget mit Pflicht-Notiz), inklusive Diff und Agenten-Bericht.</div>
+            <div class="tile-desc">Stufe 2 (Klick, Auflage oder Observe-Probefahrt) und Stufe 3 (Budget mit Pflicht-Notiz), inklusive Diff und PR-Verlauf.</div>
           </button>
 
           <button class="nav-tile" type="button" data-goto="nachpruefung">
@@ -2181,26 +3077,57 @@
           </button>
         </section>
 
-        <section class="metrics-card" aria-label="Agenten-Kennzahlen">
+        <section class="metrics-card" aria-label="Cockpit-Kennzahlen">
           <div class="metrics-head">
-            <h2 class="metrics-title">Agenten-Kennzahlen aus dem Protokoll</h2>
+            <div class="metrics-head-left">
+              <h2 class="metrics-title">Cockpit-Kennzahlen gegen Freigabe-Müdigkeit</h2>
+              <span class="metrics-caption">${escapeHtml(kpi.zeitraum_hinweis)}</span>
+            </div>
             <button class="inline-link" type="button" data-goto="protokoll">Alle ${alleProtokolle.length} Einträge im Protokoll ansehen</button>
           </div>
           <div class="metrics-grid">
-            <div>
-              <div class="metric-val">${score.trefferPct !== null ? `${score.trefferPct} %` : "Daten fehlen"}</div>
-              <div class="metric-label">Empfehlungen angenommen</div>
-              <div class="metric-sub">${escapeHtml(score.trefferText)}</div>
+            <div class="kpi-cell">
+              <div class="kpi-top">
+                <span class="metric-val">${autoPct} %</span>
+                <span class="kpi-target">Ziel ≥ 60 %</span>
+                <span class="kpi-status ${autoPct >= 60 ? "" : "warn"}">${autoPct >= 60 ? "im Ziel" : "prüfen"}</span>
+              </div>
+              <div class="metric-label">Ohne Klick erledigt (Stufe 1)</div>
+              <div class="metric-sub">${autoZaehler} von ${autoGesamt} Läufen liefen still im Sammelbericht — nur ${autoGesamt - autoZaehler} brauchten einen Menschen.</div>
+              <div class="kpi-source">Quelle: rules.py + sammelbericht</div>
             </div>
-            <div>
-              <div class="metric-val">${score.wirkungPct !== null ? `${score.wirkungPct} %` : "Daten fehlen"}</div>
-              <div class="metric-label">Zielzahl danach gestiegen</div>
-              <div class="metric-sub">${escapeHtml(score.wirkungText)}</div>
+
+            <div class="kpi-cell">
+              <div class="kpi-top">
+                <span class="metric-val">${gatePct} %</span>
+                <span class="kpi-target">Ziel ≥ 85 %</span>
+                <span class="kpi-status ${gatePct >= 85 ? "" : "warn"}">${gatePct >= 85 ? "im Ziel" : "prüfen"}</span>
+              </div>
+              <div class="metric-label">Gate im 1. Anlauf grün</div>
+              <div class="metric-sub">${kpi.gate_erster_lauf_gruen} von ${kpi.laeufe_gesamt} Vorschlägen bestanden vorab — ${kpi.gate_abgefangen} wurden abgefangen, bevor sie ein Mensch sah.</div>
+              <div class="kpi-source">Quelle: gate_core.py / audit.jsonl</div>
             </div>
-            <div>
-              <div class="metric-val">${geblockt}</div>
-              <div class="metric-label">Wiederholungen gestoppt</div>
-              <div class="metric-sub">Abgelehntes wird nie neu vorgelegt</div>
+
+            <div class="kpi-cell">
+              <div class="kpi-top">
+                <span class="metric-val">${direktPct} %</span>
+                <span class="kpi-target">Ziel ≥ 80 %</span>
+                <span class="kpi-status ${direktPct >= 80 ? "" : "warn"}">${direktPct >= 80 ? "im Ziel" : "prüfen"}</span>
+              </div>
+              <div class="metric-label">Direkt freigegeben (ohne Korrektur)</div>
+              <div class="metric-sub">${direktZaehler} von ${direktGesamt} vorgelegten Karten · Ø ${kpi.entscheidungszeit_sek} Sek. bis Klick · ${geblockt} Wiederholung${geblockt === 1 ? "" : "en"} gestoppt.</div>
+              <div class="kpi-source">Quelle: protokoll + vorfaelle_evals (live)</div>
+            </div>
+
+            <div class="kpi-cell">
+              <div class="kpi-top">
+                <span class="metric-val">${schadenPct} %</span>
+                <span class="kpi-target">Ziel ≥ 90 %</span>
+                <span class="kpi-status ${schadenPct >= 90 && revertsGesamt === 0 ? "" : "warn"}">${schadenPct >= 90 && revertsGesamt === 0 ? "im Ziel" : `${revertsGesamt} Revert${revertsGesamt === 1 ? "" : "s"}`}</span>
+              </div>
+              <div class="metric-label">Frühwarn-Check ohne Schaden</div>
+              <div class="metric-sub">${schadenFrei} von ${schadenGesamt} nachgeprüften Freigaben ohne Ausreißer oder Datenlücke (${revertsGesamt} Reverts, Gegengewicht zu Stufe 1).</div>
+              <div class="kpi-source">Quelle: nachpruefungen (7/14 Tage)</div>
             </div>
           </div>
         </section>
@@ -2283,6 +3210,7 @@
                   <span class="card-done-title">${escapeHtml(k.titel)}</span>
                   <div class="card-done-sub">${escapeHtml(info.wiedervorlage)}</div>
                 </div>
+                ${k.verlauf ? `<div class="facts compact">${renderPrVerlauf(k, info)}</div>` : ""}
                 ${observeBanner}
               </article>
             `;
@@ -2298,10 +3226,6 @@
             : k.observe
             ? "Stufe 2 · Observe (19/20)"
             : "Stufe 2, 1 Klick";
-
-          const datenHinweis = k.daten_check && k.daten_check.warnung
-            ? `<div class="data-notice">Hinweis Datenqualität: ${escapeHtml(k.daten_check.grund)}</div>`
-            : "";
 
           const observeBlock = k.observe
             ? (() => {
@@ -2323,10 +3247,23 @@
               })()
             : "";
 
-          const diffLines = [
-            ...k.diff.entfernt.map((l) => `<div class="diff-line diff-del">- ${escapeHtml(l)}</div>`),
-            ...k.diff.hinzugefuegt.map((l) => `<div class="diff-line diff-add">+ ${escapeHtml(l)}</div>`),
-          ].join("");
+          const budgetFactRow = k.kosten_wirkung && k.kosten_wirkung.kostet_geld
+            ? `
+                <div class="fact-row">
+                  <span class="fact-label">Budget</span>
+                  <p class="fact-text"><span class="fact-alert-danger">${escapeHtml(k.kosten_wirkung.anzeige)}</span> <span class="fact-sub-inline">(${escapeHtml(k.kosten_wirkung.detail)})</span></p>
+                </div>
+              `
+            : "";
+
+          const datenFactRow = k.daten_check && k.daten_check.warnung
+            ? `
+                <div class="fact-row">
+                  <span class="fact-label">Datenqualität</span>
+                  <p class="fact-text"><span class="fact-alert-warn">${escapeHtml(k.daten_check.grund)}</span></p>
+                </div>
+              `
+            : "";
 
           return `
             <article class="card ${isWarn ? "breaker-warn" : ""}" id="card-${escapeHtml(k.id)}">
@@ -2340,85 +3277,77 @@
 
               <h2 class="card-title">${escapeHtml(k.titel)}</h2>
 
-              ${datenHinweis}
               ${observeBlock}
 
-              <details class="diff-details">
-                <summary class="diff-summary">
-                  <span class="diff-summary-left">
-                    <span class="diff-filename">${escapeHtml(k.diff.datei)}</span>
-                    <span class="diff-stat"><span class="del">-${k.diff.entfernt.length}</span> / <span class="add">+${k.diff.hinzugefuegt.length}</span> Zeilen</span>
-                    ${k.vorpruefung ? `<span class="diff-preflight-note">· ${escapeHtml(k.vorpruefung)}</span>` : ""}
-                  </span>
-                  <span class="diff-toggle-label">
-                    <span class="closed-lbl">Diff öffnen ▾</span>
-                    <span class="open-lbl">Diff schließen ▴</span>
-                  </span>
-                </summary>
-                <div class="diff-body">
-                  ${diffLines}
-                </div>
-              </details>
-
               <div class="facts">
-                <div class="fact-row">
-                  <span class="fact-label">Konkrete Änderung</span>
-                  <p class="fact-text primary">${escapeHtml(k.was_freizugeben)}</p>
-                </div>
-                <div class="fact-row">
-                  <span class="fact-label">Befund</span>
-                  <p class="fact-text">${escapeHtml(k.was_getan)}</p>
-                </div>
-                <div class="fact-row">
-                  <span class="fact-label">Risiko-Grund</span>
-                  <p class="fact-text">${escapeHtml(k.risiko.begruendung)} (${escapeHtml(k.agent)}, Frühwarnung am ${escapeHtml(k.nachpruefung_datum)})</p>
-                </div>
-                <div class="fact-row">
-                  <span class="fact-label">Agenten-Empfehlung</span>
-                  <p class="fact-text">${escapeHtml(k.empfehlung_text)}</p>
-                </div>
+                ${budgetFactRow}
+                ${datenFactRow}
+                <details class="fact-details">
+                  <summary class="fact-summary">
+                    <span class="fact-label">Änderung</span>
+                    <p class="fact-text primary">${escapeHtml(k.was_freizugeben)}</p>
+                    ${CHEVRON_SVG}
+                  </summary>
+                  <div class="fact-expand">
+                    <div class="fact-expand-box">
+                      <p><strong>Befund des Agenten:</strong> ${escapeHtml(k.was_getan)}</p>
+                      ${k.bericht && k.bericht.quelle ? `<p class="fact-expand-meta">Quelle: ${escapeHtml(k.bericht.quelle)}</p>` : ""}
+                    </div>
+                  </div>
+                </details>
+                <details class="fact-details">
+                  <summary class="fact-summary">
+                    <span class="fact-label">Empfehlung</span>
+                    <p class="fact-text">${escapeHtml(k.empfehlung_text)} <span class="fact-sub-inline">(Frühwarnung am ${escapeHtml(k.nachpruefung_datum)})</span></p>
+                    ${CHEVRON_SVG}
+                  </summary>
+                  <div class="fact-expand">
+                    <div class="fact-expand-box">
+                      ${k.bericht && k.bericht.begruendung_lang ? `<p>${escapeHtml(k.bericht.begruendung_lang)}</p>` : ""}
+                      <p class="fact-expand-meta"><strong>Risiko-Einstufung:</strong> ${escapeHtml(k.risiko.begruendung)} (${escapeHtml(k.agent)})</p>
+                    </div>
+                  </div>
+                </details>
+                ${renderPruefungenZeile(k.pruefungen)}
+                ${renderDiffZeile(k.diff)}
+                ${renderPrVerlauf(k, null)}
               </div>
 
+              ${!isS3 ? `
               <div class="tools-row">
-                <button class="inline-link" type="button" data-report="${escapeHtml(k.id)}">Agenten-Bericht (Quellen und Verlauf)</button>
-                ${!isS3 ? `<button class="inline-link" type="button" data-auflage-toggle="${escapeHtml(k.id)}">Mit Auflage freigeben</button>` : ""}
+                <button class="inline-link" type="button" data-auflage-toggle="${escapeHtml(k.id)}">Mit Auflage freigeben</button>
               </div>
-
-              ${k.bericht ? `
-                <div class="report-box" id="report-${escapeHtml(k.id)}">
-                  <h4>Quelle und Zeitraum</h4>
-                  <p>${escapeHtml(k.bericht.quelle)}</p>
-                  <h4>Verlauf des Agenten</h4>
-                  <ol class="report-steps">
-                    ${k.bericht.schritte.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}
-                  </ol>
-                  <h4>Ausführliche Begründung</h4>
-                  <p style="margin-bottom: 0;">${escapeHtml(k.bericht.begruendung_lang)}</p>
-                </div>
               ` : ""}
 
               ${isS3 ? `
               <div class="note-box open" id="note-box-${escapeHtml(k.id)}">
                 <div class="note-head">
                   <label class="note-label" for="note-${escapeHtml(k.id)}">
-                    Kurze Begründung für Freigabe (Pflicht, mind. 5 Zeichen)
+                    Begründung (Pflicht bei Stufe 3)
                   </label>
-                  <button class="mic-pill" type="button" data-mic="${escapeHtml(k.id)}">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                </div>
+                <div class="note-input-wrap">
+                  <textarea
+                    id="note-${escapeHtml(k.id)}"
+                    data-note-for="${escapeHtml(k.id)}"
+                    data-required="true"
+                    placeholder="Kurz begründen (mind. 5 Zeichen), z. B. Budget-Deckel für 7 Tage ok"
+                  ></textarea>
+                  <button
+                    class="mic-inline-btn"
+                    type="button"
+                    data-mic="${escapeHtml(k.id)}"
+                    title="Einsprechen statt tippen"
+                    aria-label="Einsprechen statt tippen"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
                       <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
                       <line x1="12" y1="19" x2="12" y2="23"/>
                       <line x1="8" y1="23" x2="16" y2="23"/>
                     </svg>
-                    Einsprechen statt tippen
                   </button>
                 </div>
-                <textarea
-                  id="note-${escapeHtml(k.id)}"
-                  data-note-for="${escapeHtml(k.id)}"
-                  data-required="true"
-                  placeholder="z. B. Budget-Deckel für 7 Tage freigegeben"
-                ></textarea>
                 <div class="mic-status" id="mic-status-${escapeHtml(k.id)}"></div>
               </div>
               ` : ""}
@@ -2470,7 +3399,7 @@
         })
         .join("");
 
-      return `<div class="focus-wrap">${erledigtHinweis}${cards}</div>`;
+      return `<div class="focus-wrap">${renderLageLeiste(offene)}${erledigtHinweis}${cards}</div>`;
     }
 
     function renderNachpruefungen(offeneReviews) {
@@ -2506,6 +3435,7 @@
                   <span class="card-done-title">${escapeHtml(r.titel)}</span>
                   <div class="card-done-sub">${escapeHtml(info.text)}</div>
                 </div>
+                ${r.verlauf ? `<div class="facts compact">${renderPrVerlauf(r, null)}</div>` : ""}
               </article>
             `;
           }
@@ -2543,6 +3473,7 @@
                 <span class="fact-label">Auswertung</span>
                 <p class="fact-text primary">${escapeHtml(r.bewertung)}</p>
               </div>
+              ${r.verlauf ? renderPrVerlauf(r, null) : ""}
             </div>
 
             <div class="actions">
@@ -2580,30 +3511,12 @@
             <div style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 10px;">
               ${escapeHtml(r.risiko.begruendung)}${r.kpi_ziel ? ` · <strong>Ziel-KPI:</strong> ${escapeHtml(r.kpi_ziel)}` : ""}
             </div>
-            ${r.diff ? `
-              <details class="diff-details" style="margin-bottom: 10px;">
-                <summary class="diff-summary">
-                  <span class="diff-summary-left">
-                    <span class="diff-filename">${escapeHtml(r.diff.datei)}</span>
-                    <span class="diff-stat"><span class="del">-${r.diff.entfernt.length}</span> / <span class="add">+${r.diff.hinzugefuegt.length}</span> Zeilen</span>
-                  </span>
-                  <span class="diff-toggle-label">
-                    <span class="closed-lbl">Diff öffnen ▾</span>
-                    <span class="open-lbl">Diff schließen ▴</span>
-                  </span>
-                </summary>
-                <div class="diff-body">
-                  ${[
-                    ...r.diff.entfernt.map((l) => `<div class="diff-line diff-del">- ${escapeHtml(l)}</div>`),
-                    ...r.diff.hinzugefuegt.map((l) => `<div class="diff-line diff-add">+ ${escapeHtml(l)}</div>`),
-                  ].join("")}
-                </div>
-              </details>
-            ` : ""}
+            <div class="facts compact">
+              ${renderDiffZeile(r.diff)}
+              ${renderPrVerlauf(r, null)}
+            </div>
             <div class="routine-footer">
-              <div>
-                ${r.details ? `<button class="inline-link" type="button" data-routine-detail="${idx}">Details des Agenten anzeigen</button>` : ""}
-              </div>
+              <div></div>
               ${!gezogen ? `
                 <button class="breaker-btn" type="button" data-breaker="${escapeHtml(regelId)}">
                   Fehler melden &amp; zurückrollen
@@ -2618,16 +3531,6 @@
                 <button class="inline-link" type="button" data-goto="offen" style="color: var(--danger); text-decoration-color: var(--danger);">
                   Warn-Karte in Offene Freigaben öffnen
                 </button>
-              </div>
-            ` : ""}
-            ${r.details ? `
-              <div class="report-box" id="routine-detail-${idx}" style="margin-top: 10px; margin-bottom: 0;">
-                <h4>Quelle und Umfang</h4>
-                <p>${escapeHtml(r.details.quelle)}</p>
-                <h4>Was der Agent im Detail getan hat</h4>
-                <p>${escapeHtml(r.details.befund)}</p>
-                <h4>Warum Stufe 1 (Rückweg)</h4>
-                <p style="margin-bottom: 0;">${escapeHtml(r.details.rueckweg)}</p>
               </div>
             ` : ""}
           </div>
@@ -2693,7 +3596,8 @@
                 <span><strong>Notiz:</strong> ${escapeHtml(p.notiz)}</span>
                 <span><strong>Wiedervorlage:</strong> ${escapeHtml(p.wiedervorlage || (p.gesperrt ? "Dauerhaft gesperrt" : "Regulär"))}</span>
               </div>
-              <div style="margin-top: 10px;">
+              ${p.verlauf ? `<div class="facts compact">${renderPrVerlauf(p, null)}</div>` : ""}
+              <div style="margin-top: 6px;">
                 <button class="inline-link" type="button" data-webhook="${idx}">Übergabe-JSON für Agent / n8n anzeigen</button>
                 <div class="webhook-box" id="webhook-${idx}">${escapeHtml(payload)}</div>
               </div>
@@ -2788,7 +3692,7 @@
                 <div class="loop-down"></div>
                 <div class="loop-box" id="loop-step-6">
                   <div class="loop-box-title">
-                    <span>6. Gezielte Notbremse &amp; 35 Prüffälle</span>
+                    <span>6. Gezielte Notbremse &amp; 39 Prüffälle</span>
                     <span class="loop-box-code">eval_check.py</span>
                   </div>
                   <div class="loop-box-sub">Ein Fehler stuft nur diese eine Regel auf Stufe 2 zurück und ergänzt einen Positiv- und Negativ-Prüffall.</div>
@@ -2880,13 +3784,14 @@
               <div class="version-card current">
                 <div class="version-head">
                   <span class="version-title">V3 · Echtes Gate</span>
-                  <span class="stufe-chip s2">35 + 13 Tests</span>
+                  <span class="stufe-chip s2">39 + 13 Tests</span>
                 </div>
-                <div class="version-meta">Appetit: 3 Runden</div>
+                <div class="version-meta">Appetit: 3 Runden + Feinschliff</div>
                 <ul class="version-list">
                   <li><code>handoff.py</code> mit HMAC-Siegel, Ablaufzeit und State-Witness</li>
                   <li>Lokales HTTP/SQLite-Gate + <code>403</code>-Connector (0 Fremdpakete)</li>
                   <li>Allowlist, 12h-Cooldown, <code>noindex</code>-Schutz &amp; GitHub Actions CI</li>
+                  <li>Live-Lage-Satz, fallspezifische Prüfungen, einheitlicher PR-Verlauf über alle Ansichten &amp; 4 balancierte Cockpit-KPIs</li>
                 </ul>
               </div>
             </div>
@@ -2897,7 +3802,7 @@
               <details class="faq-item">
                 <summary>Mein Bauweg vor dem Code (Planung nach Shape Up statt blindem Coden)</summary>
                 <div class="faq-body">
-                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt: Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2–3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut – erst das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln, dann die Oberfläche.
+                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt: Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2–3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut – erst das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln, dann die Oberfläche. Später kamen gezielt nur Muster dazu, die bei Marketing-Freigaben direkt Vertrauen schaffen (fallspezifische Vorprüfungen mit Dauer, einheitlicher PR-Verlauf über alle Ansichten, 1-Satz-Lage-Blick oben, Budget-Zeile und 4 Cockpit-KPIs mit Ziel und Quelle).
                 </div>
               </details>
 
@@ -3052,24 +3957,6 @@
           activeTab = el.dataset.goto;
           window.scrollTo({ top: 0, behavior: "smooth" });
           render();
-        };
-      });
-
-      document.querySelectorAll("[data-routine-detail]").forEach((btn) => {
-        btn.onclick = () => {
-          const box = document.getElementById(`routine-detail-${btn.dataset.routineDetail}`);
-          if (!box) return;
-          const open = box.classList.toggle("open");
-          btn.textContent = open ? "Details ausblenden" : "Details des Agenten anzeigen";
-        };
-      });
-
-      document.querySelectorAll("[data-report]").forEach((btn) => {
-        btn.onclick = () => {
-          const box = document.getElementById(`report-${btn.dataset.report}`);
-          if (!box) return;
-          const open = box.classList.toggle("open");
-          btn.textContent = open ? "Agenten-Bericht ausblenden" : "Agenten-Bericht (Quellen und Verlauf)";
         };
       });
 
