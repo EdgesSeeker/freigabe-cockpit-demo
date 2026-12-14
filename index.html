@@ -2456,7 +2456,7 @@
         agent: karte.agent,
         titel: `${karte.observe.regel_name} (neu auf Stufe 1 scharfgeschaltet)`,
         zeitpunkt: jetztString(),
-        laufkosten_demo: { eur: "~0,02 EUR", tokens: "9.800 Token", hinweis: "Demo-Schätzung (Observe -> Stufe 1)" },
+        laufkosten_demo: { eur: "0,02 EUR", tokens: "9.800 Token", hinweis: "Demo-Schätzung (Observe -> Stufe 1)" },
         pruefungen: karte.pruefungen || [],
         verlauf: {
           modus: "stufe_1_auto",
@@ -2464,7 +2464,7 @@
           auftrag_kurz: `Regel „${karte.observe.regel_name}“ nach 20/20 Treffern auf Stufe 1 aktiviert`,
           auftrag_details: "Observe-Probefahrt mit 100 % Übereinstimmung bestanden und vom Menschen scharfgeschaltet.",
           analyse_zeit: jetztString(),
-          analyse_kurz: "Künftige Fälle laufen still im Wochenbericht ohne Klick-Unterbrechung",
+          analyse_kurz: "Künftige Fälle laufen still im Sammelbericht ohne Klick-Unterbrechung",
           analyse_quelle: "Observe Mode (20 von 20 Treffern ohne Abweichung)",
           analyse_details: "Bei jeder künftigen Abweichung greift die gezielte Notbremse und stuft nur diese eine Regel zurück auf Stufe 2.",
           gate_zeit: jetztString(),
@@ -2474,7 +2474,7 @@
         },
         details: {
           quelle: "Observe Mode (Probefahrt abgeschlossen mit 20 von 20 Treffern)",
-          befund: "Nach 20 übereinstimmenden Entscheidungen ohne Abweichung vom Menschen auf Stufe 1 freigeschaltet. Künftige Fälle laufen still im Wochenbericht mit gezielter Notbremse.",
+          befund: "Nach 20 übereinstimmenden Entscheidungen ohne Abweichung vom Menschen auf Stufe 1 freigeschaltet. Künftige Fälle laufen still im Sammelbericht mit gezielter Notbremse.",
           rueckweg: "Bei jedem Fehler zieht das System automatisch die Sicherung und stuft diese Regel zurück auf Stufe 2.",
         },
         risiko: {
@@ -2569,7 +2569,7 @@
           detail: "Nur Regel-Status von Stufe 1 auf Stufe 2 zurückgestellt",
         },
         laufkosten_demo: {
-          eur: "~0,01 EUR",
+          eur: "0,01 EUR",
           tokens: "4.200 Token",
           hinweis: "Demo-Schätzung (Vorfall-Analyse)",
         },
@@ -2834,8 +2834,8 @@
       let menschZeit = "offen";
       let menschSub =
         k.risiko && k.risiko.stufe === 3
-          ? "Die vier Schritte oben sind grün. Jetzt prüfst du und gibst mit kurzer Begründung frei oder lehnst ab."
-          : "Die vier Schritte oben sind grün. Jetzt entscheidest du per Klick oder mit Auflage.";
+          ? "Die vier Schritte oben sind grün. Jetzt prüfen Sie und geben mit kurzer Begründung frei oder lehnen ab."
+          : "Die vier Schritte oben sind grün. Jetzt entscheiden Sie per Klick oder mit Auflage.";
       let nachlaufZeit = v.nachlauf_zeit || (k.nachpruefung_datum ? `Geplant ${k.nachpruefung_datum}` : "Aktiv");
       let nachlaufText = v.nachlauf_kurz || "";
 
@@ -3074,7 +3074,7 @@
           : `${offene.length} offene Freigabe${offene.length === 1 ? "" : "n"} prüfen`;
 
       const kpi = baseData.cockpit_kpis_30t || {
-        zeitraum_hinweis: "Berechnet von rules.py aus 42 erfundenen 30-Tage-Protokoll-Einträgen (2 Demo-Mandanten) plus deine Klicks",
+        zeitraum_hinweis: "Berechnet von rules.py aus 42 erfundenen 30-Tage-Protokoll-Einträgen (2 Demo-Mandanten) plus eigene Klicks",
         stufe1_auto_anzahl: 27,
         laeufe_gesamt: 42,
         gate_erster_lauf_gruen: 35,
@@ -3118,11 +3118,10 @@
         ${renderLageLeiste(offene)}
 
         <section class="hero-card">
-          <div class="hero-eyebrow">Arbeitsprobe, Demo mit erfundenen Mandanten</div>
-          <h1>Freigabe-Cockpit gegen Freigabe-Müdigkeit</h1>
+          <div class="hero-eyebrow">Arbeitsprobe von Ole Fiegenbaum, Demo mit erfundenen Mandanten</div>
+          <h1>Wenn KI-Agenten liefern, wird das Prüfen zum Engpass</h1>
           <p class="hero-text">
-            Wenn wenige Menschen viele KI-Agenten steuern, werden laufende Einzel-Freigaben schnell zum Engpass.
-            Ich habe dieses kleine Cockpit gebaut, damit nur wirklich wichtige Entscheidungen oben landen, umkehrbare Routine im Wochenbericht verschwindet und jede Freigabe nach 7 oder 14 Tagen mit Vorher- und Nachher-Zahlen zurückkommt.
+            Deshalb trennt dieses Cockpit sichere Routine von echten Risiken. Harmlose Aufgaben laufen allein durch und stehen gebündelt im Sammelbericht. Änderungen an Budget oder Kunden brauchen eine bewusste Freigabe. Die 4 Demo-Fälle lassen sich direkt durchklicken.
           </p>
           <div class="hero-actions">
             <button class="btn-primary" type="button" data-goto="${offene.length > 0 ? "offen" : "protokoll"}">
@@ -3136,7 +3135,7 @@
           <div class="stages-strip" aria-label="Die drei Risikostufen auf einen Blick">
             <div class="stage-pill">
               <div class="stage-pill-head"><span class="stage-dot s1"></span>Stufe 1 (Automatisch)</div>
-              <p>Umkehrbare Routine läuft im Wochenbericht. Ein Fehler stoppt nur diese Regel.</p>
+              <p>Umkehrbare Routine läuft allein durch und steht gebündelt im Sammelbericht. Ein Fehler stoppt nur diese Regel.</p>
             </div>
             <div class="stage-pill">
               <div class="stage-pill-head"><span class="stage-dot s2"></span>Stufe 2 (Klick oder Auflage)</div>
@@ -3174,7 +3173,7 @@
               <span class="tile-arrow">Öffnen</span>
             </div>
             <div class="tile-title">Automatisch erledigt</div>
-            <div class="tile-desc">Umkehrbare Routine (Stufe 1) läuft ohne Klick durch und landet mit gezielter Notbremse im Wochenbericht.</div>
+            <div class="tile-desc">Umkehrbare Routine (Stufe 1) läuft ohne Klick durch und steht gebündelt im Sammelbericht.</div>
           </button>
         </section>
 
@@ -3198,7 +3197,7 @@
                 ${renderKpiSparkline(trends.auto_pct, autoPct, 60, autoOk)}
               </div>
               <p class="metric-sub">${autoZaehler} von ${autoGesamt} Läufen liefen still im Sammelbericht. Nur ${autoGesamt - autoZaehler} brauchten einen Menschen.</p>
-              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus deine Klicks</div>
+              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus eigene Klicks</div>
             </div>
 
             <div class="kpi-tile ${gateOk ? "" : "warn"}">
@@ -3226,7 +3225,7 @@
                 ${renderKpiSparkline(trends.direkt_pct, direktPct, 80, direktOk)}
               </div>
               <p class="metric-sub">${direktZaehler} von ${direktGesamt} vorgelegten Karten ohne Änderung freigegeben · ${geblockt} Wiederholung${geblockt === 1 ? "" : "en"} gestoppt.</p>
-              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus deine Klicks</div>
+              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus eigene Klicks</div>
             </div>
 
             <div class="kpi-tile ${schadenOk ? "" : "warn"}">
@@ -3240,7 +3239,7 @@
                 ${renderKpiSparkline(trends.schadenfrei_pct, schadenPct, 90, schadenOk)}
               </div>
               <p class="metric-sub">${schadenFrei} von ${schadenGesamt} nachgeprüften Freigaben ohne Ausreißer oder Datenlücke (${revertsGesamt} Revert${revertsGesamt === 1 ? "" : "s"}, Gegengewicht zu Stufe 1).</p>
-              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus deine Klicks</div>
+              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus eigene Klicks</div>
             </div>
           </div>
         </section>
@@ -3607,6 +3606,16 @@
 
     function renderSammelbericht() {
       const eintraege = alleSammelberichtEintraege();
+      const gezogenAnzahl = eintraege.filter((r) => {
+        const regelId = r.regel_id || r.id;
+        return Boolean(state.gezogeneSicherungen && state.gezogeneSicherungen[regelId]);
+      }).length;
+      const aktivAnzahl = eintraege.length - gezogenAnzahl;
+      const lageText =
+        gezogenAnzahl > 0
+          ? `Sammelbericht dieser Woche: ${aktivAnzahl} Routine-Aufgaben liefen automatisch ohne Klick durch, ${gezogenAnzahl} Sicherung wurde gezogen (zurück auf Stufe 2).`
+          : `Sammelbericht dieser Woche: ${aktivAnzahl} Routine-Aufgaben liefen automatisch und ohne Klick durch. Keine Freigabe nötig. Nur bei einem Fehler ziehen Sie die Sicherung für diese eine Regel.`;
+
       const items = eintraege
         .map((r) => {
           const regelId = r.regel_id || r.id;
@@ -3620,7 +3629,7 @@
                 <span class="client-pkg">${escapeHtml(r.agent)} · ${escapeHtml(r.zeitpunkt)}</span>
               </div>
               <span class="stufe-chip ${gezogen ? "s3" : "s1"}">
-                ${gezogen ? "Sicherung gezogen · wieder Stufe 2" : "Stufe 1 · Aktiv"}
+                ${gezogen ? "Sicherung gezogen · wieder Stufe 2" : "Automatisch erledigt · Stufe 1"}
               </span>
             </div>
 
@@ -3659,7 +3668,13 @@
         })
         .join("");
 
-      return `<div class="focus-wrap">${items}</div>`;
+      const kopf = `
+        <div class="lage-bar ${gezogenAnzahl > 0 ? "geld" : "erledigt"}" role="status" aria-live="polite" style="margin-bottom: 16px;">
+          <span class="lage-dot" aria-hidden="true"></span>
+          <span class="lage-text">${escapeHtml(lageText)}</span>
+        </div>
+      `;
+      return `<div class="focus-wrap">${kopf}${items}</div>`;
     }
 
     function renderProtokoll(alleProtokolle) {
@@ -3842,7 +3857,7 @@
               <span class="client-name">V3-Schloss-Prüfstand (handoff.py + gate_core.py)</span>
               <span class="stufe-chip s2">Interaktive Vorschau</span>
             </div>
-            <h2 class="card-title">Wie das Durchsetzungs-Gate Angriffe blockt</h2>
+            <h2 class="card-title">Was passiert, wenn ein Agent eine Regel umgehen will</h2>
             <p class="hero-text" style="margin-bottom: 16px; font-size: 14px;">
               Klicken Sie ein Szenario an, um die genaue Antwort aus <code>handoff.py</code> und <code>gate_core.py</code> zu sehen. Lokal im Terminal startet derselbe echte HTTP- und SQLite-Server per <code>python demo_connector.py</code>.
             </p>
@@ -3872,7 +3887,7 @@
               <span class="client-name">Entwicklung &amp; Architektur-Entscheidungen</span>
               <span class="stufe-chip s2">Version 1 → Version 2 → Version 3</span>
             </div>
-            <h2 class="card-title">In drei Ausbaustufen gewachsen, Details bei Bedarf aufklappen</h2>
+            <h2 class="card-title">Vom Regel-Entwurf zum geprüften Gate in drei Stufen</h2>
             <p class="hero-text" style="margin-bottom: 18px; font-size: 14px;">
               Bestehende Agenten-Frameworks pausieren zwar Tool-Aufrufe, lassen Teams aber oft bei kryptografischer Bindung und Audit allein; reine Sicherheits-Gateways kennen umgekehrt weder Sammelberichte gegen Abnick-Müdigkeit noch Agentur-Fallen. Ich habe diese Lücke gezielt in drei festen Shape-Up-Runden mit klarem Appetit und jeweils eigener Prüfrunde geschlossen.
             </p>
@@ -3923,7 +3938,7 @@
               <details class="faq-item">
                 <summary>Mein Bauweg vor dem Code (Planung nach Shape Up statt blindem Coden)</summary>
                 <div class="faq-body">
-                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt. Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2 bis 3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut. Zuerst kam das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln und erst am Schluss die Oberfläche. Später kamen gezielt nur Muster dazu, die bei Marketing-Freigaben direkt Vertrauen schaffen (fallspezifische Vorprüfungen mit Dauer, einheitlicher PR-Verlauf über alle Ansichten, 1-Satz-Lage-Blick oben, Budget-Zeile und 4 berechnete Cockpit-KPIs mit Ziel und Datenquelle). Neue Modelle teste ich dabei nie über Benchmarks, sondern am echten Werkstück. Gebaut mit <strong>Google Gemini 4 Neon</strong>, abgesichert gegen 44 feste Python-Prüffälle und 14 HTTP-Szenarien und unabhängig gegengeprüft mit <strong>Claude Opus 5.5</strong>.
+                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt. Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2 bis 3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut. Zuerst kam das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln und erst am Schluss die Oberfläche. Später kamen gezielt nur Muster dazu, die bei Marketing-Freigaben direkt Vertrauen schaffen (fallspezifische Vorprüfungen mit Dauer, einheitlicher PR-Verlauf über alle Ansichten, 1-Satz-Lage-Blick oben, Budget-Zeile und 4 berechnete Cockpit-KPIs mit Ziel und Datenquelle). Neue Modelle teste ich dabei nie über Benchmarks, sondern am echten Werkstück. Ich habe Stufen, Regeln und Prüffälle festgelegt, den Code mit <strong>Google Gemini 4 Neon</strong> umgesetzt, gegen 44 feste Python-Prüffälle und 14 HTTP-Szenarien abgesichert und unabhängig mit <strong>Claude Opus 5.5</strong> gegenprüfen lassen.
                 </div>
               </details>
 

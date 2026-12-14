@@ -63,7 +63,7 @@ def baue_demo_daten() -> dict:
                 "detail": "Tagesbudget 80 auf 140 EUR, harter Deckel 140 EUR/Tag",
             },
             "laufkosten_demo": {
-                "eur": "~0,04 EUR",
+                "eur": "0,04 EUR",
                 "tokens": "18.400 Token",
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
@@ -137,7 +137,7 @@ def baue_demo_daten() -> dict:
                 "detail": "PDF-Entwurf fürs Account-Team, kein Mediabudget betroffen",
             },
             "laufkosten_demo": {
-                "eur": "~0,05 EUR",
+                "eur": "0,05 EUR",
                 "tokens": "21.600 Token",
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
@@ -211,7 +211,7 @@ def baue_demo_daten() -> dict:
                 "detail": "HTML-Entwurf für die Redaktion, kein Mediabudget betroffen",
             },
             "laufkosten_demo": {
-                "eur": "~0,03 EUR",
+                "eur": "0,03 EUR",
                 "tokens": "14.200 Token",
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
@@ -291,7 +291,7 @@ def baue_demo_daten() -> dict:
                 "detail": "Nur CMS-Entwurfs-Ordner, kein Mediabudget betroffen",
             },
             "laufkosten_demo": {
-                "eur": "~0,02 EUR",
+                "eur": "0,02 EUR",
                 "tokens": "9.800 Token",
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)",
             },
@@ -326,7 +326,7 @@ def baue_demo_daten() -> dict:
                     "09:11 Beschreibende Alt-Texte gegen Längen- und Markenregeln geprüft.",
                     "09:12 Regel 'regel-bild-alt-texte-hotel' steht im Observe-Modus (19/19 Übereinstimmungen mit dem Menschen). Schatten-Urteil = Stufe 1, zur Sicherheit noch 1-Klick-Prüfung bis 20/20.",
                 ],
-                "begruendung_lang": "Neue Automatik-Regeln laufen zuerst im Beobachtungsmodus (Observe Mode) mit. Erst bei 20 von 20 Übereinstimmungen ohne Abweichung schlägt das Cockpit vor, diese Regel auf Stufe 1 (automatisch im Wochenbericht) scharfzuschalten.",
+                "begruendung_lang": "Neue Automatik-Regeln laufen zuerst im Beobachtungsmodus (Observe Mode) mit. Erst bei 20 von 20 Übereinstimmungen ohne Abweichung schlägt das Cockpit vor, diese Regel auf Stufe 1 (automatisch im Sammelbericht) scharfzuschalten.",
             },
         },
         {
@@ -372,7 +372,7 @@ def baue_demo_daten() -> dict:
             "bewertung": "Ziel-CPA unter 28 EUR erreicht. Einstellung beibehalten.",
             "verbessert": True,
             "laufkosten_demo": {
-                "eur": "~0,03 EUR",
+                "eur": "0,03 EUR",
                 "tokens": "13.500 Token",
                 "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer + 7-Tage-Auswertung)",
             },
@@ -421,7 +421,7 @@ def baue_demo_daten() -> dict:
                 "rueckweg": "Voll umkehrbar. Nur interne Entwurfs-Kommentare, keine Live-Seite verändert.",
             },
             "laufkosten_demo": {
-                "eur": "~0,01 EUR",
+                "eur": "0,01 EUR",
                 "tokens": "4.800 Token",
                 "hinweis": "Demo-Schätzung (Stufe-1-Routine)",
             },
@@ -478,7 +478,7 @@ def baue_demo_daten() -> dict:
                 "rueckweg": "Reiner Lese- und Archivlauf, verändert keine Kundenseite.",
             },
             "laufkosten_demo": {
-                "eur": "~0,02 EUR",
+                "eur": "0,02 EUR",
                 "tokens": "8.900 Token",
                 "hinweis": "Demo-Schätzung (20 Testfragen + Archivierung)",
             },
@@ -534,7 +534,7 @@ def baue_demo_daten() -> dict:
                 "rueckweg": "Voll umkehrbar im Entwurfsstatus, erst nach Redaktions-Freigabe sichtbar.",
             },
             "laufkosten_demo": {
-                "eur": "~0,01 EUR",
+                "eur": "0,01 EUR",
                 "tokens": "5.400 Token",
                 "hinweis": "Demo-Schätzung (6 Alt-Texte im Entwurf)",
             },
@@ -595,7 +595,7 @@ def baue_demo_daten() -> dict:
             "messwert_verbessert": True,
             "wiedervorlage": "Abgeschlossen",
             "gesperrt": False,
-            "laufkosten_demo": {"eur": "~0,02 EUR", "tokens": "9.100 Token", "hinweis": "Demo-Schätzung"},
+            "laufkosten_demo": {"eur": "0,02 EUR", "tokens": "9.100 Token", "hinweis": "Demo-Schätzung"},
             "pruefungen": [
                 {"label": "JSON-LD gültig", "bestanden": True, "dauer_s": 0.2, "detail": "Schema.org-Struktur ohne Syntaxfehler"},
                 {"label": "noindex-Schutz", "bestanden": True, "dauer_s": 0.1, "detail": "Suchindex-Regeln unberührt"},
@@ -637,7 +637,7 @@ def baue_demo_daten() -> dict:
             "messwert_verbessert": True,
             "wiedervorlage": "Abgeschlossen",
             "gesperrt": False,
-            "laufkosten_demo": {"eur": "~0,03 EUR", "tokens": "12.400 Token", "hinweis": "Demo-Schätzung"},
+            "laufkosten_demo": {"eur": "0,03 EUR", "tokens": "12.400 Token", "hinweis": "Demo-Schätzung"},
             "pruefungen": [
                 {"label": "validate_only", "bestanden": True, "dauer_s": 0.3, "detail": "Google-Ads-Trockenlauf bestanden"},
                 {"label": "Kein Marken-Treffer", "bestanden": True, "dauer_s": 0.1, "detail": "Kein einziger kaufrelevanter Suchbegriff blockiert"},
@@ -679,7 +679,7 @@ def baue_demo_daten() -> dict:
             "messwert_verbessert": False,
             "wiedervorlage": "Abgeschlossen",
             "gesperrt": False,
-            "laufkosten_demo": {"eur": "~0,02 EUR", "tokens": "8.200 Token", "hinweis": "Demo-Schätzung"},
+            "laufkosten_demo": {"eur": "0,02 EUR", "tokens": "8.200 Token", "hinweis": "Demo-Schätzung"},
             "pruefungen": [
                 {"label": "Titel-Länge", "bestanden": True, "dauer_s": 0.1, "detail": "52 Zeichen, kein Abschneiden in Suchergebnissen"},
                 {"label": "noindex-Schutz", "bestanden": True, "dauer_s": 0.1, "detail": "Keine Änderung an robots/noindex"},
@@ -721,7 +721,7 @@ def baue_demo_daten() -> dict:
             "messwert_verbessert": None,
             "wiedervorlage": "Dauerhaft gesperrt",
             "gesperrt": True,
-            "laufkosten_demo": {"eur": "~0,02 EUR", "tokens": "7.600 Token", "hinweis": "Demo-Schätzung"},
+            "laufkosten_demo": {"eur": "0,02 EUR", "tokens": "7.600 Token", "hinweis": "Demo-Schätzung"},
             "pruefungen": [
                 {"label": "Staging-Diff", "bestanden": True, "dauer_s": 0.2, "detail": "Nur Entwurfs-Konfiguration erzeugt"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Alpenblick Hotel freigegeben"},
@@ -811,7 +811,7 @@ def baue_demo_daten() -> dict:
         {"woche": 4, "stufe": 3, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
     ]
     cockpit_kpis_30t = {
-        "zeitraum_hinweis": "Berechnet von rules.py aus 42 erfundenen 30-Tage-Protokoll-Einträgen (2 Demo-Mandanten) plus deine Klicks",
+        "zeitraum_hinweis": "Berechnet von rules.py aus 42 erfundenen 30-Tage-Protokoll-Einträgen (2 Demo-Mandanten) plus eigene Klicks",
         **berechne_cockpit_kpis(demo_protokoll_30t),
     }
 

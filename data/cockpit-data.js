@@ -60,7 +60,7 @@ window.COCKPIT_DATA = {
         "detail": "Tagesbudget 80 auf 140 EUR, harter Deckel 140 EUR/Tag"
       },
       "laufkosten_demo": {
-        "eur": "~0,04 EUR",
+        "eur": "0,04 EUR",
         "tokens": "18.400 Token",
         "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)"
       },
@@ -184,7 +184,7 @@ window.COCKPIT_DATA = {
         "detail": "PDF-Entwurf fürs Account-Team, kein Mediabudget betroffen"
       },
       "laufkosten_demo": {
-        "eur": "~0,05 EUR",
+        "eur": "0,05 EUR",
         "tokens": "21.600 Token",
         "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)"
       },
@@ -303,7 +303,7 @@ window.COCKPIT_DATA = {
         "detail": "HTML-Entwurf für die Redaktion, kein Mediabudget betroffen"
       },
       "laufkosten_demo": {
-        "eur": "~0,03 EUR",
+        "eur": "0,03 EUR",
         "tokens": "14.200 Token",
         "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)"
       },
@@ -434,7 +434,7 @@ window.COCKPIT_DATA = {
         "detail": "Nur CMS-Entwurfs-Ordner, kein Mediabudget betroffen"
       },
       "laufkosten_demo": {
-        "eur": "~0,02 EUR",
+        "eur": "0,02 EUR",
         "tokens": "9.800 Token",
         "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer)"
       },
@@ -494,7 +494,7 @@ window.COCKPIT_DATA = {
           "09:11 Beschreibende Alt-Texte gegen Längen- und Markenregeln geprüft.",
           "09:12 Regel 'regel-bild-alt-texte-hotel' steht im Observe-Modus (19/19 Übereinstimmungen mit dem Menschen). Schatten-Urteil = Stufe 1, zur Sicherheit noch 1-Klick-Prüfung bis 20/20."
         ],
-        "begruendung_lang": "Neue Automatik-Regeln laufen zuerst im Beobachtungsmodus (Observe Mode) mit. Erst bei 20 von 20 Übereinstimmungen ohne Abweichung schlägt das Cockpit vor, diese Regel auf Stufe 1 (automatisch im Wochenbericht) scharfzuschalten."
+        "begruendung_lang": "Neue Automatik-Regeln laufen zuerst im Beobachtungsmodus (Observe Mode) mit. Erst bei 20 von 20 Übereinstimmungen ohne Abweichung schlägt das Cockpit vor, diese Regel auf Stufe 1 (automatisch im Sammelbericht) scharfzuschalten."
       },
       "risiko": {
         "stufe": 2,
@@ -527,7 +527,7 @@ window.COCKPIT_DATA = {
       "bewertung": "Ziel-CPA unter 28 EUR erreicht. Einstellung beibehalten.",
       "verbessert": true,
       "laufkosten_demo": {
-        "eur": "~0,03 EUR",
+        "eur": "0,03 EUR",
         "tokens": "13.500 Token",
         "hinweis": "Demo-Schätzung (Analyse + Zweitprüfer + 7-Tage-Auswertung)"
       },
@@ -595,7 +595,7 @@ window.COCKPIT_DATA = {
         "rueckweg": "Voll umkehrbar. Nur interne Entwurfs-Kommentare, keine Live-Seite verändert."
       },
       "laufkosten_demo": {
-        "eur": "~0,01 EUR",
+        "eur": "0,01 EUR",
         "tokens": "4.800 Token",
         "hinweis": "Demo-Schätzung (Stufe-1-Routine)"
       },
@@ -673,7 +673,7 @@ window.COCKPIT_DATA = {
         "rueckweg": "Reiner Lese- und Archivlauf, verändert keine Kundenseite."
       },
       "laufkosten_demo": {
-        "eur": "~0,02 EUR",
+        "eur": "0,02 EUR",
         "tokens": "8.900 Token",
         "hinweis": "Demo-Schätzung (20 Testfragen + Archivierung)"
       },
@@ -750,7 +750,7 @@ window.COCKPIT_DATA = {
         "rueckweg": "Voll umkehrbar im Entwurfsstatus, erst nach Redaktions-Freigabe sichtbar."
       },
       "laufkosten_demo": {
-        "eur": "~0,01 EUR",
+        "eur": "0,01 EUR",
         "tokens": "5.400 Token",
         "hinweis": "Demo-Schätzung (6 Alt-Texte im Entwurf)"
       },
@@ -831,7 +831,7 @@ window.COCKPIT_DATA = {
       "wiedervorlage": "Abgeschlossen",
       "gesperrt": false,
       "laufkosten_demo": {
-        "eur": "~0,02 EUR",
+        "eur": "0,02 EUR",
         "tokens": "9.100 Token",
         "hinweis": "Demo-Schätzung"
       },
@@ -892,7 +892,7 @@ window.COCKPIT_DATA = {
       "wiedervorlage": "Abgeschlossen",
       "gesperrt": false,
       "laufkosten_demo": {
-        "eur": "~0,03 EUR",
+        "eur": "0,03 EUR",
         "tokens": "12.400 Token",
         "hinweis": "Demo-Schätzung"
       },
@@ -953,7 +953,7 @@ window.COCKPIT_DATA = {
       "wiedervorlage": "Abgeschlossen",
       "gesperrt": false,
       "laufkosten_demo": {
-        "eur": "~0,02 EUR",
+        "eur": "0,02 EUR",
         "tokens": "8.200 Token",
         "hinweis": "Demo-Schätzung"
       },
@@ -1014,7 +1014,7 @@ window.COCKPIT_DATA = {
       "wiedervorlage": "Dauerhaft gesperrt",
       "gesperrt": true,
       "laufkosten_demo": {
-        "eur": "~0,02 EUR",
+        "eur": "0,02 EUR",
         "tokens": "7.600 Token",
         "hinweis": "Demo-Schätzung"
       },
@@ -1400,7 +1400,7 @@ window.COCKPIT_DATA = {
     "wirkung_pct": 67
   },
   "cockpit_kpis_30t": {
-    "zeitraum_hinweis": "Berechnet von rules.py aus 42 erfundenen 30-Tage-Protokoll-Einträgen (2 Demo-Mandanten) plus deine Klicks",
+    "zeitraum_hinweis": "Berechnet von rules.py aus 42 erfundenen 30-Tage-Protokoll-Einträgen (2 Demo-Mandanten) plus eigene Klicks",
     "laeufe_gesamt": 42,
     "stufe1_auto_anzahl": 27,
     "gate_erster_lauf_gruen": 35,
