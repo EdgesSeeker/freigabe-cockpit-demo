@@ -3609,26 +3609,34 @@
     function renderSammelbericht() {
       const eintraege = alleSammelberichtEintraege();
       const items = eintraege
-        .map((r, idx) => {
+        .map((r) => {
           const regelId = r.regel_id || r.id;
           const gezogen = state.gezogeneSicherungen && state.gezogeneSicherungen[regelId];
           const pulseClass = letzteAnimationId === regelId ? "pulse-danger" : "";
           return `
-          <div class="list-row ${gezogen ? "tripped" : ""} ${pulseClass}" id="card-${escapeHtml(regelId)}">
-            <div class="list-top">
-              <span class="list-title">${escapeHtml(r.titel)}</span>
+          <article class="card ${gezogen ? "breaker-warn" : ""} ${pulseClass}" id="card-${escapeHtml(regelId)}">
+            <div class="card-meta">
+              <div class="client-line">
+                <span class="client-name">${escapeHtml(r.mandant)}</span>
+                <span class="client-pkg">${escapeHtml(r.agent)} · ${escapeHtml(r.zeitpunkt)}</span>
+              </div>
               <span class="stufe-chip ${gezogen ? "s3" : "s1"}">
                 ${gezogen ? "Sicherung gezogen · wieder Stufe 2" : "Stufe 1 · Aktiv"}
               </span>
             </div>
-            <div class="list-sub">${escapeHtml(r.mandant)}, ${escapeHtml(r.agent)}, ${escapeHtml(r.zeitpunkt)}</div>
-            <div style="font-size: 13.5px; color: var(--text-secondary); margin-bottom: 10px;">
-              ${escapeHtml(r.risiko.begruendung)}${r.kpi_ziel ? ` · <strong>Ziel-KPI:</strong> ${escapeHtml(r.kpi_ziel)}` : ""}
-            </div>
-            <div class="facts compact">
+
+            <h2 class="card-title">${escapeHtml(r.titel)}</h2>
+
+            <div class="facts">
+              <div class="fact-row">
+                <span class="fact-label">Regel &amp; Ziel</span>
+                <p class="fact-text">${escapeHtml(r.risiko.begruendung)}${r.kpi_ziel ? ` Ziel-KPI: ${escapeHtml(r.kpi_ziel)}.` : ""}</p>
+              </div>
+              ${renderPruefungenZeile(r.pruefungen)}
               ${renderDiffZeile(r.diff)}
               ${renderPrVerlauf(r, null)}
             </div>
+
             <div class="routine-footer">
               <div></div>
               ${!gezogen ? `
@@ -3647,12 +3655,12 @@
                 </button>
               </div>
             ` : ""}
-          </div>
+          </article>
         `;
         })
         .join("");
 
-      return `<div class="focus-wrap"><div class="list-card">${items}</div></div>`;
+      return `<div class="focus-wrap">${items}</div>`;
     }
 
     function renderProtokoll(alleProtokolle) {
