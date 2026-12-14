@@ -802,6 +802,12 @@ def baue_demo_daten() -> dict:
             "fruehwarn_ohne_schaden": 11,
             "fruehwarn_geprueft": 12,
             "reverts_30t": 0,
+            "trends": {
+                "auto_pct": [54, 58, 60, 62, 65, 67, 69],
+                "gate_pct": [79, 82, 81, 85, 86, 87, 88],
+                "direkt_pct": [76, 78, 80, 82, 83, 84, 85],
+                "schadenfrei_pct": [88, 90, 91, 90, 92, 92, 92],
+            },
         },
         "datenmodell_tabellen": [
             {

@@ -374,12 +374,8 @@
       line-height: 1.45;
     }
 
-    .metrics-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-card);
-      box-shadow: var(--shadow-card);
-      padding: 20px 24px;
+    .metrics-section {
+      margin-top: 4px;
     }
 
     .metrics-head {
@@ -388,13 +384,14 @@
       align-items: baseline;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 14px;
+      margin: 0 2px 10px;
     }
 
     .metrics-head-left {
       display: flex;
-      flex-direction: column;
-      gap: 2px;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     .metrics-title {
@@ -407,25 +404,58 @@
     }
 
     .metrics-caption {
-      font-size: 12.5px;
+      font-size: 12px;
       color: var(--text-tertiary);
     }
 
     .metrics-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 16px 24px;
-      border-top: 1px solid var(--border-subtle);
-      padding-top: 16px;
+      gap: 14px;
     }
 
-    .kpi-cell {
+    .kpi-tile {
+      position: relative;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-card);
+      padding: 16px 18px 14px 20px;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 8px;
     }
 
-    .kpi-top {
+    .kpi-tile::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--ok);
+    }
+
+    .kpi-tile.warn::before {
+      background: var(--warn);
+    }
+
+    .kpi-label-top {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .kpi-hero-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .kpi-num-group {
       display: flex;
       align-items: baseline;
       gap: 8px;
@@ -433,12 +463,12 @@
     }
 
     .metric-val {
-      font-size: 23px;
+      font-size: 27px;
       font-weight: 700;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
       font-variant-numeric: tabular-nums;
       color: var(--text-primary);
-      line-height: 1.1;
+      line-height: 1;
     }
 
     .kpi-target {
@@ -454,6 +484,7 @@
       border-radius: 999px;
       background: var(--ok-soft);
       color: var(--ok);
+      white-space: nowrap;
     }
 
     .kpi-status.warn {
@@ -461,24 +492,26 @@
       color: var(--warn);
     }
 
-    .metric-label {
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--text-primary);
-      margin-top: 2px;
+    .kpi-spark {
+      width: 92px;
+      height: 32px;
+      flex-shrink: 0;
+      overflow: visible;
     }
 
     .metric-sub {
       font-size: 12.5px;
       color: var(--text-secondary);
-      line-height: 1.4;
+      line-height: 1.45;
+      margin: 0;
     }
 
     .kpi-source {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11px;
       color: var(--text-tertiary);
-      margin-top: 2px;
+      margin-top: auto;
+      padding-top: 2px;
     }
 
     /* Weiße Hauptkarte */
@@ -2970,6 +3003,34 @@
       `;
     }
 
+    function renderKpiSparkline(basisSerie, aktuellerWert, zielWert, imZiel) {
+      const roh = Array.isArray(basisSerie) && basisSerie.length >= 2 ? [...basisSerie] : [aktuellerWert - 4, aktuellerWert];
+      roh[roh.length - 1] = aktuellerWert;
+      const alle = [...roh, zielWert];
+      const minV = Math.min(...alle) - 4;
+      const maxV = Math.max(...alle) + 4;
+      const span = Math.max(1, maxV - minV);
+      const w = 92;
+      const h = 32;
+      const padY = 4;
+      const mapX = (idx) => (idx / (roh.length - 1)) * (w - 6) + 2;
+      const mapY = (val) => h - padY - ((val - minV) / span) * (h - padY * 2);
+
+      const pts = roh.map((v, i) => `${mapX(i).toFixed(1)},${mapY(v).toFixed(1)}`).join(" ");
+      const zielY = mapY(zielWert).toFixed(1);
+      const lastX = mapX(roh.length - 1).toFixed(1);
+      const lastY = mapY(roh[roh.length - 1]).toFixed(1);
+      const farbe = imZiel ? "var(--ok)" : "var(--warn)";
+
+      return `
+        <svg class="kpi-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+          <line x1="2" y1="${zielY}" x2="${w - 2}" y2="${zielY}" stroke="rgba(15,23,42,0.16)" stroke-width="1" stroke-dasharray="2.5 2.5" />
+          <polyline fill="none" stroke="${farbe}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+          <circle cx="${lastX}" cy="${lastY}" r="2.8" fill="${farbe}" />
+        </svg>
+      `;
+    }
+
     function renderUebersicht(offene, offeneReviews, alleProtokolle, score) {
       const geblockt = baseData.meta.geblockte_wiederholungen + state.extraGeblockt;
       const offenLabel =
@@ -3012,6 +3073,12 @@
       const schadenGesamt = kpi.fruehwarn_geprueft + gezogeneReverts;
       const schadenPct = Math.round((schadenFrei / schadenGesamt) * 100);
       const revertsGesamt = kpi.reverts_30t + gezogeneReverts;
+
+      const trends = (kpi && kpi.trends) || {};
+      const autoOk = autoPct >= 60;
+      const gateOk = gatePct >= 85;
+      const direktOk = direktPct >= 80;
+      const schadenOk = schadenPct >= 90 && revertsGesamt === 0;
 
       return `
         ${renderLageLeiste(offene)}
@@ -3077,56 +3144,68 @@
           </button>
         </section>
 
-        <section class="metrics-card" aria-label="Cockpit-Kennzahlen">
+        <section class="metrics-section" aria-label="Cockpit-Kennzahlen">
           <div class="metrics-head">
             <div class="metrics-head-left">
-              <h2 class="metrics-title">Cockpit-Kennzahlen gegen Freigabe-Müdigkeit</h2>
+              <h2 class="metrics-title">Cockpit-Kennzahlen</h2>
               <span class="metrics-caption">${escapeHtml(kpi.zeitraum_hinweis)}</span>
             </div>
             <button class="inline-link" type="button" data-goto="protokoll">Alle ${alleProtokolle.length} Einträge im Protokoll ansehen</button>
           </div>
           <div class="metrics-grid">
-            <div class="kpi-cell">
-              <div class="kpi-top">
-                <span class="metric-val">${autoPct} %</span>
-                <span class="kpi-target">Ziel ≥ 60 %</span>
-                <span class="kpi-status ${autoPct >= 60 ? "" : "warn"}">${autoPct >= 60 ? "im Ziel" : "prüfen"}</span>
+            <div class="kpi-tile ${autoOk ? "" : "warn"}">
+              <div class="kpi-label-top">Ohne Klick erledigt (Stufe 1)</div>
+              <div class="kpi-hero-row">
+                <div class="kpi-num-group">
+                  <span class="metric-val">${autoPct} %</span>
+                  <span class="kpi-target">Ziel ≥ 60 %</span>
+                  <span class="kpi-status ${autoOk ? "" : "warn"}">${autoOk ? "im Ziel" : "prüfen"}</span>
+                </div>
+                ${renderKpiSparkline(trends.auto_pct, autoPct, 60, autoOk)}
               </div>
-              <div class="metric-label">Ohne Klick erledigt (Stufe 1)</div>
-              <div class="metric-sub">${autoZaehler} von ${autoGesamt} Läufen liefen still im Sammelbericht — nur ${autoGesamt - autoZaehler} brauchten einen Menschen.</div>
+              <p class="metric-sub">${autoZaehler} von ${autoGesamt} Läufen liefen still im Sammelbericht — nur ${autoGesamt - autoZaehler} brauchten einen Menschen.</p>
               <div class="kpi-source">Quelle: rules.py + sammelbericht</div>
             </div>
 
-            <div class="kpi-cell">
-              <div class="kpi-top">
-                <span class="metric-val">${gatePct} %</span>
-                <span class="kpi-target">Ziel ≥ 85 %</span>
-                <span class="kpi-status ${gatePct >= 85 ? "" : "warn"}">${gatePct >= 85 ? "im Ziel" : "prüfen"}</span>
+            <div class="kpi-tile ${gateOk ? "" : "warn"}">
+              <div class="kpi-label-top">Gate im 1. Anlauf grün</div>
+              <div class="kpi-hero-row">
+                <div class="kpi-num-group">
+                  <span class="metric-val">${gatePct} %</span>
+                  <span class="kpi-target">Ziel ≥ 85 %</span>
+                  <span class="kpi-status ${gateOk ? "" : "warn"}">${gateOk ? "im Ziel" : "prüfen"}</span>
+                </div>
+                ${renderKpiSparkline(trends.gate_pct, gatePct, 85, gateOk)}
               </div>
-              <div class="metric-label">Gate im 1. Anlauf grün</div>
-              <div class="metric-sub">${kpi.gate_erster_lauf_gruen} von ${kpi.laeufe_gesamt} Vorschlägen bestanden vorab — ${kpi.gate_abgefangen} wurden abgefangen, bevor sie ein Mensch sah.</div>
+              <p class="metric-sub">${kpi.gate_erster_lauf_gruen} von ${kpi.laeufe_gesamt} Vorschlägen bestanden vorab — ${kpi.gate_abgefangen} wurden abgefangen, bevor sie ein Mensch sah.</p>
               <div class="kpi-source">Quelle: gate_core.py / audit.jsonl</div>
             </div>
 
-            <div class="kpi-cell">
-              <div class="kpi-top">
-                <span class="metric-val">${direktPct} %</span>
-                <span class="kpi-target">Ziel ≥ 80 %</span>
-                <span class="kpi-status ${direktPct >= 80 ? "" : "warn"}">${direktPct >= 80 ? "im Ziel" : "prüfen"}</span>
+            <div class="kpi-tile ${direktOk ? "" : "warn"}">
+              <div class="kpi-label-top">Direkt freigegeben (ohne Korrektur)</div>
+              <div class="kpi-hero-row">
+                <div class="kpi-num-group">
+                  <span class="metric-val">${direktPct} %</span>
+                  <span class="kpi-target">Ziel ≥ 80 %</span>
+                  <span class="kpi-status ${direktOk ? "" : "warn"}">${direktOk ? "im Ziel" : "prüfen"}</span>
+                </div>
+                ${renderKpiSparkline(trends.direkt_pct, direktPct, 80, direktOk)}
               </div>
-              <div class="metric-label">Direkt freigegeben (ohne Korrektur)</div>
-              <div class="metric-sub">${direktZaehler} von ${direktGesamt} vorgelegten Karten · Ø ${kpi.entscheidungszeit_sek} Sek. bis Klick · ${geblockt} Wiederholung${geblockt === 1 ? "" : "en"} gestoppt.</div>
+              <p class="metric-sub">${direktZaehler} von ${direktGesamt} vorgelegten Karten · Ø ${kpi.entscheidungszeit_sek} Sek. bis Klick · ${geblockt} Wiederholung${geblockt === 1 ? "" : "en"} gestoppt.</p>
               <div class="kpi-source">Quelle: protokoll + vorfaelle_evals (live)</div>
             </div>
 
-            <div class="kpi-cell">
-              <div class="kpi-top">
-                <span class="metric-val">${schadenPct} %</span>
-                <span class="kpi-target">Ziel ≥ 90 %</span>
-                <span class="kpi-status ${schadenPct >= 90 && revertsGesamt === 0 ? "" : "warn"}">${schadenPct >= 90 && revertsGesamt === 0 ? "im Ziel" : `${revertsGesamt} Revert${revertsGesamt === 1 ? "" : "s"}`}</span>
+            <div class="kpi-tile ${schadenOk ? "" : "warn"}">
+              <div class="kpi-label-top">Frühwarn-Check ohne Schaden</div>
+              <div class="kpi-hero-row">
+                <div class="kpi-num-group">
+                  <span class="metric-val">${schadenPct} %</span>
+                  <span class="kpi-target">Ziel ≥ 90 %</span>
+                  <span class="kpi-status ${schadenOk ? "" : "warn"}">${schadenOk ? "im Ziel" : `${revertsGesamt} Revert${revertsGesamt === 1 ? "" : "s"}`}</span>
+                </div>
+                ${renderKpiSparkline(trends.schadenfrei_pct, schadenPct, 90, schadenOk)}
               </div>
-              <div class="metric-label">Frühwarn-Check ohne Schaden</div>
-              <div class="metric-sub">${schadenFrei} von ${schadenGesamt} nachgeprüften Freigaben ohne Ausreißer oder Datenlücke (${revertsGesamt} Reverts, Gegengewicht zu Stufe 1).</div>
+              <p class="metric-sub">${schadenFrei} von ${schadenGesamt} nachgeprüften Freigaben ohne Ausreißer oder Datenlücke (${revertsGesamt} Reverts, Gegengewicht zu Stufe 1).</p>
               <div class="kpi-source">Quelle: nachpruefungen (7/14 Tage)</div>
             </div>
           </div>
