@@ -115,6 +115,7 @@ class FreigabeGate:
     ) -> None:
         self.db_pfad = Path(db_pfad)
         self.audit_pfad = Path(audit_pfad)
+        self._anker_pfad = self.audit_pfad.with_name(self.audit_pfad.name + ".anker.json")
         self.agent_token = agent_token
         self.reviewer_token = reviewer_token
         self.hmac_secret = hmac_secret
@@ -241,8 +242,10 @@ class FreigabeGate:
         """Haengt einen hash-verketteten Audit-Eintrag als JSONL-Zeile an."""
         with self._audit_lock:
             prev_hash = "GENESIS"
+            zeilen_vorher: list[str] = []
             if self.audit_pfad.exists():
                 zeilen = [z for z in self.audit_pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
+                zeilen_vorher = zeilen
                 if zeilen:
                     try:
                         prev_hash = str(json.loads(zeilen[-1]).get("entry_hash", "GENESIS"))
@@ -261,11 +264,40 @@ class FreigabeGate:
             eintrag["entry_hash"] = _berechne_audit_entry_hash(eintrag)
             with self.audit_pfad.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
+            # Anker getrennt vom Log: so faellt auch ein abgeschnittenes Ende auf.
+            # Eigene Datei statt SQLite, weil _log_audit oft innerhalb einer offenen Schreib-Transaktion laeuft.
+            anker_tmp = self._anker_pfad.with_suffix(".tmp")
+            anker_tmp.write_text(
+                json.dumps({"letzter_hash": eintrag["entry_hash"], "anzahl": len(zeilen_vorher) + 1}),
+                encoding="utf-8",
+            )
+            anker_tmp.replace(self._anker_pfad)
 
     def pruefe_audit_kette(self) -> dict[str, Any]:
-        """Prueft die Hash-Kette des eigenen Audit-Logs auf Integritaet."""
+        """Prueft die Hash-Kette des eigenen Audit-Logs und vergleicht ihr Ende mit dem Anker.
+
+        Die Kette allein erkennt geaenderte und geloeschte Zeilen, aber kein abgeschnittenes Ende.
+        Der Anker (eigene Datei neben dem Log) zaehlt mit. Grenze: wer Log und Anker aendern kann, faelscht beides;
+        dagegen hilft nur ein Anker ausserhalb des Servers.
+        """
         with self._audit_lock:
-            return pruefe_audit_kette(self.audit_pfad)
+            ergebnis = pruefe_audit_kette(self.audit_pfad)
+            if not ergebnis["gueltig"]:
+                return ergebnis
+            if not self._anker_pfad.exists():
+                return ergebnis
+            anker = json.loads(self._anker_pfad.read_text(encoding="utf-8"))
+            zeilen = []
+            if self.audit_pfad.exists():
+                zeilen = [z for z in self.audit_pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
+            letzter = json.loads(zeilen[-1]).get("entry_hash") if zeilen else None
+            if len(zeilen) != int(anker["anzahl"]) or letzter != anker["letzter_hash"]:
+                return {
+                    "gueltig": False,
+                    "eintraege": len(zeilen),
+                    "fehler": f"Ende der Kette fehlt: Anker erwartet {anker['anzahl']} Eintraege, Log hat {len(zeilen)}.",
+                }
+            return ergebnis
 
     def lese_audit_log(self) -> list[dict[str, Any]]:
         """Liest alle bisherigen Audit-Zeilen aus audit.jsonl."""
@@ -279,9 +311,11 @@ class FreigabeGate:
         """Ermittelt Rolle und ID serverseitig anhand getrennter Demo-Tokens (zeitkonstant)."""
         if not token:
             return None
-        if hmac.compare_digest(token, self.agent_token):
+        # Als Bytes vergleichen: compare_digest wirft bei Nicht-ASCII-Strings einen TypeError
+        token_bytes = token.encode("utf-8")
+        if hmac.compare_digest(token_bytes, self.agent_token.encode("utf-8")):
             return ("agent", "ad-ops-agent")
-        if hmac.compare_digest(token, self.reviewer_token):
+        if hmac.compare_digest(token_bytes, self.reviewer_token.encode("utf-8")):
             return ("reviewer", "account-team@agentur.example")
         return None
 
@@ -572,6 +606,58 @@ class FreigabeGate:
         proposal_expires_at = now + frist_sek
         outcome = "AUTO_APPROVED" if risiko["stufe"] == 1 else "PENDING_APPROVAL"
 
+        try:
+            self._speichere_proposal(
+                proposal_id, idempotency_key, vorschlag_id, mandant_id, akteur_id, tool_name,
+                args, risiko, dry_run, witness_hash, outcome, now, proposal_expires_at,
+            )
+        except sqlite3.IntegrityError:
+            # Ein paralleler Aufruf mit demselben idempotency_key war schneller.
+            # Erneut einreichen: jetzt greift der Idempotenz-Check oben (dedupliziert oder 409).
+            return self.erstelle_proposal(token, daten, jetzt_ts=jetzt_ts)
+
+        self._log_audit(
+            event="proposal.created",
+            status_code=200 if outcome == "AUTO_APPROVED" else 202,
+            akteur_rolle=rolle,
+            akteur_id=akteur_id,
+            details={
+                "proposal_id": proposal_id,
+                "mandant_id": mandant_id,
+                "tool_name": tool_name,
+                "stufe": risiko["stufe"],
+                "outcome": outcome,
+            },
+            jetzt_ts=now,
+        )
+
+        return (200 if outcome == "AUTO_APPROVED" else 202), {
+            "outcome": outcome,
+            "proposal_id": proposal_id,
+            "dedupliziert": False,
+            "risiko": risiko,
+            "validate_only": dry_run,
+            "state_witness_hash": witness_hash,
+            "proposal_expires_at": proposal_expires_at,
+        }
+
+    def _speichere_proposal(
+        self,
+        proposal_id: str,
+        idempotency_key: str,
+        vorschlag_id: str,
+        mandant_id: str,
+        akteur_id: str,
+        tool_name: str,
+        args: dict[str, Any],
+        risiko: dict[str, Any],
+        dry_run: dict[str, Any],
+        witness_hash: str,
+        outcome: str,
+        now: int,
+        proposal_expires_at: int,
+    ) -> None:
+        """Schreibt einen neuen Vorschlag. UNIQUE(idempotency_key) wirft bei parallelem Doppel IntegrityError."""
         with self._connect() as conn:
             conn.execute(
                 """
@@ -598,31 +684,6 @@ class FreigabeGate:
                     proposal_expires_at,
                 ),
             )
-
-        self._log_audit(
-            event="proposal.created",
-            status_code=200 if outcome == "AUTO_APPROVED" else 202,
-            akteur_rolle=rolle,
-            akteur_id=akteur_id,
-            details={
-                "proposal_id": proposal_id,
-                "mandant_id": mandant_id,
-                "tool_name": tool_name,
-                "stufe": risiko["stufe"],
-                "outcome": outcome,
-            },
-            jetzt_ts=now,
-        )
-
-        return (200 if outcome == "AUTO_APPROVED" else 202), {
-            "outcome": outcome,
-            "proposal_id": proposal_id,
-            "dedupliziert": False,
-            "risiko": risiko,
-            "validate_only": dry_run,
-            "state_witness_hash": witness_hash,
-            "proposal_expires_at": proposal_expires_at,
-        }
 
     def entscheide_proposal(
         self,

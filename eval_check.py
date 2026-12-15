@@ -401,7 +401,12 @@ def _pruefe_audit_hash_kette_und_abweisungen() -> bool:
         # 3. Loeschen einer Zeile -> prev_hash-Bruch sofort erkannt
         gekuerzt = original_zeilen[1:]
         audit_pfad.write_text("\n".join(gekuerzt) + "\n", encoding="utf-8")
-        return pruefe_audit_kette(audit_pfad)["gueltig"] is False
+        if pruefe_audit_kette(audit_pfad)["gueltig"] is not False:
+            return False
+
+        # 4. Abschneiden der letzten Zeilen -> Kette fuer sich gueltig, der Anker in SQLite erkennt es
+        audit_pfad.write_text("\n".join(original_zeilen[:-2]) + "\n", encoding="utf-8")
+        return pruefe_audit_kette(audit_pfad)["gueltig"] is True and gate.pruefe_audit_kette()["gueltig"] is False
 
 
 def _pruefe_tool_name_grossschreibung_und_edit_audit() -> bool:
@@ -550,9 +555,45 @@ def _pruefe_idempotenz_konflikt_und_edit_nan() -> bool:
             p1["proposal_id"],
             {"decision": "edit", "notiz": "Test mit NaN im Edit", "edited_args": {"note": float("nan")}},
         )
+        # 12 gleichzeitige Einreichungen mit demselben neuen Schluessel -> kein Absturz, genau ein Vorschlag
+        barriere = threading.Barrier(12)
+        parallel: list[tuple[int, str | None]] = []
+        parallel_lock = threading.Lock()
+
+        def einreichen() -> None:
+            barriere.wait()
+            try:
+                code, res = gate.erstelle_proposal(
+                    DEMO_AGENT_TOKEN,
+                    {
+                        "idempotency_key": "idem-parallel-01",
+                        "vorschlag_id": "idem-parallel-prop-01",
+                        "mandant_id": "alpenblick-hotel",
+                        "tool_name": "google_ads.set_budget",
+                        "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 101},
+                    },
+                )
+                eintrag = (code, res.get("proposal_id"))
+            except Exception:
+                eintrag = (500, None)
+            with parallel_lock:
+                parallel.append(eintrag)
+
+        threads = [threading.Thread(target=einreichen) for _ in range(12)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+        parallel_ok = (
+            len(parallel) == 12
+            and all(code == 202 for code, _ in parallel)
+            and len({pid for _, pid in parallel}) == 1
+        )
+
         events = {e["event"] for e in gate.lese_audit_log()}
         return (
-            c1 == 202
+            parallel_ok
+            and c1 == 202
             and c2 == 202
             and p2.get("dedupliziert") is True
             and p2.get("proposal_id") == p1.get("proposal_id")
@@ -608,7 +649,15 @@ def _pruefe_rollentrennung_beide_richtungen() -> bool:
             vorschlag["proposal_id"],
             {"decision": "approve", "notiz": "Agent versucht Selbstfreigabe"},
         )
-        return c_selbst == 403 and r_selbst.get("error") == "self_approval_forbidden"
+        if c_selbst != 403 or r_selbst.get("error") != "self_approval_forbidden":
+            return False
+
+        # Token mit Umlaut ist einfach ungueltig (401), kein Absturz im Vergleich
+        try:
+            c_umlaut, _ = gate.erstelle_proposal("agent-tökén", {"mandant_id": "alpenblick-hotel"})
+        except Exception:
+            return False
+        return c_umlaut == 401
 
 
 def _pruefe_abgelaufener_vorschlag_bei_freigabe() -> bool:
@@ -1040,7 +1089,7 @@ def laufe_evals() -> int:
             _pruefe_reines_replay_und_parallelitaet(),
         ),
         (
-            "H11: Audit-Hash-Kette protokolliert abgewiesene Anfragen und erkennt Manipulation sowie Löschung",
+            "H11: Audit-Hash-Kette protokolliert abgewiesene Anfragen und erkennt Manipulation sowie Löschung und abgeschnittenes Ende",
             _pruefe_audit_hash_kette_und_abweisungen(),
         ),
         (
@@ -1048,11 +1097,11 @@ def laufe_evals() -> int:
             _pruefe_tool_name_grossschreibung_und_edit_audit(),
         ),
         (
-            "H13: Idempotenz-Konflikt bei geändertem Inhalt (409) & NaN im Edit sauber abgefangen (400)",
+            "H13: Idempotenz-Konflikt bei geändertem Inhalt (409), 12 parallele gleiche Schlüssel ohne Absturz & NaN im Edit sauber abgefangen (400)",
             _pruefe_idempotenz_konflikt_und_edit_nan(),
         ),
         (
-            "H14: Rollentrennung in beide Richtungen (Reviewer schlägt nicht vor, Agent gibt nicht selbst frei, je 403)",
+            "H14: Rollentrennung in beide Richtungen (je 403) & Token mit Umlaut sauber 401 statt Absturz",
             _pruefe_rollentrennung_beide_richtungen(),
         ),
         (
