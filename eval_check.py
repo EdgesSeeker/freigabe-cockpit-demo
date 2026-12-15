@@ -1,5 +1,5 @@
 """
-Automatische Prüffälle (46 feste Tests) für das Freigabe-Cockpit (V4).
+Automatische Prüffälle (49 feste Tests) für das Freigabe-Cockpit (V4).
 
 Prüft nach jeder Änderung automatisch:
 1. Risiko-Stufen (R1-R5)
@@ -9,7 +9,7 @@ Prüft nach jeder Änderung automatisch:
 5. Fail-Closed und Regel-Grenzen aus der Praxis (F1-F4)
 6. Outer Loop, Observe Mode, Circuit Breaker und Auflage (O1-O5)
 7. Agentur-Fallen als Positiv- und Negativ-Pärchen (G1-G6)
-8. Kryptografische Bindung, Replay/Parallelität, Audit-Hash-Kette, Server-Risiko, Case- & Idempotenz-Schutz (H1-H13)
+8. Kryptografische Bindung, Replay/Parallelität, Audit-Hash-Kette, Server-Risiko, Case- & Idempotenz-Schutz, Rollentrennung, Frist und Zielsystem bei der Freigabe (H1-H16)
 9. Vorprüfungen vor Freigabe, Lage-Satz & KPI-Berechnung aus dem Protokoll (P1-P2, L1-L2, K1)
 
 Aufruf: python eval_check.py
@@ -352,16 +352,18 @@ def _pruefe_audit_hash_kette_und_abweisungen() -> bool:
                 "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 105},
             },
         )
-        gate.entscheide_proposal(
+        c_selbst, _ = gate.entscheide_proposal(
             DEMO_AGENT_TOKEN,
             p_ok["proposal_id"],
             {"decision": "approve", "notiz": "Selbstfreigabe verboten"},
         )
-        _, d_ok = gate.entscheide_proposal(
+        c_ok, d_ok = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p_ok["proposal_id"],
             {"decision": "approve", "notiz": "Saubere Freigabe fuer Hash-Test"},
         )
+        if c_selbst != 403 or c_ok != 200 or "ticket" not in d_ok:
+            return False
         gate.fuehre_aus(
             DEMO_AGENT_TOKEN,
             {
@@ -561,6 +563,83 @@ def _pruefe_idempotenz_konflikt_und_edit_nan() -> bool:
             and "proposal.idempotency_conflict" in events
             and gate.pruefe_audit_kette()["gueltig"] is True
         )
+
+
+def _neues_gate_mit_vorschlag(tmp: Path, schluessel: str, budget: int, jetzt_ts: float | None = None):
+    """Hilfsfunktion: frisches Gate plus ein offener Budget-Vorschlag des Agenten."""
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+    code, vorschlag = gate.erstelle_proposal(
+        DEMO_AGENT_TOKEN,
+        {
+            "idempotency_key": f"{schluessel}-1",
+            "vorschlag_id": f"{schluessel}-01",
+            "mandant_id": "alpenblick-hotel",
+            "tool_name": "google_ads.set_budget",
+            "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": budget},
+        },
+        jetzt_ts=jetzt_ts,
+    )
+    return gate, code, vorschlag
+
+
+def _pruefe_rollentrennung_beide_richtungen() -> bool:
+    """Reviewer darf nicht vorschlagen (403), Agent darf nicht selbst freigeben (403)."""
+    with tempfile.TemporaryDirectory(prefix="eval_rollen_") as tmp_dir:
+        tmp = Path(tmp_dir)
+        gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+        c_reviewer, r_reviewer = gate.erstelle_proposal(
+            DEMO_REVIEWER_TOKEN,
+            {
+                "idempotency_key": "rolle-reviewer-1",
+                "vorschlag_id": "rolle-reviewer-01",
+                "mandant_id": "alpenblick-hotel",
+                "tool_name": "google_ads.set_budget",
+                "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 100},
+            },
+        )
+        if c_reviewer != 403 or r_reviewer.get("error") != "forbidden":
+            return False
+
+        gate, c_vorschlag, vorschlag = _neues_gate_mit_vorschlag(tmp, "rolle-agent", 100)
+        if c_vorschlag != 202:
+            return False
+        c_selbst, r_selbst = gate.entscheide_proposal(
+            DEMO_AGENT_TOKEN,
+            vorschlag["proposal_id"],
+            {"decision": "approve", "notiz": "Agent versucht Selbstfreigabe"},
+        )
+        return c_selbst == 403 and r_selbst.get("error") == "self_approval_forbidden"
+
+
+def _pruefe_abgelaufener_vorschlag_bei_freigabe() -> bool:
+    """Ein Vorschlag nach Ablauf seiner Frist (Standard 3600 s) kann nicht mehr freigegeben werden (410)."""
+    with tempfile.TemporaryDirectory(prefix="eval_frist_") as tmp_dir:
+        start = 1_700_000_000
+        gate, c_vorschlag, vorschlag = _neues_gate_mit_vorschlag(Path(tmp_dir), "frist", 100, jetzt_ts=start)
+        if c_vorschlag != 202:
+            return False
+        c_spaet, r_spaet = gate.entscheide_proposal(
+            DEMO_REVIEWER_TOKEN,
+            vorschlag["proposal_id"],
+            {"decision": "approve", "notiz": "Freigabe nach Ablauf der Frist"},
+            jetzt_ts=start + 3601,
+        )
+        return c_spaet == 410 and r_spaet.get("error") == "proposal_expired"
+
+
+def _pruefe_zielsystem_geaendert_vor_freigabe() -> bool:
+    """Aendert jemand die Kampagne zwischen Vorschlag und Freigabe, stoppt schon die Freigabe (409)."""
+    with tempfile.TemporaryDirectory(prefix="eval_witness_freigabe_") as tmp_dir:
+        gate, c_vorschlag, vorschlag = _neues_gate_mit_vorschlag(Path(tmp_dir), "witness", 100)
+        if c_vorschlag != 202:
+            return False
+        gate.simuliere_externe_aenderung("alpenblick-hotel", "skiurlaub-tirol", 95)
+        c_freigabe, r_freigabe = gate.entscheide_proposal(
+            DEMO_REVIEWER_TOKEN,
+            vorschlag["proposal_id"],
+            {"decision": "approve", "notiz": "Freigabe trotz externer Aenderung"},
+        )
+        return c_freigabe == 409 and r_freigabe.get("error") == "agent.precondition_failed"
 
 
 def _pruefe_kpi_berechnung_aus_protokoll() -> bool:
@@ -971,6 +1050,18 @@ def laufe_evals() -> int:
         (
             "H13: Idempotenz-Konflikt bei geändertem Inhalt (409) & NaN im Edit sauber abgefangen (400)",
             _pruefe_idempotenz_konflikt_und_edit_nan(),
+        ),
+        (
+            "H14: Rollentrennung in beide Richtungen (Reviewer schlägt nicht vor, Agent gibt nicht selbst frei, je 403)",
+            _pruefe_rollentrennung_beide_richtungen(),
+        ),
+        (
+            "H15: Abgelaufener Vorschlag kann nicht mehr freigegeben werden (410 proposal_expired)",
+            _pruefe_abgelaufener_vorschlag_bei_freigabe(),
+        ),
+        (
+            "H16: Extern geänderte Kampagne stoppt schon die Freigabe, nicht erst die Ausführung (409)",
+            _pruefe_zielsystem_geaendert_vor_freigabe(),
         ),
         # --- Gruppe 9: Automatische Karten-Vorprüfungen vor Freigabe (2 Fälle) ---
         (

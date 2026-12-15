@@ -2184,7 +2184,7 @@
     <main id="view-container"></main>
 
     <footer>
-      <span>Logik in <code>rules.py</code> &amp; <code>handoff.py</code>, lokales Gate in <code>demo_connector.py</code>, <span id="footer-eval-count">46 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
+      <span>Logik in <code>rules.py</code> &amp; <code>handoff.py</code>, lokales Gate in <code>demo_connector.py</code>, <span id="footer-eval-count">49 Prüffälle</span> in <code>eval_check.py</code><span id="footer-eval-extra"></span>.</span>
       <span>Keine Live-KI und kein API-Schlüssel im Browser.</span>
     </footer>
   </div>
@@ -2349,7 +2349,7 @@
     }
 
     function basisPrueffaelle() {
-      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 46;
+      return (baseData && baseData.meta && baseData.meta.prueffaelle_anzahl) || 49;
     }
 
     function erzeugeVorgangsId(prefix) {
@@ -3834,7 +3834,7 @@
                 <div class="loop-down"></div>
                 <div class="loop-box" id="loop-step-6">
                   <div class="loop-box-title">
-                    <span>6. Gezielte Notbremse &amp; 46 Prüffälle</span>
+                    <span>6. Gezielte Notbremse &amp; 49 Prüffälle</span>
                     <span class="loop-box-code">eval_check.py</span>
                   </div>
                   <div class="loop-box-sub">Ein Fehler stuft nur diese eine Regel auf Stufe 2 zurück und ergänzt einen Positiv- und Negativ-Prüffall.</div>
@@ -3938,7 +3938,7 @@
               <div class="version-card current">
                 <div class="version-head">
                   <span class="version-title">V4 · Gegen-Review &amp; Design</span>
-                  <span class="stufe-chip s2">46 + 14 Tests</span>
+                  <span class="stufe-chip s2">49 + 14 Tests</span>
                 </div>
                 <div class="version-meta">Nach unabhängigem Review (Claude Opus 5.5)</div>
                 <ul class="version-list">
@@ -3956,7 +3956,7 @@
               <details class="faq-item">
                 <summary>Mein Bauweg vor dem Code (Planung nach Shape Up statt blindem Coden)</summary>
                 <div class="faq-body">
-                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt. Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2 bis 3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut. Zuerst kam das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln und erst am Schluss die Oberfläche. Später kamen gezielt nur Muster dazu, die bei Marketing-Freigaben direkt Vertrauen schaffen (fallspezifische Vorprüfungen mit Dauer, einheitlicher PR-Verlauf über alle Ansichten, 1-Satz-Lage-Blick oben, Budget-Zeile und 4 berechnete Cockpit-KPIs mit Ziel und Datenquelle). Neue Modelle teste ich dabei nie über Benchmarks, sondern am echten Werkstück. Ich habe Stufen, Regeln und Prüffälle festgelegt, den Code mit <strong>Google Gemini 4 Neon</strong> umgesetzt, gegen 46 feste Python-Prüffälle und 14 HTTP-Szenarien abgesichert und unabhängig mit <strong>Claude Opus 5.5</strong> gegenprüfen lassen.
+                  Vor jeder Ausbaustufe habe ich zuerst drei Fragen gestellt. Brauchen wir den Ablauf, löst er den echten Engpass und was kostet ein Fehler. Nach Shape Up habe ich zuerst den festen Appetit (maximal 2 bis 3 Durchläufe) und bewusste No-Gos festgelegt (kein eigenes Enterprise-IAM, keine Live-API-Keys im Repo, keine Fremdpakete) und dann vertikal das Riskanteste zuerst gebaut. Zuerst kam das echte <code>403</code>-Schloss mit SQLite-Durchlauf, danach die Agentur-Regeln und erst am Schluss die Oberfläche. Später kamen gezielt nur Muster dazu, die bei Marketing-Freigaben direkt Vertrauen schaffen (fallspezifische Vorprüfungen mit Dauer, einheitlicher PR-Verlauf über alle Ansichten, 1-Satz-Lage-Blick oben, Budget-Zeile und 4 berechnete Cockpit-KPIs mit Ziel und Datenquelle). Neue Modelle teste ich dabei nie über Benchmarks, sondern am echten Werkstück. Ich habe Stufen, Regeln und Prüffälle festgelegt, den Code mit <strong>Google Gemini 4 Neon</strong> umgesetzt, gegen 49 feste Python-Prüffälle und 14 HTTP-Szenarien abgesichert und unabhängig mit <strong>Claude Opus 5.5</strong> gegenprüfen lassen.
                 </div>
               </details>
 

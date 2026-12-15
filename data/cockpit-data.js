@@ -2,9 +2,9 @@
 window.COCKPIT_DATA = {
   "meta": {
     "titel": "Freigabe-Cockpit",
-    "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 46 automatische Prüffälle in eval_check.py.",
+    "hinweis": "Demo mit erfundenen Mandanten und Zahlen. Erzeugt von generate_data.py, geprüft durch 49 automatische Prüffälle in eval_check.py.",
     "erzeugt_am": "2026-12-14",
-    "prueffaelle_anzahl": 46,
+    "prueffaelle_anzahl": 49,
     "geblockte_wiederholungen": 1,
     "geblockte_vorpruefungen": 0
   },
@@ -66,10 +66,10 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (46/46)",
+          "label": "evals (49/49)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 46 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 49 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "validate_only",
@@ -190,10 +190,10 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (46/46)",
+          "label": "evals (49/49)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 46 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 49 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "Datenlücken-Check",
@@ -309,10 +309,10 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (46/46)",
+          "label": "evals (49/49)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 46 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 49 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "HTML-Struktur",
@@ -440,10 +440,10 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (46/46)",
+          "label": "evals (49/49)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 46 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Alle 49 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
         },
         {
           "label": "Alt-Länge & A11y",
