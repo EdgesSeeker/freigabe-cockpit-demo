@@ -124,7 +124,9 @@ class FreigabeGate:
         self.erlaubte_mandanten = erlaubte_mandanten
         self._audit_lock = threading.Lock()
         self._audit_stand: tuple[str, int] | None = None
+        # Zähler für gebündelte Fehlversuche: global je Ereignisname, nur im Speicher, nach Neustart leer (Senior-Review n5)
         self._fehlversuche: dict[str, tuple[int | None, int]] = {}
+        self._audit_datei_kennung: tuple[int, int] | None = None
         self._init_db()
 
     @contextmanager
@@ -256,6 +258,14 @@ class FreigabeGate:
                     details = {**details, "zusammengefasst_vorher": unterdrueckt}
                 self._fehlversuche[event] = (jetzt, 0)
             # Letzter Hash und Anzahl im Speicher (Senior-Review k10): nur beim ersten Eintrag einmal lesen
+            # Senior-Review n2: hat ein anderer Schreiber die Datei verändert, Stand neu einlesen
+            try:
+                st = self.audit_pfad.stat()
+                datei_kennung: tuple[int, int] | None = (st.st_size, st.st_mtime_ns)
+            except FileNotFoundError:
+                datei_kennung = None
+            if self._audit_stand is not None and datei_kennung != self._audit_datei_kennung:
+                self._audit_stand = None
             if self._audit_stand is None:
                 prev_hash, anzahl = "GENESIS", 0
                 if self.audit_pfad.exists():
@@ -284,6 +294,8 @@ class FreigabeGate:
                 f.flush()
                 os.fsync(f.fileno())
             self._audit_stand = (eintrag["entry_hash"], anzahl_vorher + 1)
+            st = self.audit_pfad.stat()
+            self._audit_datei_kennung = (st.st_size, st.st_mtime_ns)
             # Anker getrennt vom Log: so faellt auch ein abgeschnittenes Ende auf.
             # Eigene Datei statt SQLite, weil _log_audit oft innerhalb einer offenen Schreib-Transaktion laeuft.
             anker_tmp = self._anker_pfad.with_suffix(".tmp")
@@ -352,6 +364,8 @@ class FreigabeGate:
         """Liest den aktuellen simulierten Zustand einer Google-Ads-Kampagne aus SQLite."""
         m_id = mandant_id.strip().lower()
         c_id = campaign_id.strip().lower()
+        if not c_id:
+            return {"ziel": None}  # Senior-Review R2
         key = f"{m_id}:{c_id}"
         with self._connect() as conn:
             row = conn.execute(
@@ -372,6 +386,8 @@ class FreigabeGate:
     def _lese_ziel_zustand_in_conn(self, conn: sqlite3.Connection, mandant_id: str, campaign_id: str) -> dict[str, Any]:
         m_id = mandant_id.strip().lower()
         c_id = campaign_id.strip().lower()
+        if not c_id:
+            return {"ziel": None}  # Senior-Review R2: Werkzeug ohne Kampagne hat kein simuliertes Ziel
         row = conn.execute(
             "SELECT state_json FROM target_state WHERE resource_key = ?",
             (f"{m_id}:{c_id}",),
@@ -605,7 +621,7 @@ class FreigabeGate:
         risiko = bewerte_risiko(server_faktoren)
 
         # 4. Ausgangszustand lesen, 12h-Google-Ads-Cooldown & Dry-Run (validate_only) pruefen
-        campaign_id = str(args.get("campaign_id", "skiurlaub-tirol"))
+        campaign_id = str(args.get("campaign_id", ""))
         ziel_zustand = self.lese_ziel_zustand(mandant_id, campaign_id)
 
         if tool_name == "google_ads.set_budget":
@@ -915,11 +931,11 @@ class FreigabeGate:
                     return 400, {"error": "bad_request", "grund": grund}
                 wurde_editiert = True
 
-            campaign_id = str(final_args.get("campaign_id", "skiurlaub-tirol")).strip().lower()
+            campaign_id = str(final_args.get("campaign_id", "")).strip().lower()
             aktueller_zustand = self._lese_ziel_zustand_in_conn(conn, prop["mandant_id"], campaign_id)
 
             # Prueft State-Witness gegen gespeicherten Ausgangszustand (falls Zielsystem vor Reviewer-Klick geaendert wurde)
-            if not wurde_editiert or campaign_id == str(original_args.get("campaign_id", "skiurlaub-tirol")).strip().lower():
+            if not wurde_editiert or campaign_id == str(original_args.get("campaign_id", "")).strip().lower():
                 aktueller_witness = erzeuge_state_witness(aktueller_zustand)
                 if not hmac.compare_digest(aktueller_witness, str(prop["state_witness_hash"])):
                     self._log_audit(
@@ -1038,6 +1054,37 @@ class FreigabeGate:
             "ticket": ticket,
         }
 
+    def verwerfe_abgelaufene_freigaben(self, *, jetzt_ts: float | None = None) -> list[str]:
+        """Senior-Review R3: Freigaben, deren Ticket abgelaufen ist und die nie ausgeführt wurden, auf EXPIRED setzen."""
+        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        verworfen: list[str] = []
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT a.proposal_id, a.ticket_json FROM approvals a JOIN proposals p ON p.proposal_id = a.proposal_id "
+                "WHERE a.status = 'APPROVED' AND p.status = 'APPROVED'"
+            ).fetchall()
+            for r in rows:
+                try:
+                    ablauf = int(json.loads(r["ticket_json"] or "{}").get("ticket_expires_at", 0))
+                except (ValueError, TypeError):
+                    ablauf = 0
+                if now <= ablauf:
+                    continue
+                cur = conn.execute("UPDATE approvals SET status = 'EXPIRED' WHERE proposal_id = ? AND status = 'APPROVED'", (r["proposal_id"],))
+                if cur.rowcount == 1:
+                    conn.execute("UPDATE proposals SET status = 'EXPIRED' WHERE proposal_id = ? AND status = 'APPROVED'", (r["proposal_id"],))
+                    verworfen.append(str(r["proposal_id"]))
+        for pid in verworfen:
+            self._log_audit(
+                event="approval.expired_unexecuted",
+                status_code=410,
+                akteur_rolle="system",
+                akteur_id="gate",
+                details={"proposal_id": pid, "grund": "Freigabe nie ausgeführt, Ticket abgelaufen. Bitte neu vorschlagen."},
+                jetzt_ts=now,
+            )
+        return verworfen
+
     def fuehre_aus(
         self,
         token: str | None,
@@ -1082,7 +1129,7 @@ class FreigabeGate:
         args = dict(raw_args)
         if "campaign_id" in args and isinstance(args["campaign_id"], str):
             args["campaign_id"] = args["campaign_id"].strip().lower()
-        campaign_id = str(args.get("campaign_id", "skiurlaub-tirol")).strip().lower()
+        campaign_id = str(args.get("campaign_id", "")).strip().lower()
 
         # Eine einzige BEGIN-IMMEDIATE-Transaktion schliesst das TOCTOU-Fenster in der Demo (weil das Zielsystem in derselben SQLite-DB simuliert ist)
         conn = sqlite3.connect(self.db_pfad, timeout=10.0, isolation_level=None)

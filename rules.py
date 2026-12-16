@@ -64,41 +64,54 @@ WERKZEUG_RISIKO_TABELLE: dict[str, dict[str, bool]] = {
 }
 
 
-# Feste Argument-Schemas je Werkzeug (Senior-Review K1/K2): kein Zusatzfeld, keine fehlende Kampagne.
-WERKZEUG_ARG_SCHEMA: dict[str, dict[str, type]] = {
-    "google_ads.set_budget": {"campaign_id": str, "daily_budget_eur": int},
-    "google_ads.pause_campaign": {"campaign_id": str},
+# Feste Argument-Schemas für JEDES bekannte Werkzeug (Senior-Review K1, R1).
+# Je Feld: (Typ, Pflicht). Zusatzfelder, falsche Typen und unbekannte Werkzeuge werden mit 400 abgewiesen.
+WERKZEUG_ARG_SCHEMA: dict[str, dict[str, tuple[type, bool]]] = {
+    "google_ads.set_budget": {"campaign_id": (str, True), "daily_budget_eur": (int, True)},
+    "google_ads.pause_campaign": {"campaign_id": (str, True)},
+    "cms.update_robots": {"page": (str, True), "regel": (str, True)},
+    "cms.publish_page": {"slug": (str, True), "titel": (str, False), "inhalt": (str, False), "enabled": (bool, False)},
+    "reporting.send_client_report": {"report_id": (str, True), "empfaenger": (str, False)},
+    "cms.save_draft": {"page": (str, True), "titel": (str, False), "inhalt": (str, False)},
+    "qa.mark_draft_links": {"page": (str, True)},
 }
+assert set(WERKZEUG_ARG_SCHEMA) == set(WERKZEUG_RISIKO_TABELLE), "Jedes Werkzeug braucht ein Schema"
 
 
 def _normalisiere_texte(wert: Any) -> Any:
-    """Schneidet Leerzeichen an Texten ab, damit 'Hallo' und 'Hallo ' denselben Inhalts-Hash haben."""
+    """Schneidet Leerzeichen an Texten und Schlüsseln ab, damit 'Hallo' und 'Hallo ' denselben Inhalts-Hash haben."""
     if isinstance(wert, str):
         return wert.strip()
     if isinstance(wert, list):
         return [_normalisiere_texte(el) for el in wert]
     if isinstance(wert, dict):
-        return {k: _normalisiere_texte(v) for k, v in wert.items()}
+        return {str(k).strip(): _normalisiere_texte(v) for k, v in wert.items()}
     return wert
 
 
 def pruefe_werkzeug_args(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
     """Normalisiert Argumente und prüft sie gegen das Schema des Werkzeugs. Gibt (args, None) oder (None, grund)."""
-    bereinigt = _normalisiere_texte(dict(args))
     schema = WERKZEUG_ARG_SCHEMA.get(tool_name)
     if schema is None:
-        return bereinigt, None
+        return None, f"Unbekanntes Werkzeug '{tool_name}'. Erlaubt sind nur Werkzeuge mit festem Schema."
+    if len({str(k).strip() for k in args}) != len(args):
+        return None, "Doppelte Feldnamen nach dem Trimmen."
+    bereinigt = _normalisiere_texte(dict(args))
     unbekannt = sorted(set(bereinigt) - set(schema))
     if unbekannt:
         return None, f"Unbekannte Felder für {tool_name}: {', '.join(unbekannt)}."
-    for feld, typ in schema.items():
-        wert = bereinigt.get(feld)
-        if wert is None or isinstance(wert, bool) or not isinstance(wert, typ) or (typ is str and not wert):
-            return None, f"Feld '{feld}' fehlt oder hat den falschen Typ ({typ.__name__} erwartet)."
+    for feld, (typ, pflicht) in schema.items():
+        if feld not in bereinigt:
+            if pflicht:
+                return None, f"Pflichtfeld '{feld}' fehlt."
+            continue
+        wert = bereinigt[feld]
+        typ_falsch = (isinstance(wert, bool) and typ is not bool) or not isinstance(wert, typ)
+        if typ_falsch or (typ is str and not wert):
+            return None, f"Feld '{feld}' hat den falschen Typ ({typ.__name__} erwartet)."
     if "campaign_id" in bereinigt:
         bereinigt["campaign_id"] = bereinigt["campaign_id"].lower()
     return bereinigt, None
-
 
 def bestimme_server_risikofaktoren(
     tool_name: str,

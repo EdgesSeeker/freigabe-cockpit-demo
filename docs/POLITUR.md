@@ -125,7 +125,27 @@ Ole: „Jeder einzelne Fund geht komplett rein.“ Alle Funde sind drin. Prüfun
 | k9 leerer 5xx-Body | erledigt | dieser Commit | klares Fehlerobjekt | k9 |
 | k10 Audit O(n) je Eintrag | erledigt | b1748fd | letzter Hash und Anzahl im Speicher | k10 |
 
-Teststand: `eval_check.py` 49/49, `demo_connector.py` 14/14, `test_mcp_proxy.py` 15/15, `test_review_funde.py` 16/16, alle Exit 0. `ruff check --select E9,F63,F7,F82` sauber.
+### Zweiter Senior-Durchgang (0ef3d19)
+
+| Fund | Status | Fix | Test |
+|---|---|---|---|
+| R1 Schema nur für Google Ads | erledigt | Schema für jedes der 7 Werkzeuge, Schlüssel getrimmt, unbekanntes Werkzeug 400. **Verhaltensänderung:** Prüffall H8 erwartete bisher 202 auf Stufe 3 für ein unbekanntes Werkzeug, jetzt 400 (strenger, Fail-Closed). Test angepasst. | R1, K1b |
+| R2 Default-Ziel `skiurlaub-tirol` | erledigt | Defaults raus, ohne Kampagne Ziel `{"ziel": None}` | R2 |
+| R3 hängende Freigabe nach Ticket-Ablauf | erledigt | `verwerfe_abgelaufene_freigaben()` setzt EXPIRED plus Audit, läuft bei Übersicht und Retry | R3 |
+| R4 Google Fonts auf der Startseite | erledigt | lokale `@font-face` aus `fonts/` | R4 |
+| R5 Testqualität | weitgehend | W2 jetzt mit erzwungenem Wettlauf (Barriere im Lesepfad), W1 prüft auch den MCP-Proxy, k1 und k2 per Mock. **Offen:** W6 und k7 prüfen weiter Quelltext statt Verhalten. W6 ist per Playwright in den Vorher-nachher-Bildern belegt, ein Browser-Test im Python-Lauf wäre eine neue Abhängigkeit. | W1, W2, k1, k2 |
+| n1 Docstring-Schlüssel | erledigt | `gueltig` im Docstring zurück | am Code |
+| n2 zwei Schreiber | erledigt | Größe und Änderungszeit der Datei vor jedem Anhängen prüfen, sonst neu einlesen | n2 |
+| n3 GET ohne Catch-all | erledigt | `do_GET` antwortet immer mit 500-JSON plus Audit | am Code |
+| n4 CSP und nosniff | erledigt | `/live` mit CSP (Script nur per Nonce, Verbindungen nur zum Gate), `nosniff`, `no-referrer` | n4 |
+| n5 Zähler-Grenzen | erledigt | im Code dokumentiert: global je Ereignis, nach Neustart leer | am Code |
+| n6 Arbeitsverzeichnis, 8 s Wartezeit | erledigt | Pfade über `__file__`, Lauschschleife per Event beendet, Lauf jetzt etwa 2,5 s | Lauf aus `/tmp` |
+| n7 `::1` | erledigt | aus `LOOPBACK_HOSTS` entfernt, passt zur Host-Prüfung im Gate | am Code |
+| n8 Kopf-Docstring | erledigt | `/v1/live/retry`, `/fonts/` und die POST-Regeln ergänzt | am Code |
+
+Gegenprobe mit 24 Prüfungen: gegen 419ac58 rot (Exit 1), gegen 0ef3d19 rot bei R1 und R2 und danach Abbruch an der neuen Funktion von R3 (Exit 1), jetzt 24/24 (Exit 0).
+
+Teststand: `eval_check.py` 49/49, `demo_connector.py` 14/14, `test_mcp_proxy.py` 15/15, `test_review_funde.py` 24/24, alle Exit 0. `ruff` sauber.
 
 ## Design-Review `/live` (Oles Rückmeldung: zu viele Schriften, zu viele Blautöne, Hauptknopf zu hart)
 

@@ -50,7 +50,7 @@ UNTERSTUETZTE_PROTOKOLLE = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-0
 STANDARD_PROTOKOLL = "2025-06-18"
 
 PROPOSAL_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
-LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}  # gleich wie die Host-Prüfung im Gate (Senior-Review n7)
 ERLAUBTE_PROPOSAL_FELDER = (
     "mandant_id",
     "tool_name",

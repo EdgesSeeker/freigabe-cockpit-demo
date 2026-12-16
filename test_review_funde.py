@@ -1,6 +1,6 @@
 """Regressionstests zu den Funden aus dem Senior-Review (K1, K2, W1, W2, W3).
 
-Aufruf: python test_review_funde.py  (Exit 0 nur, wenn alle 16 Prüfungen grün sind)
+Aufruf: python test_review_funde.py  (Exit 0 nur, wenn alle 24 Prüfungen grün sind)
 Jede Prüfung war gegen den Stand 419ac58 rot und ist nach dem Fix grün.
 Nicht automatisch prüfbar und darum nur in docs/POLITUR.md begründet: k1 (SQLite-Timeout von 10 s), k2 (Reihenfolge Commit vor Audit), k4 (Text).
 """
@@ -16,9 +16,11 @@ import threading
 import uuid
 from pathlib import Path
 
+HIER = Path(__file__).resolve().parent  # Senior-Review n6: unabhängig vom Arbeitsverzeichnis
+
 from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 
-ERWARTETE_ANZAHL = 16
+ERWARTETE_ANZAHL = 24
 
 
 def _neu(tmp: Path) -> FreigabeGate:
@@ -59,11 +61,19 @@ def main() -> int:
 
         # K1b: abgelehnter Inhalt kommt mit Leerzeichen nicht wieder durch
         gate = _neu(tmp)
-        _, p = _vorschlag(gate, "cms.publish_page", {"titel": "Hallo"})
-        if p.get("proposal_id"):
-            gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "reject", "notiz": "nicht so"})
-        c, _ = _vorschlag(gate, "cms.publish_page", {"titel": "Hallo "})
+        _, p = _vorschlag(gate, "cms.publish_page", {"slug": "hallo"})
+        gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "reject", "notiz": "nicht so"})
+        c, _ = _vorschlag(gate, "cms.publish_page", {"slug": "hallo "})
         check("K1b Ablehnungs-Sperre hält bei Leerzeichen", c == 403, f"HTTP {c} (vorher 202)")
+
+        # R1: jedes Werkzeug hat ein Schema, Schlüssel werden getrimmt, unbekannte Werkzeuge abgewiesen
+        c_extra, _ = _vorschlag(gate, "cms.publish_page", {"slug": "hallo", "x": 1})
+        c_key, _ = _vorschlag(gate, "cms.publish_page", {"slug ": "hallo"})
+        c_robots, _ = _vorschlag(gate, "cms.update_robots", {"page": "/", "regel": "noindex", "x": 1})
+        c_unbek, _ = _vorschlag(gate, "neues_system.delete_all", {"target": "all"})
+        check("R1 Schema für jedes Werkzeug, Schlüssel getrimmt, unbekannt abgewiesen",
+              c_extra == 400 and c_key == 403 and c_robots == 400 and c_unbek == 400,
+              f"Zusatzfeld={c_extra}, Schlüssel mit Leerzeichen={c_key}, robots+Zusatz={c_robots}, unbekannt={c_unbek} (vorher 202)")
 
         # K2: ohne campaign_id kein stiller Rückfall auf skiurlaub-tirol
         gate = _neu(tmp)
@@ -83,8 +93,10 @@ def main() -> int:
         falle.settimeout(0.2)
         gesehen: list[bytes] = []
 
+        fertig = threading.Event()
+
         def lausche() -> None:
-            for _ in range(40):
+            while not fertig.is_set():
                 try:
                     conn, _ = falle.accept()
                     gesehen.append(conn.recv(4096))
@@ -102,7 +114,11 @@ def main() -> int:
             _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120})
             code, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Proxy-Test ok"})
             gate_server.worker_fuehre_ticket_aus(server_port=port, token=DEMO_REVIEWER_TOKEN, ticket=d["ticket"], final_args=d["final_args"])
+            import mcp_gate_proxy as _proxy
+
+            _proxy.GateClient(f"http://127.0.0.1:{port}", DEMO_AGENT_TOKEN).anfrage("GET", "/health")
         finally:
+            fertig.set()
             for k, v in alt.items():
                 if v is None:
                     os.environ.pop(k, None)
@@ -112,16 +128,27 @@ def main() -> int:
             falle.close()
             server.shutdown()
         leck = any(b"X-Api-Token" in g or b"x-api-token" in g.lower() for g in gesehen)
-        check("W1 kein Token an HTTP_PROXY", not leck, f"Proxy sah {len(gesehen)} Anfrage(n), Token dabei={leck}")
+        check("W1 kein Token an HTTP_PROXY (Worker und MCP-Proxy)", not leck, f"Proxy sah {len(gesehen)} Anfrage(n), Token dabei={leck}")
 
         # W2: zwei parallele Freigaben ergeben 200 und 409, keine Ausnahme
         gate = _neu(tmp)
         _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120})
+        # Wettlauf erzwingen: beide Threads lesen PENDING, erst dann schreiben beide (Senior-Review R5)
         barriere = threading.Barrier(2)
+        original_lesen = gate._lese_ziel_zustand_in_conn
+
+        def lesen_mit_warten(*a, **kw):  # noqa: ANN002, ANN003
+            ergebnis = original_lesen(*a, **kw)
+            try:
+                barriere.wait(timeout=3)
+            except threading.BrokenBarrierError:
+                pass
+            return ergebnis
+
+        gate._lese_ziel_zustand_in_conn = lesen_mit_warten  # type: ignore[method-assign]
         codes: list[object] = []
 
         def klick() -> None:
-            barriere.wait()
             try:
                 codes.append(gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "zwei Tabs offen"})[0])
             except Exception as err:  # noqa: BLE001
@@ -176,7 +203,7 @@ def main() -> int:
         _, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Pause geprüft"})
         c_pause, r_pause = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.pause_campaign", "args": d["final_args"], "ticket": d["ticket"]})
         status_neu = gate.lese_ziel_zustand("alpenblick-hotel", "winter-spa-tirol").get("campaign_status")
-        _, p2 = _vorschlag(gate, "cms.publish_page", {"titel": "Hallo"})
+        _, p2 = _vorschlag(gate, "cms.publish_page", {"slug": "hallo"})
         phantom = False
         if p2.get("proposal_id"):
             _, d2 = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p2["proposal_id"], {"decision": "approve", "notiz": "Seite geprüft"})
@@ -280,12 +307,112 @@ def main() -> int:
 
         # k6: ohne Umgebungsvariablen warnt der Proxy auf stderr
         env = {k: v for k, v in os.environ.items() if not k.startswith("GATE_")}
-        lauf = subprocess.run([sys.executable, "mcp_gate_proxy.py"], input=b"", capture_output=True, env=env, timeout=20)
+        lauf = subprocess.run([sys.executable, str(HIER / "mcp_gate_proxy.py")], input=b"", capture_output=True, env=env, timeout=20, cwd=HIER)
         check("k6 Warnung bei öffentlichem Demo-Token", "Demo-Agent-Token" in lauf.stderr.decode("utf-8", "replace"), "stderr geprüft")
 
         # k7: Fallzahlen sind in den Testläufen gepinnt
-        quelle = Path("eval_check.py").read_text(encoding="utf-8") + Path("demo_connector.py").read_text(encoding="utf-8")
+        quelle = (HIER / "eval_check.py").read_text(encoding="utf-8") + (HIER / "demo_connector.py").read_text(encoding="utf-8")
         check("k7 Fallzahlen 49 und 14 gepinnt", "== 49 else 1" in quelle and "== 14 else 1" in quelle, "Quelltext geprüft")
+
+        # R2: Werkzeug ohne Kampagne hängt nicht am Zustand von skiurlaub-tirol
+        gate = _neu(tmp)
+        _, p = _vorschlag(gate, "cms.publish_page", {"slug": "winter"})
+        gate.simuliere_externe_aenderung("alpenblick-hotel", "skiurlaub-tirol", 999)
+        c_r2, _ = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Seite geprüft"})
+        check("R2 kein Default-Ziel skiurlaub-tirol für Werkzeuge ohne Kampagne", c_r2 == 200, f"Freigabe der Seite nach Budget-Änderung: HTTP {c_r2} (vorher 409)")
+
+        # R3: hängende Freigabe mit abgelaufenem Ticket wird verworfen, nicht ewig angezeigt
+        gate = _neu(tmp)
+        _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 115})
+        gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Worker fiel aus"})
+        verworfen = gate.verwerfe_abgelaufene_freigaben(jetzt_ts=__import__("time").time() + 3600)
+        haengt_noch = [h["proposal_id"] for h in gate_server.liste_haengende_freigaben(gate)]
+        audit_r3 = any(e.get("event") == "approval.expired_unexecuted" for e in gate.lese_audit_log())
+        check("R3 abgelaufene hängende Freigabe wird verworfen und protokolliert",
+              verworfen == [p["proposal_id"]] and not haengt_noch and audit_r3, f"verworfen={verworfen}, hängt noch={haengt_noch}, Audit={audit_r3}")
+
+        # R4: Startseite lädt keine Schrift von Google
+        index = (HIER / "index.html").read_text(encoding="utf-8")
+        check("R4 keine Google-Fonts auf der Startseite", "fonts.googleapis" not in index and "fonts.gstatic" not in index and "fonts/inter-tight" in index, "index.html geprüft")
+
+        # n2: zwei Gate-Instanzen auf derselben Audit-Datei halten die Kette ganz
+        ordner = tmp / "zwei"
+        ordner.mkdir()
+        g1 = FreigabeGate(db_pfad=ordner / "g.sqlite", audit_pfad=ordner / "audit.jsonl")
+        g2 = FreigabeGate(db_pfad=ordner / "g.sqlite", audit_pfad=ordner / "audit.jsonl")
+        for i in range(3):
+            _vorschlag(g1, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 60 + i})
+            _vorschlag(g2, "google_ads.set_budget", {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 60 + i})
+        check("n2 zwei Schreiber, Kette bleibt gültig", g1.pruefe_audit_kette()["gueltig"], str(g1.pruefe_audit_kette().get("fehler", "ok")))
+
+        # k1 per Mock: gesperrte DB beim BEGIN IMMEDIATE zeigt den echten Fehler, nicht "no transaction"
+        import sqlite3 as _sql
+
+        import gate_core
+
+        gate = _neu(tmp)
+        _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 101})
+        _, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Sperr-Test"})
+        echt_connect = gate_core.sqlite3.connect
+
+        class GesperrteVerbindung:
+            def __init__(self, inner):  # noqa: ANN001
+                self._inner = inner
+
+            def execute(self, sql, *a):  # noqa: ANN001, ANN002
+                if sql.strip().upper().startswith("BEGIN IMMEDIATE"):
+                    raise _sql.OperationalError("database is locked")
+                return self._inner.execute(sql, *a)
+
+            def __getattr__(self, name):  # noqa: ANN001
+                return getattr(self._inner, name)
+
+            def __setattr__(self, name, wert):  # noqa: ANN001
+                if name == "_inner":
+                    object.__setattr__(self, name, wert)
+                else:
+                    setattr(self._inner, name, wert)
+
+        gate_core.sqlite3.connect = lambda *a, **kw: GesperrteVerbindung(echt_connect(*a, **kw))  # type: ignore[assignment]
+        try:
+            gate.fuehre_aus(DEMO_REVIEWER_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
+            fehler_k1 = "keine Ausnahme"
+        except Exception as err:  # noqa: BLE001
+            fehler_k1 = str(err)
+        finally:
+            gate_core.sqlite3.connect = echt_connect  # type: ignore[assignment]
+        check("k1 echter Sperrfehler bleibt sichtbar", "locked" in fehler_k1, f"Ausnahme: {fehler_k1}")
+
+        # k2 per Hook: beim Audit-Eintrag ist die Ablehnung schon committet
+        gate = _neu(tmp)
+        _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 102})
+        gesehen_k2: list[str] = []
+        original_log = gate._log_audit
+
+        def log_mit_blick(*a, **kw):  # noqa: ANN002, ANN003
+            if kw.get("event") == "decision.rejected":
+                with _sql.connect(gate.db_pfad, timeout=1) as c2:
+                    gesehen_k2.append(c2.execute("SELECT status FROM proposals WHERE proposal_id = ?", (p["proposal_id"],)).fetchone()[0])
+            return original_log(*a, **kw)
+
+        gate._log_audit = log_mit_blick  # type: ignore[method-assign]
+        gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "reject", "notiz": "zu hoch"})
+        check("k2 Audit erst nach dem Commit", gesehen_k2 == ["REJECTED"], f"Status beim Audit-Eintrag: {gesehen_k2}")
+
+        # n4: /live mit CSP und nosniff
+        gate = _neu(tmp)
+        server = gate_server.erstelle_server(gate, port=0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            antwort = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{server.server_address[1]}/live", timeout=10)
+            csp = antwort.headers.get("Content-Security-Policy", "")
+            nosniff = antwort.headers.get("X-Content-Type-Options", "")
+            html_n4 = antwort.read().decode()
+        finally:
+            server.shutdown()
+        check("n4 /live mit CSP (Script nur per Nonce) und nosniff",
+              "script-src 'nonce-" in csp and nosniff == "nosniff" and "__NONCE__" not in html_n4,
+              f"CSP={csp[:60]}…, nosniff={nosniff}")
 
     bestanden = sum(ergebnisse)
     print(f"\nErgebnis (Review-Funde): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

@@ -129,7 +129,7 @@ def _pruefe_server_risiko_und_auto_approved() -> bool:
         if code_luege != 202 or res_luege.get("outcome") != "PENDING_APPROVAL" or res_luege["risiko"]["stufe"] != 3:
             return False
 
-        # 2. Unbekanntes Werkzeug -> Fail-Closed auf Stufe 3, auch wenn Agent alles False meldet
+        # 2. Unbekanntes Werkzeug -> Fail-Closed mit 400 (kein Schema), auch wenn Agent alles False meldet
         code_unbek, res_unbek = gate.erstelle_proposal(
             DEMO_AGENT_TOKEN,
             {
@@ -146,7 +146,8 @@ def _pruefe_server_risiko_und_auto_approved() -> bool:
                 },
             },
         )
-        if code_unbek != 202 or res_unbek["risiko"]["stufe"] != 3:
+        # Seit Senior-Review R1: unbekanntes Werkzeug wird ganz abgewiesen (400), statt auf Stufe 3 zu landen
+        if code_unbek != 400:
             return False
 
         # 3. Harmloses Stufe-1-Werkzeug liefert ehrlich AUTO_APPROVED (nicht AUTO_EXECUTED), Hochstufung durch Agent bleibt moeglich

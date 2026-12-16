@@ -8,12 +8,16 @@ Endpunkte:
     GET  /live                                  (lokale Live-Freigabe-Ansicht, ohne Token im HTML)
     GET  /v1/live/overview                      (nur REVIEWER_TOKEN: offene Vorschläge, Zielzustand, Audit)
     POST /v1/live/decide                        (nur REVIEWER_TOKEN: Entscheidung + 1x Auto-Worker /v1/execute)
+    POST /v1/live/retry                         (nur REVIEWER_TOKEN: hängende Freigabe erneut ausführen)
+    GET  /fonts/<datei>.woff2                   (feste Liste lokaler Schriften für /live)
     GET  /v1/audit                              (nur REVIEWER_TOKEN)
     GET  /v1/proposals                          (nur REVIEWER_TOKEN: offene Vorschläge)
     GET  /v1/proposals/<proposal_id>/status     (AGENT_TOKEN oder REVIEWER_TOKEN, nie ein Ticket)
     POST /v1/proposals
     POST /v1/proposals/<proposal_id>/decide
     POST /v1/execute
+
+Alle POST-Routen verlangen Content-Type application/json, einen Loopback-Host und keinen fremden Origin.
 
 Die Lese-Routen öffnen SQLite nur im Lesemodus (mode=ro).
 """
@@ -23,6 +27,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import sqlite3
 import sys
 import time
@@ -328,7 +333,7 @@ def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> Non
     print(f"{ton(zeit, '2')}  {ton(str(status_code), farbe)}  {text}", flush=True)
 
 
-def _baue_live_html() -> str:
+def _baue_live_html(nonce: str = "") -> str:
     """Schlanke lokale Live-Freigabe-Seite (ohne eingebettete Tokens, ohne Cookies)."""
     return """<!doctype html>
 <html lang="de">
@@ -336,7 +341,7 @@ def _baue_live_html() -> str:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Freigabe-Gate, live</title>
-  <style>
+  <style nonce="__NONCE__">
     @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/inter-tight-latin-400-normal.woff2) format("woff2"); }
     @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 600 700; font-display: swap; src: url(/fonts/inter-tight-latin-600-normal.woff2) format("woff2"); }
     /* Eine Schrift, ein Blau, viel Luft */
@@ -450,7 +455,7 @@ def _baue_live_html() -> str:
   <footer>Freigabe-Cockpit</footer>
 </main>
 
-<script>
+<script nonce="__NONCE__">
 (() => {
   const STORAGE_KEY = "freigabe_reviewer_token";
   let token = sessionStorage.getItem(STORAGE_KEY) || "";
@@ -716,10 +721,14 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             if os.environ.get("GATE_VERBOSE") == "1":
                 super().log_message(format, *args)
 
-        def _sende_html(self, status_code: int, html: str) -> None:
+        def _sende_html(self, status_code: int, html: str, csp: str | None = None) -> None:
             raw = html.encode("utf-8")
             self.send_response(status_code)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            if csp:
+                self.send_header("Content-Security-Policy", csp)  # Senior-Review n4: zweite Linie hinter esc()
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
@@ -729,6 +738,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status_code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
@@ -773,9 +783,32 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             return None
 
         def do_GET(self) -> None:  # noqa: N802
+            try:
+                self._do_get()
+            except Exception as err:  # noqa: BLE001  Senior-Review n3: auch GET antwortet immer
+                try:
+                    gate._log_audit(
+                        event="http.internal_error",
+                        status_code=500,
+                        akteur_rolle="unbekannt",
+                        akteur_id="unbekannt",
+                        details={"pfad": urlsplit(self.path).path, "grund": type(err).__name__},
+                    )
+                finally:
+                    self._sende_json(500, {"error": "internal_error", "grund": "Interner Fehler."})
+
+        def _do_get(self) -> None:
             pfad = urlsplit(self.path).path
             if pfad == "/live":
-                self._sende_html(200, _baue_live_html())
+                nonce = secrets.token_urlsafe(16)
+                self._sende_html(
+                    200,
+                    _baue_live_html().replace("__NONCE__", nonce),
+                    csp=(
+                        f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; "
+                        "font-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+                    ),
+                )
                 return
             if pfad.startswith("/fonts/") and pfad[len("/fonts/"):] in SCHRIFTEN:
                 # Feste Liste, kein Pfad aus der Anfrage erreicht das Dateisystem
@@ -795,6 +828,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     grund="Live-Uebersicht erfordert ein gültiges Reviewer-Token.",
                 ):
                     return
+                gate.verwerfe_abgelaufene_freigaben()
                 self._sende_json(
                     200,
                     {
@@ -910,6 +944,8 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     return
                 proposal_id = str(daten.get("proposal_id", "")).strip()
                 gefunden = lese_freigabe_ticket(gate, proposal_id) if re.match(r"^[a-zA-Z0-9_-]{1,64}$", proposal_id) else None
+                gate.verwerfe_abgelaufene_freigaben()
+                gefunden = lese_freigabe_ticket(gate, proposal_id) if gefunden else None
                 if not gefunden:
                     self._sende_json(409, {"error": "nothing_to_retry", "grund": "Keine hängende Freigabe mit dieser ID."})
                     return

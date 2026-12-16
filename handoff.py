@@ -124,9 +124,9 @@ def pruefe_ticket(
     """Prüft ein Freigabe-Ticket streng Fail-Closed vor der echten Ausführung.
 
     Rückgabe:
-      {"gültig": True, "status_code": 200, "code": "ok", "grund": "..."}
+      {"gueltig": True, "status_code": 200, "code": "ok", "grund": "..."}
       oder
-      {"gültig": False, "status_code": 403|409|410, "code": "...", "grund": "..."}
+      {"gueltig": False, "status_code": 403|409|410, "code": "...", "grund": "..."}
     """
     if not isinstance(ticket, dict):
         return {
