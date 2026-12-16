@@ -2160,7 +2160,10 @@
     }
     .hero-card h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.05; }
     .hero-card h1, h2.card-title, h2.metrics-title, .brand-title { color: var(--marine); }
-    .hero-card h1 em, .hero-card h1 i { font-style: italic; background: var(--marine-soft); padding: 0 .12em; border-left: 2px solid var(--marine); border-right: 2px solid var(--marine); }
+    .hero-card h1 .h-hell { color: #7085A4; }
+    .hero-card h1 .h-mark { display: inline; padding: 0 .14em; background: var(--marine-soft); border-left: 2px solid var(--marine); border-right: 2px solid var(--marine); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    .hero-card h1 em { font-style: italic; }
+    .hero-eyebrow { letter-spacing: .1em; }
     .shell { background-image: none; }
     .tile-num { font-size: 44px; line-height: 1; }
     h2.card-title { font-size: 26px; line-height: 1.15; }
@@ -3152,7 +3155,7 @@
 
         <section class="hero-card">
           <div class="hero-eyebrow">Arbeitsprobe von Ole Fiegenbaum, Demo mit erfundenen Mandanten</div>
-          <h1>Wenn KI-Agenten liefern, wird das <em>Prüfen</em> zum Engpass</h1>
+          <h1><span class="h-hell">Wenn KI-Agenten liefern,</span><br><span class="h-mark">wird das <em>Prüfen</em> zum Engpass.</span></h1>
           <p class="hero-text">
             Deshalb trennt dieses Cockpit sichere Routine von echten Risiken. Harmlose Aufgaben laufen allein durch und stehen gebündelt im Sammelbericht. Änderungen an Budget oder Kunden brauchen eine bewusste Freigabe. Die 4 Demo-Fälle lassen sich direkt durchklicken.
           </p>

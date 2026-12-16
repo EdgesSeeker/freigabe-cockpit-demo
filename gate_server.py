@@ -318,7 +318,9 @@ def _baue_live_html() -> str:
     header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
     h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(30px, 6vw, 42px); line-height: 1.05; margin: 0; letter-spacing: -0.01em; }
     h1, h2 { color: var(--link); }
-    h1 em { font-style: italic; background: var(--tint); padding: 0 .12em; border-left: 2px solid var(--link); border-right: 2px solid var(--link); }
+    h1 .h-hell { color: #7085A4; }
+    h1 .h-mark { display: inline-block; margin-top: 4px; padding: 0 .14em; background: var(--tint); border-left: 2px solid var(--link); border-right: 2px solid var(--link); }
+    h1 em { font-style: italic; }
     h2 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 28px 0 12px; }
     .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin-bottom: 6px; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 12px; }
@@ -339,9 +341,9 @@ def _baue_live_html() -> str:
     .btn-ghost { background: transparent; color: var(--ink2); border-color: var(--line); }
     .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: .84rem; font-weight: 600; border: 1px solid transparent; white-space: nowrap; }
     .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-    .pill-warn { background: var(--warn-bg); color: var(--warn); }
-    .pill-ok { background: var(--ok-bg); color: var(--ok); }
-    .pill-err { background: var(--err-bg); color: var(--err); }
+    .pill-warn { background: var(--tint); color: var(--link); }
+    .pill-ok { background: var(--link); color: #fff; }
+    .pill-err { background: transparent; color: var(--err); border-color: currentColor; }
     .pill-idle { background: transparent; color: var(--mute); border-color: var(--line); }
     .pill-warn.puls::before { animation: puls 1.4s ease-in-out infinite; }
     .muted { color: var(--mute); font-size: .92rem; }
@@ -360,6 +362,9 @@ def _baue_live_html() -> str:
     th { text-align: left; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding: 6px 0; border-bottom: 1px solid var(--line); }
     td { padding: 10px 0; border-bottom: 1px solid #E8ECF2; vertical-align: baseline; }
     td.r, th.r { text-align: right; }
+    td.wert { font-family: var(--serif); font-size: 24px; color: var(--link); }
+    td .tag { font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--link); }
+    footer { margin-top: 40px; font-weight: 700; font-size: .85rem; color: var(--link); }
     tr.frisch td { animation: frisch 2.4s ease; }
     .karte-neu { animation: rein .45s ease, frischkarte 2.4s ease; }
     .karte-weg { animation: raus .35s ease forwards; }
@@ -380,7 +385,7 @@ def _baue_live_html() -> str:
   <header>
     <div>
       <div class="eyebrow">Lokal auf 127.0.0.1</div>
-      <h1>Freigabe-Gate, <em>live</em></h1>
+      <h1><span class="h-hell">Freigabe-Gate.</span><br><span class="h-mark">Jetzt <em>live</em>.</span></h1>
       <div class="muted" style="margin-top:6px">Vorschläge prüfen, mit Notiz freigeben, einmal automatisch ausführen.</div>
     </div>
     <div class="row">
@@ -414,6 +419,7 @@ def _baue_live_html() -> str:
         <table><thead><tr><th>Status</th><th>Vorschlag</th><th class="r">Budget</th></tr></thead><tbody id="recent-list"></tbody></table></div>
     </div>
   </section>
+  <footer>Freigabe-Cockpit</footer>
 </main>
 
 <script>
@@ -516,7 +522,7 @@ def _baue_live_html() -> str:
       const wert = `${s.daily_budget_eur} ${s.currency || "EUR"}`;
       const frisch = !ersterLauf && bekannteBudgets.has(key) && bekannteBudgets.get(key) !== wert;
       bekannteBudgets.set(key, wert);
-      return `<tr class="${frisch ? "frisch" : ""}"><td><strong>${esc(t.mandant_id)}</strong><br><span class="mono muted">${esc(s.campaign_id || t.resource_key)}</span></td><td class="r"><strong class="num">${esc(wert)}</strong></td></tr>`;
+      return `<tr class="${frisch ? "frisch" : ""}"><td><span class="tag">${esc(t.mandant_id)}</span><br><span class="mono muted">${esc(s.campaign_id || t.resource_key)}</span></td><td class="r wert num">${esc(wert)}</td></tr>`;
     }).join("") || '<tr><td colspan="2" class="muted">Keine Einträge.</td></tr>';
   }
 
@@ -527,7 +533,7 @@ def _baue_live_html() -> str:
       const k = r.proposal_id + ":" + r.status;
       const frisch = !ersterLauf && !bekannteEntscheidungen.has(k);
       bekannteEntscheidungen.add(k);
-      return `<tr class="${frisch ? "frisch" : ""}"><td><span class="pill ${cls}" title="${esc(r.status)}">${esc(STATUS_TEXT[r.status] || r.status)}</span></td><td class="mono">${esc(r.proposal_id)}</td><td class="r num">${val}</td></tr>`;
+      return `<tr class="${frisch ? "frisch" : ""}"><td><span class="pill ${cls}" title="${esc(r.status)}">${esc(STATUS_TEXT[r.status] || r.status)}</span></td><td class="mono">${esc(r.proposal_id)}</td><td class="r wert num" style="font-size:20px">${val}</td></tr>`;
     }).join("") || '<tr><td colspan="3" class="muted">Noch keine Entscheidungen.</td></tr>';
   }
 

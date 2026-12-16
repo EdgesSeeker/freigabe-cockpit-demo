@@ -112,3 +112,5 @@ Neue Testdatei `test_review_funde.py` (6 Prüfungen, auch in CI). Gegen 419ac58 
 | **W5 (Teil)** Worker-Timeout kürzer als SQLite-Lock | 5 s auf 15 s | ohne eigenen Test |
 
 Noch offen: W4 Werkzeug-Dispatcher (pause_campaign, Phantom-Zeilen), W5 Retry nach Worker-Ausfall, W6 Karte nach 409 entsperren, W7 kaputter Anker, W8 Content-Type/Host/Origin-Prüfung, kleine Funde k1 bis k10.
+
+Nachtrag (ganzer TikTok-Post v8): Überschriften zweizeilig, erste Zeile hell `#7085A4`, zweite dunkel auf Markierung. Status-Kapseln marineblau mit weißer Schrift (Ausgeführt), hell (Wartet), umrandet (Abgelehnt). Tabellen: Mandant in gesperrten Versalien, Betrag in Serif. Marke klein und fett unten links auf `/live`.
