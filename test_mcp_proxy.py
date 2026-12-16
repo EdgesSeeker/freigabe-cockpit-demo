@@ -18,6 +18,7 @@ JSON-RPC 2.0 spricht. Geprueft wird (0 externe Pakete):
   M12 Audit-Kette gueltig und enthaelt Ausfuehrung + Replay-Block
   M13 Gate offline -> verstaendlicher JSON-Fehler (Fail-Closed), kein Absturz, nichts ausgefuehrt
   M14 stdout enthielt ausschliesslich JSON-RPC 2.0; Proxy kennt nur das Agent-Token; sauberes Ende
+  M15 /live HTML (ohne Tokens/Cookies), /v1/live/overview (nur Reviewer) und /v1/live/decide + Auto-Worker
 """
 
 from __future__ import annotations
@@ -392,6 +393,62 @@ def laufe_mcp_durchstich() -> int:
                 f"{len(r12.get('eintraege', []))} Eintraege, Kette gueltig={r12.get('kette', {}).get('gueltig')}",
             )
 
+            # M15 /live HTML + /v1/live/overview + /v1/live/decide + Auto-Worker
+            with urllib.request.urlopen(f"{base}/live", timeout=5) as live_resp:
+                live_status = live_resp.status
+                live_ct = live_resp.headers.get("Content-Type", "")
+                live_cookie = live_resp.headers.get("Set-Cookie")
+                live_html = live_resp.read().decode("utf-8")
+
+            s15_p, err15_p, _ = _ergebnis(
+                proxy.werkzeug(
+                    "propose_action",
+                    {
+                        "mandant_id": "bergwerk-sport",
+                        "tool_name": "google_ads.set_budget",
+                        "args": {"campaign_id": "e-bike-sommer", "daily_budget_eur": 95},
+                    },
+                )
+            )
+            prop15_id = str(s15_p.get("proposal_id", ""))
+            c15_ov_no, _ = _http("GET", f"{base}/v1/live/overview")
+            c15_ov_ag, _ = _http("GET", f"{base}/v1/live/overview", token=DEMO_AGENT_TOKEN)
+            c15_ov_ok, r15_ov = _http("GET", f"{base}/v1/live/overview", token=DEMO_REVIEWER_TOKEN)
+            c15_ag, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Agent darf nicht"}, token=DEMO_AGENT_TOKEN)
+            c15_short, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "ok"}, token=DEMO_REVIEWER_TOKEN)
+            c15_ok, r15_ok = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Live-Freigabe fuer E-Bike-Sommer"}, token=DEMO_REVIEWER_TOKEN)
+            c15_dup, r15_dup = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Doppelklick"}, token=DEMO_REVIEWER_TOKEN)
+            s15_st, err15_st, text15_st = _ergebnis(proxy.werkzeug("check_proposal_status", {"proposal_id": prop15_id}))
+            live_ok = (
+                live_status == 200
+                and "text/html" in live_ct
+                and live_cookie is None
+                and DEMO_REVIEWER_TOKEN not in live_html
+                and DEMO_AGENT_TOKEN not in live_html
+                and not err15_p
+                and c15_ov_no == 401
+                and c15_ov_ag == 403
+                and c15_ov_ok == 200
+                and any(p.get("proposal_id") == prop15_id for p in r15_ov.get("proposals", []))
+                and c15_ag == 403
+                and c15_short == 400
+                and c15_ok == 200
+                and r15_ok.get("ausgefuehrt") is True
+                and r15_ok.get("ausfuehrung", {}).get("neuer_zustand", {}).get("daily_budget_eur") == 95
+                and r15_ok.get("kette", {}).get("gueltig") is True
+                and c15_dup == 409
+                and r15_dup.get("entscheidung", {}).get("error") == "already_decided"
+                and not err15_st
+                and s15_st.get("status") == "EXECUTED"
+                and s15_st.get("zielwert_daily_budget_eur") == 95
+                and not _enthaelt_geheimes(text15_st)
+            )
+            check(
+                "M15 /live HTML (ohne Tokens/Cookies), Overview-Auth und Live-Freigabe mit 1x Auto-Worker",
+                live_ok,
+                f"HTML={live_status}, Overview={c15_ov_no}/{c15_ov_ag}/{c15_ov_ok}, Decide={c15_ok} (95 EUR), Doppelklick={c15_dup}",
+            )
+
             # M13 Gate offline -> Fail-Closed
             server.shutdown()
             server.server_close()
@@ -456,7 +513,7 @@ def laufe_mcp_durchstich() -> int:
 
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
     print(f"\nErgebnis (MCP-Proxy + HTTP-Gate): {bestanden}/{len(ergebnisse)} Pruefungen bestanden.")
-    return 0 if bestanden == len(ergebnisse) and len(ergebnisse) == 14 else 1
+    return 0 if bestanden == len(ergebnisse) and len(ergebnisse) == 15 else 1
 
 
 if __name__ == "__main__":

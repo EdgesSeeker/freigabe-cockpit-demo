@@ -9,3 +9,11 @@ Ohne gesetzte Umgebungsvariablen `GATE_AGENT_TOKEN`, `GATE_REVIEWER_TOKEN` und `
 Parallel schreibt `python generate_data.py` das statische JSON für die sofort klickbare Oberfläche `index.html`, ganz ohne offenen API-Schlüssel im Browser.
 Alle Mandanten, Pakete, Zahlen, Vorprüfungs-Laufzeiten und 30-Tage-Protokoll-Einträge in dieser Demo sind vollständig erfunden, und die vier Cockpit-Kennzahlen werden direkt aus diesem Demo-Protokoll berechnet.
 Wie ich vor der ersten Zeile Code gedacht und entschieden habe, habe ich kurz in [docs/BAUWEG.md](docs/BAUWEG.md) aufgeschrieben.
+
+## Lokal mit echtem Agenten testen (MCP + `/live`)
+
+1. Gate starten: `python gate_server.py` (läuft lokal auf `http://127.0.0.1:8787`).
+2. Live-Freigabe im Browser öffnen: `http://127.0.0.1:8787/live` und das Demo-Reviewer-Token (`demo-reviewer-approver-token-99`) eingeben.
+3. MCP-Proxy (`mcp_gate_proxy.py`, nur `AGENT_TOKEN`, 100 % Standardbibliothek) in Claude Code einhängen:
+   `claude mcp add freigabe-gate -- python mcp_gate_proxy.py`
+4. Im Agenten eine Budget-Änderung vorschlagen lassen (z. B. `alpenblick-hotel` / `skiurlaub-tirol` auf `120` EUR) → Karte erscheint unter `/live` → nach Pflicht-Notiz und Klick führt der Python-Worker das Ticket einmalig aus (`python test_mcp_proxy.py` prüft diesen Durchstich automatisch).

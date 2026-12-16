@@ -5,6 +5,9 @@ Start lokal ohne pip install:
 
 Endpunkte:
     GET  /health
+    GET  /live                                  (lokale Live-Freigabe-Ansicht, ohne Token im HTML, V5)
+    GET  /v1/live/overview                      (nur REVIEWER_TOKEN: offene Vorschlaege, Zielzustand, Audit, V5)
+    POST /v1/live/decide                        (nur REVIEWER_TOKEN: Entscheidung + 1x Auto-Worker /v1/execute, V5)
     GET  /v1/audit                              (nur REVIEWER_TOKEN)
     GET  /v1/proposals                          (nur REVIEWER_TOKEN: offene Vorschlaege, V5)
     GET  /v1/proposals/<proposal_id>/status     (AGENT_TOKEN oder REVIEWER_TOKEN, nie ein Ticket, V5)
@@ -23,6 +26,8 @@ import os
 import re
 import sqlite3
 import time
+import urllib.error
+import urllib.request
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -142,6 +147,362 @@ def lese_proposal_status(
     return ergebnis
 
 
+def liste_ziel_zustaende(gate: FreigabeGate) -> list[dict[str, Any]]:
+    """Liest die aktuellen simulierten Zielzustaende aus SQLite (strictly read-only)."""
+    with _lese_verbindung(gate) as conn:
+        rows = conn.execute(
+            "SELECT resource_key, mandant_id, state_json, updated_at FROM target_state ORDER BY resource_key ASC"
+        ).fetchall()
+    return [
+        {
+            "resource_key": r["resource_key"],
+            "mandant_id": r["mandant_id"],
+            "state": json.loads(r["state_json"]),
+            "updated_at": int(r["updated_at"]),
+        }
+        for r in rows
+    ]
+
+
+def liste_letzte_entscheidungen(gate: FreigabeGate, *, limit: int = 8, jetzt_ts: float | None = None) -> list[dict[str, Any]]:
+    """Liest die juengsten abgeschlossenen/abgelaufenen Vorschlaege (ohne Tickets)."""
+    jetzt = int(time.time() if jetzt_ts is None else jetzt_ts)
+    with _lese_verbindung(gate) as conn:
+        rows = conn.execute(
+            """
+            SELECT p.proposal_id, p.mandant_id, p.tool_name, p.args_json, p.stufe, p.status,
+                   p.created_at, p.proposal_expires_at, a.final_args_json, a.notiz, a.decided_at
+            FROM proposals p
+            LEFT JOIN approvals a ON a.proposal_id = p.proposal_id
+            WHERE p.status != 'PENDING_APPROVAL' OR p.proposal_expires_at < ?
+            ORDER BY COALESCE(a.decided_at, p.created_at) DESC, p.proposal_id DESC
+            LIMIT ?
+            """,
+            (jetzt, limit),
+        ).fetchall()
+    eintraege: list[dict[str, Any]] = []
+    for r in rows:
+        status = _anzeige_status(str(r["status"]), int(r["proposal_expires_at"]), jetzt)
+        args = json.loads(r["final_args_json"]) if r["final_args_json"] else json.loads(r["args_json"])
+        eintraege.append(
+            {
+                "proposal_id": r["proposal_id"],
+                "mandant_id": r["mandant_id"],
+                "tool_name": r["tool_name"],
+                "args": args,
+                "stufe": int(r["stufe"]),
+                "status": status,
+                "notiz": r["notiz"] or "",
+                "decided_at": int(r["decided_at"]) if r["decided_at"] is not None else int(r["created_at"]),
+            }
+        )
+    return eintraege
+
+
+# ---------------------------------------------------------------------------
+# V5: Fester Python-Auto-Worker (0 KI nach dem Freigabe-Klick)
+# ---------------------------------------------------------------------------
+
+def worker_fuehre_ticket_aus(
+    *,
+    server_port: int,
+    token: str,
+    ticket: dict[str, Any],
+    final_args: dict[str, Any],
+) -> tuple[int, dict[str, Any]]:
+    """Uebergibt das frisch erzeugte HMAC-Ticket einmalig an POST /v1/execute."""
+    payload = json.dumps(
+        {
+            "mandant_id": ticket["mandant_id"],
+            "tool_name": ticket["tool_name"],
+            "args": final_args,
+            "ticket": ticket,
+        },
+        ensure_ascii=False,
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{server_port}/v1/execute",
+        data=payload,
+        headers={"Content-Type": "application/json; charset=utf-8", "X-Api-Token": token},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8")
+        return err.code, json.loads(raw) if raw else {"error": "execute_failed"}
+
+
+def _baue_live_html() -> str:
+    """Schlanke lokale Live-Freigabe-Seite (ohne eingebettete Tokens, ohne Cookies)."""
+    return """<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Freigabe-Gate · Live</title>
+  <style>
+    :root { color-scheme: light; --bg:#f6f7f9; --card:#ffffff; --line:#d8dee6; --ink:#17202a; --muted:#5c6b7a; --accent:#0f5cc0; --ok:#146c43; --ok-bg:#eaf7ef; --warn:#9a5b00; --warn-bg:#fff6e5; --err:#b42318; --err-bg:#fef3f2; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+    main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    h1 { font-size: 1.3rem; margin: 0; }
+    h2 { font-size: 1rem; margin: 22px 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .between { justify-content: space-between; }
+    input[type=password], textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; font: inherit; background: #fff; }
+    textarea { min-height: 58px; resize: vertical; margin-top: 8px; }
+    button { border: 1px solid transparent; border-radius: 7px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-approve { background: var(--ok); color: #fff; }
+    .btn-reject { background: #fff; color: var(--err); border-color: #f0b4ae; }
+    .btn-ghost { background: #fff; color: var(--ink); border-color: var(--line); }
+    .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .82rem; font-weight: 600; }
+    .pill-warn { background: var(--warn-bg); color: var(--warn); }
+    .pill-ok { background: var(--ok-bg); color: var(--ok); }
+    .pill-err { background: var(--err-bg); color: var(--err); }
+    .muted { color: var(--muted); font-size: .9rem; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .86rem; }
+    .diff { background: #f8fafc; border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; margin: 10px 0; }
+    .banner { padding: 11px 14px; border-radius: 8px; margin-bottom: 14px; font-weight: 600; display: none; }
+    .banner.ok { display: block; background: var(--ok-bg); color: var(--ok); border: 1px solid #b7e4c7; }
+    .banner.err { display: block; background: var(--err-bg); color: var(--err); border: 1px solid #f5c2c0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Freigabe-Gate · Lokale Live-Ansicht</h1>
+      <div class="muted">127.0.0.1 · Vorschlaege pruefen, mit Pflicht-Notiz freigeben, 1x automatisch ausfuehren</div>
+    </div>
+    <div class="row">
+      <span id="audit-pill" class="pill pill-warn">Nicht verbunden</span>
+      <button id="refresh-btn" class="btn-ghost" type="button">Aktualisieren</button>
+    </div>
+  </header>
+
+  <section class="card" id="auth-card">
+    <div class="row between">
+      <strong>Reviewer-Token (nur im Tab-Speicher, kein Cookie)</strong>
+      <button id="logout-btn" class="btn-ghost" type="button" style="display:none">Token loeschen</button>
+    </div>
+    <form id="token-form" class="row" style="margin-top:8px">
+      <div style="flex:1 1 280px"><input id="token-input" type="password" autocomplete="off" placeholder="REVIEWER_TOKEN eingeben (z. B. aus Terminal / Demo-Doku)" /></div>
+      <button class="btn-primary" type="submit">Verbinden</button>
+    </form>
+  </section>
+
+  <div id="banner" class="banner" role="status"></div>
+
+  <section id="live-area" style="display:none">
+    <h2>Offene Vorschlaege (<span id="open-count">0</span>)</h2>
+    <div id="proposals-list"></div>
+
+    <h2>Zielsystem (SQLite target_state) &amp; Verlauf</h2>
+    <div class="grid">
+      <div class="card"><strong>Aktuelle Kampagnen-Budgets</strong><div id="targets-list" style="margin-top:8px"></div></div>
+      <div class="card"><strong>Letzte Entscheidungen</strong><div id="recent-list" style="margin-top:8px"></div></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const STORAGE_KEY = "freigabe_reviewer_token";
+  let token = sessionStorage.getItem(STORAGE_KEY) || "";
+  let timerId = null;
+  const notizen = new Map();
+  const beschaeftigt = new Set();
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+
+  function zeigeBanner(text, ok) {
+    const el = $("banner");
+    el.textContent = text;
+    el.className = "banner " + (ok ? "ok" : "err");
+  }
+
+  function formatZeit(ts) {
+    if (!ts) return "-";
+    return new Date(ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  async function api(pfad, optionen = {}) {
+    const res = await fetch(pfad, {
+      ...optionen,
+      headers: { "Content-Type": "application/json", "X-Api-Token": token, ...(optionen.headers || {}) },
+    });
+    const daten = await res.json().catch(() => ({}));
+    return { status: res.status, daten };
+  }
+
+  function baueKarte(p) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.dataset.proposalId = p.proposal_id;
+    const vo = p.validate_only || {};
+    const diffText = (vo.alt_budget_eur !== undefined && vo.neu_budget_eur !== undefined)
+      ? `${esc(p.args?.campaign_id || "")}: ${esc(vo.alt_budget_eur)} EUR &rarr; <strong>${esc(vo.neu_budget_eur)} EUR</strong> (${esc(vo.aenderung_pct)} %)`
+      : `<span class="mono">${esc(JSON.stringify(p.args || {}))}</span>`;
+
+    card.innerHTML = `
+      <div class="row between">
+        <div><strong>${esc(p.mandant_id)}</strong> &middot; <span class="mono">${esc(p.tool_name)}</span></div>
+        <span class="pill pill-warn">Stufe ${esc(p.stufe)} &middot; Pflicht-Notiz</span>
+      </div>
+      <div class="muted" style="margin-top:4px">ID <span class="mono">${esc(p.proposal_id)}</span> &middot; Agent <span class="mono">${esc(p.agent_id)}</span> &middot; laeuft ab ${esc(formatZeit(p.proposal_expires_at))}</div>
+      <div class="diff">${diffText}</div>
+      <label class="muted" for="notiz-${esc(p.proposal_id)}">Freigabe-Begruendung (Pflicht-Notiz bei Stufe 3)</label>
+      <textarea id="notiz-${esc(p.proposal_id)}" placeholder="Kurze Begruendung eingeben..."></textarea>
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="btn-approve" data-act="approve">Freigeben &amp; 1x ausfuehren</button>
+        <button type="button" class="btn-reject" data-act="reject">Ablehnen</button>
+      </div>
+    `;
+    const ta = card.querySelector("textarea");
+    ta.value = notizen.get(p.proposal_id) || "";
+    ta.addEventListener("input", () => notizen.set(p.proposal_id, ta.value));
+    card.querySelectorAll("button[data-act]").forEach((btn) => {
+      btn.addEventListener("click", () => entscheide(p.proposal_id, btn.dataset.act, card));
+    });
+    return card;
+  }
+
+  function renderOffene(proposals) {
+    $("open-count").textContent = String(proposals.length);
+    const list = $("proposals-list");
+    if (!proposals.length) {
+      list.innerHTML = '<div class="card muted">Keine offenen Vorschlaege. Sobald Claude Code einen Vorschlag einreicht, erscheint er hier.</div>';
+      return;
+    }
+    const neueIds = new Set(proposals.map((p) => p.proposal_id));
+    Array.from(list.children).forEach((el) => {
+      if (!el.dataset?.proposalId || !neueIds.has(el.dataset.proposalId)) el.remove();
+    });
+    const vorhanden = new Map(Array.from(list.children).map((el) => [el.dataset.proposalId, el]));
+    proposals.forEach((p) => {
+      if (!vorhanden.has(p.proposal_id)) list.appendChild(baueKarte(p));
+    });
+  }
+
+  function renderZiele(targets) {
+    $("targets-list").innerHTML = targets.map((t) => {
+      const s = t.state || {};
+      return `<div style="padding:4px 0;border-bottom:1px solid #eef2f6"><strong>${esc(t.mandant_id)}</strong> / <span class="mono">${esc(s.campaign_id || t.resource_key)}</span>: <strong>${esc(s.daily_budget_eur)} ${esc(s.currency || "EUR")}</strong> <span class="muted">(${esc(s.campaign_status)})</span></div>`;
+    }).join("") || '<span class="muted">Keine Eintraege.</span>';
+  }
+
+  function renderLetzte(items) {
+    $("recent-list").innerHTML = items.map((r) => {
+      const cls = r.status === "EXECUTED" ? "pill-ok" : (r.status === "REJECTED" || r.status === "EXPIRED" ? "pill-err" : "pill-warn");
+      const val = r.args?.daily_budget_eur !== undefined ? `${esc(r.args.daily_budget_eur)} EUR` : "";
+      return `<div style="padding:4px 0;border-bottom:1px solid #eef2f6"><span class="pill ${cls}">${esc(r.status)}</span> <span class="mono">${esc(r.proposal_id)}</span> ${val}</div>`;
+    }).join("") || '<span class="muted">Noch keine Entscheidungen.</span>';
+  }
+
+  async function ladeAlles() {
+    if (!token) return;
+    const { status, daten } = await api("/v1/live/overview");
+    if (status === 401 || status === 403) {
+      sessionStorage.removeItem(STORAGE_KEY);
+      token = "";
+      aktualisiereAuthUI();
+      zeigeBanner(daten.grund || "Token abgelehnt.", false);
+      return;
+    }
+    if (status !== 200) {
+      zeigeBanner("Fehler beim Laden der Live-Ansicht.", false);
+      return;
+    }
+    const kette = daten.kette || {};
+    const pill = $("audit-pill");
+    pill.textContent = kette.gueltig ? `Audit-Kette gueltig (${kette.eintraege || 0})` : "Audit-Kette FEHLER";
+    pill.className = "pill " + (kette.gueltig ? "pill-ok" : "pill-err");
+
+    renderOffene(daten.proposals || []);
+    renderZiele(daten.ziel_zustaende || []);
+    renderLetzte(daten.letzte || []);
+  }
+
+  async function entscheide(proposalId, decision, card) {
+    if (beschaeftigt.has(proposalId)) return;
+    beschaeftigt.add(proposalId);
+    const buttons = card.querySelectorAll("button[data-act]");
+    buttons.forEach((b) => { b.disabled = true; });
+    try {
+      const notiz = (notizen.get(proposalId) || "").trim();
+      const { status, daten } = await api("/v1/live/decide", {
+        method: "POST",
+        body: JSON.stringify({ proposal_id: proposalId, decision, notiz }),
+      });
+      if (status === 200 && daten.ausgefuehrt) {
+        const neu = daten.ausfuehrung?.neuer_zustand?.daily_budget_eur;
+        const ketteOk = daten.kette?.gueltig ? "Audit-Kette gueltig" : "Audit-Kette UNGUELTIG";
+        notizen.delete(proposalId);
+        zeigeBanner(`Ausgefuehrt${neu !== undefined ? ` (${neu} EUR)` : ""} · ${ketteOk}`, true);
+      } else if (status === 200 && daten.entscheidung?.status === "REJECTED") {
+        notizen.delete(proposalId);
+        zeigeBanner(`Vorschlag ${proposalId} abgelehnt und dauerhaft gesperrt.`, true);
+      } else {
+        const grund = daten.entscheidung?.grund || daten.ausfuehrung?.grund || daten.grund || `HTTP ${status}`;
+        zeigeBanner(`Abgewiesen: ${grund}`, false);
+        if (status < 409) buttons.forEach((b) => { b.disabled = false; });
+      }
+      await ladeAlles();
+    } finally {
+      beschaeftigt.delete(proposalId);
+    }
+  }
+
+  function aktualisiereAuthUI() {
+    const aktiv = Boolean(token);
+    $("live-area").style.display = aktiv ? "block" : "none";
+    $("token-form").style.display = aktiv ? "none" : "flex";
+    $("logout-btn").style.display = aktiv ? "inline-block" : "none";
+    if (!aktiv) {
+      $("audit-pill").textContent = "Nicht verbunden";
+      $("audit-pill").className = "pill pill-warn";
+      if (timerId) { clearInterval(timerId); timerId = null; }
+    } else if (!timerId) {
+      timerId = setInterval(ladeAlles, 2000);
+    }
+  }
+
+  $("token-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const val = $("token-input").value.trim();
+    if (!val) return;
+    token = val;
+    sessionStorage.setItem(STORAGE_KEY, token);
+    $("token-input").value = "";
+    $("banner").className = "banner";
+    aktualisiereAuthUI();
+    await ladeAlles();
+  });
+
+  $("logout-btn").addEventListener("click", () => {
+    sessionStorage.removeItem(STORAGE_KEY);
+    token = "";
+    aktualisiereAuthUI();
+  });
+
+  $("refresh-btn").addEventListener("click", ladeAlles);
+  aktualisiereAuthUI();
+  if (token) ladeAlles();
+})();
+</script>
+</body>
+</html>
+"""
+
+
 def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 8787) -> ThreadingHTTPServer:
     """Erstellt einen ThreadingHTTPServer, der direkt mit dem uebergebenen FreigabeGate spricht."""
 
@@ -150,6 +511,15 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             # Ruhige Ausgabe bei automatisierten Durchlaeufen
             if os.environ.get("GATE_VERBOSE") == "1":
                 super().log_message(format, *args)
+
+        def _sende_html(self, status_code: int, html: str) -> None:
+            raw = html.encode("utf-8")
+            self.send_response(status_code)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
 
         def _sende_json(self, status_code: int, payload: dict[str, Any]) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -195,6 +565,27 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
 
         def do_GET(self) -> None:  # noqa: N802
             pfad = urlsplit(self.path).path
+            if pfad == "/live":
+                self._sende_html(200, _baue_live_html())
+                return
+            if pfad == "/v1/live/overview":
+                if not self._rolle_oder_abweisen(
+                    event_prefix="live.overview",
+                    pfad=pfad,
+                    erlaubte_rollen=("reviewer",),
+                    grund="Live-Uebersicht erfordert ein gueltiges Reviewer-Token.",
+                ):
+                    return
+                self._sende_json(
+                    200,
+                    {
+                        "proposals": liste_offene_proposals(gate),
+                        "ziel_zustaende": liste_ziel_zustaende(gate),
+                        "letzte": liste_letzte_entscheidungen(gate),
+                        "kette": gate.pruefe_audit_kette(),
+                    },
+                )
+                return
             if pfad == "/v1/proposals":
                 if not self._rolle_oder_abweisen(
                     event_prefix="proposals.list",
@@ -255,6 +646,45 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     details={"pfad": self.path, "grund": fehler or "Ungueltiger Request-Body."},
                 )
                 self._sende_json(400, {"error": "invalid_json", "grund": fehler})
+                return
+
+            if self.path == "/v1/live/decide":
+                proposal_id = str(daten.get("proposal_id", "")).strip()
+                if not re.match(r"^[a-zA-Z0-9_-]{1,64}$", proposal_id):
+                    self._sende_json(400, {"error": "bad_request", "grund": "Ungueltige proposal_id."})
+                    return
+                code, decide_res = gate.entscheide_proposal(token, proposal_id, daten)
+                if code != 200 or decide_res.get("status") != "APPROVED" or not decide_res.get("ticket"):
+                    self._sende_json(
+                        code,
+                        {
+                            "entscheidung": decide_res,
+                            "ausgefuehrt": False,
+                            "kette": gate.pruefe_audit_kette(),
+                        },
+                    )
+                    return
+                # Fester, deterministischer Python-Worker fuehrt das versiegelte Ticket 1x ueber POST /v1/execute aus
+                server_port = int(self.server.server_address[1])
+                exec_code, exec_res = worker_fuehre_ticket_aus(
+                    server_port=server_port,
+                    token=token or "",
+                    ticket=decide_res["ticket"],
+                    final_args=decide_res["final_args"],
+                )
+                self._sende_json(
+                    exec_code,
+                    {
+                        "entscheidung": {
+                            "status": decide_res["status"],
+                            "editiert": decide_res.get("editiert", False),
+                            "final_args": decide_res.get("final_args"),
+                        },
+                        "ausfuehrung": exec_res,
+                        "ausgefuehrt": exec_code == 200,
+                        "kette": gate.pruefe_audit_kette(),
+                    },
+                )
                 return
 
             if self.path == "/v1/proposals":
