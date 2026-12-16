@@ -93,3 +93,18 @@ Vier Funde, alle behoben: Pflicht-Begründung galt im Browser fälschlich auch f
 3. Restliche ASCII-Umlaute in Docstrings und Code-Kommentaren (liest kein Nutzer, nur Entwickler).
 4. `index.html` ebenfalls mit lokalen Schriften ausliefern (auf GitHub Pages heute noch Google Fonts).
 5. „Pflicht-Notiz“ in `index.html` auf „Begründung“ vereinheitlichen, wenn Ole zustimmt.
+
+## Farbwechsel nach Oles Rückmeldung
+
+Papierton gefiel nicht. Zurück zu Weiß mit Marineblau (`#24426B`) als einziger Akzentfarbe. Schriften (Instrument Serif, Inter Tight) bleiben. Orientierung am neuen TikTok-Post steht noch aus, Bild fehlt mir.
+
+## Review-Funde (Senior-Review 419ac58)
+
+Eingebaut:
+- **K1** Ablehnungs-Sperre umgehbar: festes Argument-Schema je Werkzeug in `rules.py` (`WERKZEUG_ARG_SCHEMA`), Zusatzfelder geben 400, Texte werden vor dem Hash getrimmt. Gilt auch für `edited_args`.
+- **K2** Fehlende `campaign_id` fiel still auf `skiurlaub-tirol`: für `google_ads.*` jetzt Pflichtfeld (400).
+- **W1** Tokens über `HTTP_PROXY`: Gate-Worker und MCP-Proxy öffnen Verbindungen ohne Proxy.
+- **W3** Nicht-ASCII-Signatur ließ Execute abstürzen: Vergleich als Bytes.
+- **W5 (Teil)** Worker-Timeout von 5 auf 15 s (über dem 10-s-SQLite-Lock).
+
+Offen, noch nicht im Code: Regressionstests für K1/K2/W1/W3 (Test zuerst rot), W2 paralleles decide (409 statt IntegrityError), W4 Werkzeug-Dispatcher, W5 Retry nach Worker-Ausfall, W6 Karte nach 409 entsperren, W7 kaputter Anker, W8 Content-Type/Host/Origin-Prüfung, k1 bis k10.

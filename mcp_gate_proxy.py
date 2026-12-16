@@ -38,6 +38,7 @@ import uuid
 from typing import Any, BinaryIO
 from urllib.parse import urlsplit
 
+
 SERVER_NAME = "freigabe-gate-proxy"
 SERVER_VERSION = "0.1.0"
 STANDARD_GATE_URL = "http://127.0.0.1:8787"
@@ -68,6 +69,8 @@ INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
 
 log = logging.getLogger(SERVER_NAME)
+# Nie über HTTP_PROXY: das Agent-Token bleibt auf Loopback (Senior-Review W1)
+_OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 TOOLS: list[dict[str, Any]] = [
@@ -172,7 +175,7 @@ class GateClient:
             headers["Content-Type"] = "application/json; charset=utf-8"
         req = urllib.request.Request(self.basis_url + pfad, data=raw, headers=headers, method=methode)
         try:
-            with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_SEKUNDEN) as resp:
+            with _OHNE_PROXY.open(req, timeout=HTTP_TIMEOUT_SEKUNDEN) as resp:
                 status, body = resp.status, resp.read()
         except urllib.error.HTTPError as err:
             status, body = err.code, err.read()

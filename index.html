@@ -10,23 +10,23 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      /* Papier, Tinte, ein Akzent: gleiche Hand wie ole-fiegenbaum.vercel.app */
-      --bg-canvas: #F4F1EA;
-      --bg-card: #FBF9F4;
-      --bg-surface: #EEE9DF;
+      /* Weiß mit Marineblau, ein Akzent */
+      --bg-canvas: #F5F7FA;
+      --bg-card: #FFFFFF;
+      --bg-surface: #EEF2F7;
 
-      /* Name bleibt aus Kompatibilität, Farbe ist jetzt das klickbare Apricot (4,7:1 auf Papier) */
-      --marine: #A9541F;
-      --marine-hover: #8C4416;
-      --marine-soft: #F6DCC6;
-      --apricot: #E8A877;
+      /* Marineblau für alles Klickbare */
+      --marine: #24426B;
+      --marine-hover: #1C3557;
+      --marine-soft: #E8EFF7;
+      --apricot: #8FB3E0;
 
-      --text-primary: #141414;
-      --text-secondary: #3A3834;
-      --text-tertiary: #6F6A62;
+      --text-primary: #141A24;
+      --text-secondary: #46505F;
+      --text-tertiary: #6B7685;
 
-      --border-subtle: #E6E0D4;
-      --border-default: #D9D3C7;
+      --border-subtle: #E8ECF2;
+      --border-default: #D5DCE6;
 
       /* Status als ruhige Marken statt Ampel */
       --ok: #3F6B45;
@@ -655,7 +655,7 @@
     }
 
     .fact-expand-box {
-      background: #F7F4EE;
+      background: #F8FAFC;
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-sm);
       padding: 11px 14px;
@@ -702,7 +702,7 @@
     .diff-body {
       max-height: 240px;
       overflow-y: auto;
-      background: #F7F4EE;
+      background: #F8FAFC;
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-sm);
       margin: 0;
@@ -743,7 +743,7 @@
     }
 
     .gate-result-box {
-      background: #F7F4EE;
+      background: #F8FAFC;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-md);
       padding: 14px 16px;
@@ -930,7 +930,7 @@
 
     .observe-ready-banner {
       padding: 14px 16px;
-      background: #F7F4EE;
+      background: #F8FAFC;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-md);
       display: flex;
@@ -975,15 +975,15 @@
     .btn-compact:hover:not(:disabled) { background: var(--marine-hover); }
     .btn-compact:active:not(:disabled) { transform: scale(0.985); }
     .btn-compact:disabled {
-      background: #D9D3C7;
-      color: #8F887D;
+      background: #D5DCE6;
+      color: #98A2B3;
       cursor: not-allowed;
     }
 
     /* Auflage-Eingabefeld für Stufe-2-Karten */
     .auflage-box {
       display: none;
-      background: #F7F4EE;
+      background: #F8FAFC;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-md);
       padding: 14px 16px;
@@ -1028,7 +1028,7 @@
     }
 
     .list-row.tripped {
-      background: #FBF4F1;
+      background: #FFF9F9;
     }
 
     .routine-footer {
@@ -1272,7 +1272,7 @@
     }
 
     .pr-panel {
-      background: #F7F4EE;
+      background: #F8FAFC;
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-sm);
       overflow: hidden;
@@ -1296,7 +1296,7 @@
       gap: 8px 14px;
       flex-wrap: wrap;
       padding: 8px 14px;
-      background: #F4EFE6;
+      background: #F4F7FB;
       border-bottom: 1px solid var(--border-subtle);
       font-size: 12px;
       color: var(--text-secondary);
@@ -1380,7 +1380,7 @@
     }
 
     .pr-avatar.au { background: var(--marine-soft); color: var(--marine); }
-    .pr-avatar.ag { background: #F6DCC6; color: #8C4416; }
+    .pr-avatar.ag { background: #E8EFF7; color: #1C3557; }
     .pr-avatar.ga { background: var(--ok-soft); color: var(--ok); }
     .pr-avatar.zp { background: var(--warn-soft); color: var(--warn); }
     .pr-avatar.me { background: var(--marine); color: #FFFFFF; }
@@ -1589,7 +1589,7 @@
 
     .report-box {
       display: none;
-      background: #F7F4EE;
+      background: #F8FAFC;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-sm);
       padding: 14px 16px;
@@ -1616,7 +1616,7 @@
     /* Helles GitHub-Diff */
     .diff-box {
       display: none;
-      background: #F7F4EE;
+      background: #F8FAFC;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-sm);
       overflow: hidden;
@@ -1648,7 +1648,7 @@
     .webhook-box {
       display: none;
       margin-top: 10px;
-      background: #F7F4EE;
+      background: #F8FAFC;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-sm);
       padding: 10px 12px;
@@ -1804,8 +1804,8 @@
     }
 
     .btn-primary:disabled {
-      background: #D9D3C7;
-      color: #8F887D;
+      background: #D5DCE6;
+      color: #98A2B3;
       cursor: not-allowed;
     }
 
@@ -1844,7 +1844,7 @@
 
     .loop-inner {
       border: 1px solid rgba(36, 66, 107, 0.18);
-      background: #F4EFE6;
+      background: #F4F7FB;
       border-radius: var(--radius-md);
       padding: 16px 18px 18px;
     }
@@ -1878,7 +1878,7 @@
 
     .loop-outer .loop-box {
       border-color: rgba(200, 85, 44, 0.42);
-      background: #FBF4EE;
+      background: #FFF9F6;
     }
 
     .loop-box-title {
@@ -2166,7 +2166,7 @@
     .brand-title { font-size: 22px; }
     table, .mono, td, .metric-value, .tile-num, [class*="num"], [class*="eur"] { font-variant-numeric: tabular-nums; }
     th { font-weight: 600; color: var(--text-tertiary); letter-spacing: .02em; }
-    button, .tab, .inline-link, a { -webkit-tap-highlight-color: rgba(169, 84, 31, .15); }
+    button, .tab, .inline-link, a { -webkit-tap-highlight-color: rgba(36, 66, 107, .15); }
     button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--marine); outline-offset: 2px; }
     @media (pointer: coarse) {
       button, .tab, .ghost-btn { min-height: 44px; }
@@ -3878,7 +3878,7 @@
             </div>
 
             <div class="loop-caption">
-              <span><strong>Abb. 1</strong>: Innerer Durchsetzungs-Loop (Apricot) und äußerer Lern-Loop (Grau)</span>
+              <span><strong>Abb. 1</strong>: Innerer Durchsetzungs-Loop (Marineblau) und äußerer Lern-Loop (Grau)</span>
               <span>Direkt aus dem Code (0 externe Pakete)</span>
             </div>
           </article>

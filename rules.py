@@ -64,6 +64,42 @@ WERKZEUG_RISIKO_TABELLE: dict[str, dict[str, bool]] = {
 }
 
 
+# Feste Argument-Schemas je Werkzeug (Senior-Review K1/K2): kein Zusatzfeld, keine fehlende Kampagne.
+WERKZEUG_ARG_SCHEMA: dict[str, dict[str, type]] = {
+    "google_ads.set_budget": {"campaign_id": str, "daily_budget_eur": int},
+    "google_ads.pause_campaign": {"campaign_id": str},
+}
+
+
+def _normalisiere_texte(wert: Any) -> Any:
+    """Schneidet Leerzeichen an Texten ab, damit 'Hallo' und 'Hallo ' denselben Inhalts-Hash haben."""
+    if isinstance(wert, str):
+        return wert.strip()
+    if isinstance(wert, list):
+        return [_normalisiere_texte(el) for el in wert]
+    if isinstance(wert, dict):
+        return {k: _normalisiere_texte(v) for k, v in wert.items()}
+    return wert
+
+
+def pruefe_werkzeug_args(tool_name: str, args: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+    """Normalisiert Argumente und prüft sie gegen das Schema des Werkzeugs. Gibt (args, None) oder (None, grund)."""
+    bereinigt = _normalisiere_texte(dict(args))
+    schema = WERKZEUG_ARG_SCHEMA.get(tool_name)
+    if schema is None:
+        return bereinigt, None
+    unbekannt = sorted(set(bereinigt) - set(schema))
+    if unbekannt:
+        return None, f"Unbekannte Felder für {tool_name}: {', '.join(unbekannt)}."
+    for feld, typ in schema.items():
+        wert = bereinigt.get(feld)
+        if wert is None or isinstance(wert, bool) or not isinstance(wert, typ) or (typ is str and not wert):
+            return None, f"Feld '{feld}' fehlt oder hat den falschen Typ ({typ.__name__} erwartet)."
+    if "campaign_id" in bereinigt:
+        bereinigt["campaign_id"] = bereinigt["campaign_id"].lower()
+    return bereinigt, None
+
+
 def bestimme_server_risikofaktoren(
     tool_name: str,
     agent_faktoren: Optional[dict[str, Any]] = None,

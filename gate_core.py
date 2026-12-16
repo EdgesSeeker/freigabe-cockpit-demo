@@ -24,6 +24,7 @@ from typing import Any, Iterator
 
 from handoff import erzeuge_payload_hash, erzeuge_state_witness, kanonisches_json, pruefe_ticket, signiere_ticket
 from rules import (
+    pruefe_werkzeug_args,
     bestimme_server_risikofaktoren,
     bewerte_risiko,
     darf_inhalt_vorgeschlagen_werden,
@@ -463,9 +464,18 @@ class FreigabeGate:
             )
             return 400, {"error": "bad_request", "grund": grund}
 
-        args = dict(raw_args)
-        if "campaign_id" in args and isinstance(args["campaign_id"], str):
-            args["campaign_id"] = args["campaign_id"].strip().lower()
+        args, schema_fehler = pruefe_werkzeug_args(tool_name, raw_args)
+        if schema_fehler or args is None:
+            grund = f"Ungültige Argumente: {schema_fehler}"
+            self._log_audit(
+                event="proposal.rejected_bad_request",
+                status_code=400,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"vorschlag_id": vorschlag_id, "grund": grund},
+                jetzt_ts=now,
+            )
+            return 400, {"error": "bad_request", "grund": grund}
 
         try:
             inhalt_hash = erzeuge_payload_hash(mandant_id, tool_name, args)
@@ -844,9 +854,11 @@ class FreigabeGate:
                     )
                     return 400, {"error": "bad_request", "grund": grund}
                 final_args.update(edited_args)
-                if "campaign_id" in final_args and isinstance(final_args["campaign_id"], str):
-                    final_args["campaign_id"] = final_args["campaign_id"].strip().lower()
                 try:
+                    geprueft, schema_fehler = pruefe_werkzeug_args(prop["tool_name"], final_args)
+                    if schema_fehler or geprueft is None:
+                        raise ValueError(schema_fehler)
+                    final_args = geprueft
                     erzeuge_payload_hash(prop["mandant_id"], prop["tool_name"], final_args)
                 except ValueError as err:
                     grund = f"Ungültige edited_args: {err}"

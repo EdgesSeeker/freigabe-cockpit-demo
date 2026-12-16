@@ -170,7 +170,7 @@ def pruefe_ticket(
             "grund": str(err),
         }
 
-    if not hmac.compare_digest(str(ticket["hmac_signature"]), erwartete_sig):
+    if not hmac.compare_digest(str(ticket["hmac_signature"]).encode("utf-8"), erwartete_sig.encode("utf-8")):
         return {
             "gueltig": False,
             "status_code": 403,
@@ -212,7 +212,7 @@ def pruefe_ticket(
             "grund": str(err),
         }
 
-    if not hmac.compare_digest(laufzeit_hash, str(ticket["payload_hash"])):
+    if not hmac.compare_digest(laufzeit_hash.encode("utf-8"), str(ticket["payload_hash"]).encode("utf-8")):
         return {
             "gueltig": False,
             "status_code": 403,
@@ -222,7 +222,7 @@ def pruefe_ticket(
 
     # 4. State-Witness gegen externe Aenderung im Zielsystem pruefen
     aktueller_witness = erzeuge_state_witness(aktueller_ziel_zustand)
-    if not hmac.compare_digest(aktueller_witness, str(ticket["state_witness_hash"])):
+    if not hmac.compare_digest(aktueller_witness.encode("utf-8"), str(ticket["state_witness_hash"]).encode("utf-8")):
         return {
             "gueltig": False,
             "status_code": 409,

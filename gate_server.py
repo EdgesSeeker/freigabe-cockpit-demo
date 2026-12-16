@@ -35,7 +35,11 @@ from pathlib import Path
 from typing import Any, Iterator
 from urllib.parse import urlsplit
 
+
 from gate_core import DEMO_AGENT_TOKEN, DEMO_HMAC_SECRET, DEMO_REVIEWER_TOKEN, FreigabeGate
+
+# Nie über HTTP_PROXY: Tokens und Tickets bleiben auf Loopback (Senior-Review W1)
+_OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 DECIDE_PATTERN = re.compile(r"^/v1/proposals/([a-zA-Z0-9_-]+)/decide$")
 SCHRIFT_ORDNER = Path(__file__).resolve().parent / "fonts"
@@ -235,7 +239,7 @@ def worker_fuehre_ticket_aus(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=5.0) as resp:
+        with _OHNE_PROXY.open(req, timeout=15.0) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as err:
         # Fachliche Abweisung von /v1/execute (z. B. 409 replay_blocked): Code und Grund durchreichen
@@ -303,8 +307,8 @@ def _baue_live_html() -> str:
     @font-face { font-family: "Instrument Serif"; font-style: italic; font-weight: 400; font-display: swap; src: url(/fonts/instrument-serif-latin-400-italic.woff2) format("woff2"); }
     @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/inter-tight-latin-400-normal.woff2) format("woff2"); }
     @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 600 700; font-display: swap; src: url(/fonts/inter-tight-latin-600-normal.woff2) format("woff2"); }
-    :root { color-scheme: light; --bg:#F4F1EA; --card:#FBF9F4; --line:#D9D3C7; --ink:#141414; --ink2:#3A3834; --mute:#6F6A62;
-      --link:#A9541F; --link-h:#8C4416; --apricot:#E8A877; --tint:#F6DCC6;
+    :root { color-scheme: light; --bg:#F5F7FA; --card:#FFFFFF; --line:#D5DCE6; --ink:#141A24; --ink2:#46505F; --mute:#6B7685;
+      --link:#24426B; --link-h:#1C3557; --apricot:#8FB3E0; --tint:#E8EFF7;
       --ok:#3F6B45; --ok-bg:#E7EDE1; --warn:#7A5A12; --warn-bg:#F1E7CF; --err:#9E2B25; --err-bg:#F6E3DE;
       --sans:"Inter Tight", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; --serif:"Instrument Serif", Georgia, serif;
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -326,8 +330,8 @@ def _baue_live_html() -> str:
     button { min-height: 44px; border: 1px solid transparent; border-radius: 8px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; transition: background .15s, transform .08s; }
     button:active:not(:disabled) { transform: translateY(1px); }
     button:disabled { opacity: .5; cursor: progress; }
-    .btn-primary { background: var(--ink); color: #fff; }
-    .btn-primary:hover { background: var(--ink2); }
+    .btn-primary { background: var(--link); color: #fff; }
+    .btn-primary:hover { background: var(--link-h); }
     .btn-approve { background: var(--link); color: #fff; }
     .btn-approve:hover { background: var(--link-h); }
     .btn-reject { background: transparent; color: var(--err); border-color: var(--line); }
@@ -352,7 +356,7 @@ def _baue_live_html() -> str:
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     th { text-align: left; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding: 6px 0; border-bottom: 1px solid var(--line); }
-    td { padding: 10px 0; border-bottom: 1px solid #E6E0D4; vertical-align: baseline; }
+    td { padding: 10px 0; border-bottom: 1px solid #E8ECF2; vertical-align: baseline; }
     td.r, th.r { text-align: right; }
     tr.frisch td { animation: frisch 2.4s ease; }
     .karte-neu { animation: rein .45s ease, frischkarte 2.4s ease; }
