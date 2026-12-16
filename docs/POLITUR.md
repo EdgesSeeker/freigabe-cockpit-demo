@@ -100,11 +100,15 @@ Papierton gefiel nicht. Zurück zu Weiß mit Marineblau (`#24426B`) als einziger
 
 ## Review-Funde (Senior-Review 419ac58)
 
-Eingebaut:
-- **K1** Ablehnungs-Sperre umgehbar: festes Argument-Schema je Werkzeug in `rules.py` (`WERKZEUG_ARG_SCHEMA`), Zusatzfelder geben 400, Texte werden vor dem Hash getrimmt. Gilt auch für `edited_args`.
-- **K2** Fehlende `campaign_id` fiel still auf `skiurlaub-tirol`: für `google_ads.*` jetzt Pflichtfeld (400).
-- **W1** Tokens über `HTTP_PROXY`: Gate-Worker und MCP-Proxy öffnen Verbindungen ohne Proxy.
-- **W3** Nicht-ASCII-Signatur ließ Execute abstürzen: Vergleich als Bytes.
-- **W5 (Teil)** Worker-Timeout von 5 auf 15 s (über dem 10-s-SQLite-Lock).
+Neue Testdatei `test_review_funde.py` (6 Prüfungen, auch in CI). Gegen 419ac58 gelaufen: 0/6, Exit 1 (rot). Nach den Fixes: 6/6, Exit 0 (grün).
 
-Offen, noch nicht im Code: Regressionstests für K1/K2/W1/W3 (Test zuerst rot), W2 paralleles decide (409 statt IntegrityError), W4 Werkzeug-Dispatcher, W5 Retry nach Worker-Ausfall, W6 Karte nach 409 entsperren, W7 kaputter Anker, W8 Content-Type/Host/Origin-Prüfung, k1 bis k10.
+| Fund | Fix | Test |
+|---|---|---|
+| **K1** Ablehnungs-Sperre mit Zusatzfeld oder Leerzeichen umgehbar | festes Argument-Schema je Google-Ads-Werkzeug in `rules.py` (`WERKZEUG_ARG_SCHEMA`), Zusatzfelder 400, Texte vor dem Hash getrimmt, gilt auch für `edited_args` | K1a, K1b |
+| **K2** fehlende `campaign_id` schrieb still auf `skiurlaub-tirol` | `campaign_id` ist für `google_ads.*` Pflicht (400) | K2 |
+| **W1** Tokens und Ticket gingen an `HTTP_PROXY` | Worker in `gate_server.py` und `mcp_gate_proxy.py` öffnen ohne Proxy | W1 (Fallen-Proxy sieht nichts) |
+| **W2** paralleles decide endete mit IntegrityError | `UPDATE … WHERE status = 'PENDING_APPROVAL'` mit Zeilenprüfung, zweiter Klick bekommt 409 plus Audit | W2 (zwei Threads: 200 und 409) |
+| **W3** Signatur mit Umlaut brach Execute ab | `compare_digest` auf Bytes (Signatur, Payload-Hash, Witness) | W3 (403 statt Absturz) |
+| **W5 (Teil)** Worker-Timeout kürzer als SQLite-Lock | 5 s auf 15 s | ohne eigenen Test |
+
+Noch offen: W4 Werkzeug-Dispatcher (pause_campaign, Phantom-Zeilen), W5 Retry nach Worker-Ausfall, W6 Karte nach 409 entsperren, W7 kaputter Anker, W8 Content-Type/Host/Origin-Prüfung, kleine Funde k1 bis k10.

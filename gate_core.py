@@ -776,7 +776,19 @@ class FreigabeGate:
             original_args = json.loads(prop["args_json"])
 
             if entscheidung == "reject":
-                conn.execute("UPDATE proposals SET status = 'REJECTED' WHERE proposal_id = ?", (proposal_id,))
+                if conn.execute(
+                    "UPDATE proposals SET status = 'REJECTED' WHERE proposal_id = ? AND status = 'PENDING_APPROVAL'", (proposal_id,)
+                ).rowcount != 1:
+                    # Zweiter paralleler Klick (zwei Tabs): sauber 409 mit Audit statt IntegrityError (Senior-Review W2)
+                    self._log_audit(
+                        event="decision.already_decided",
+                        status_code=409,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={"proposal_id": proposal_id, "grund": "Parallel bereits entschieden."},
+                        jetzt_ts=now,
+                    )
+                    return 409, {"error": "already_decided", "grund": "Vorschlag wurde gerade parallel entschieden."}
                 conn.execute(
                     """
                     INSERT INTO approvals (proposal_id, status, entscheidung, notiz, final_args_json, ticket_json, decided_by, decided_at)
@@ -947,7 +959,19 @@ class FreigabeGate:
                 jetzt_ts=now,
             )
 
-            conn.execute("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?", (proposal_id,))
+            if conn.execute(
+                "UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ? AND status = 'PENDING_APPROVAL'", (proposal_id,)
+            ).rowcount != 1:
+                # Zweiter paralleler Klick (zwei Tabs): sauber 409 mit Audit statt IntegrityError (Senior-Review W2)
+                self._log_audit(
+                    event="decision.already_decided",
+                    status_code=409,
+                    akteur_rolle=rolle,
+                    akteur_id=akteur_id,
+                    details={"proposal_id": proposal_id, "grund": "Parallel bereits entschieden."},
+                    jetzt_ts=now,
+                )
+                return 409, {"error": "already_decided", "grund": "Vorschlag wurde gerade parallel entschieden."}
             conn.execute(
                 """
                 INSERT INTO approvals (proposal_id, status, entscheidung, notiz, final_args_json, ticket_json, decided_by, decided_at)
