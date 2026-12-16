@@ -38,6 +38,13 @@ from urllib.parse import urlsplit
 from gate_core import DEMO_AGENT_TOKEN, DEMO_HMAC_SECRET, DEMO_REVIEWER_TOKEN, FreigabeGate
 
 DECIDE_PATTERN = re.compile(r"^/v1/proposals/([a-zA-Z0-9_-]+)/decide$")
+SCHRIFT_ORDNER = Path(__file__).resolve().parent / "fonts"
+SCHRIFTEN = frozenset({
+    "instrument-serif-latin-400-normal.woff2",
+    "instrument-serif-latin-400-italic.woff2",
+    "inter-tight-latin-400-normal.woff2",
+    "inter-tight-latin-600-normal.woff2",
+})
 STATUS_PATTERN = re.compile(r"^/v1/proposals/([a-zA-Z0-9_-]{1,64})/status$")
 
 
@@ -247,6 +254,8 @@ def worker_fuehre_ticket_aus(
 
 def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> None:
     """Eine ruhige, deutsche Zeile je Ereignis im Terminal (nur Ausgabe, keine Logik, keine Geheimnisse)."""
+    if sys.stdout is None:
+        return
     farbig = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
     def ton(text: str, code: str) -> str:
         return f"\033[{code}m{text}\033[0m" if farbig else text
@@ -276,6 +285,8 @@ def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> Non
         return  # der Worker-Aufruf steckt schon in der Zeile von /v1/live/decide
     else:
         text, farbe = f"{pfad}  {payload.get('grund') or payload.get('status') or ''}", "2"
+    # Werte kommen teils vom Agenten: Steuerzeichen raus, damit niemand das Terminal fernsteuert
+    text = re.sub(r"[\x00-\x1f\x7f-\x9f]", "?", str(text))[:200]
     print(f"{ton(zeit, '2')}  {ton(str(status_code), farbe)}  {text}", flush=True)
 
 
@@ -287,10 +298,11 @@ def _baue_live_html() -> str:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Freigabe-Gate, live</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
+    @font-face { font-family: "Instrument Serif"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/instrument-serif-latin-400-normal.woff2) format("woff2"); }
+    @font-face { font-family: "Instrument Serif"; font-style: italic; font-weight: 400; font-display: swap; src: url(/fonts/instrument-serif-latin-400-italic.woff2) format("woff2"); }
+    @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/inter-tight-latin-400-normal.woff2) format("woff2"); }
+    @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 600 700; font-display: swap; src: url(/fonts/inter-tight-latin-600-normal.woff2) format("woff2"); }
     :root { color-scheme: light; --bg:#F4F1EA; --card:#FBF9F4; --line:#D9D3C7; --ink:#141414; --ink2:#3A3834; --mute:#6F6A62;
       --link:#A9541F; --link-h:#8C4416; --apricot:#E8A877; --tint:#F6DCC6;
       --ok:#3F6B45; --ok-bg:#E7EDE1; --warn:#7A5A12; --warn-bg:#F1E7CF; --err:#9E2B25; --err-bg:#F6E3DE;
@@ -466,7 +478,7 @@ def _baue_live_html() -> str:
     ta.value = notizen.get(p.proposal_id) || "";
     ta.addEventListener("input", () => { notizen.set(p.proposal_id, ta.value); ta.classList.remove("fehlt"); });
     card.querySelectorAll("button[data-act]").forEach((btn) => {
-      btn.addEventListener("click", () => entscheide(p.proposal_id, btn.dataset.act, card, btn));
+      btn.addEventListener("click", () => entscheide(p.proposal_id, btn.dataset.act, card, btn, Number(p.stufe)));
     });
     return card;
   }
@@ -538,15 +550,15 @@ def _baue_live_html() -> str:
     ersterLauf = false;
   }
 
-  async function entscheide(proposalId, decision, card, btn) {
+  async function entscheide(proposalId, decision, card, btn, stufe) {
     if (beschaeftigt.has(proposalId)) return;
     const notiz = (notizen.get(proposalId) || "").trim();
     const ta = card.querySelector("textarea");
-    if (decision === "approve" && !notiz) {
+    if (decision === "approve" && stufe >= 3 && notiz.length < 5) {
       // Sofortige Rückmeldung ohne Server-Rundweg; das Gate prüft trotzdem selbst
       ta.classList.remove("fehlt"); void ta.offsetWidth; ta.classList.add("fehlt");
       ta.focus();
-      zeigeBanner("Bitte zuerst eine kurze Begründung eintragen.", false);
+      zeigeBanner("Bitte zuerst eine kurze Begründung eintragen (mindestens 5 Zeichen).", false);
       return;
     }
     beschaeftigt.add(proposalId);
@@ -651,13 +663,16 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
 
         def _sende_json(self, status_code: int, payload: dict[str, Any]) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            if getattr(self.server, "ereignis_log", False) and self.command == "POST":
-                _ereignis_zeile(self.path, status_code, payload)
             self.send_response(status_code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+            if getattr(self.server, "ereignis_log", False) and self.command == "POST":
+                try:
+                    _ereignis_zeile(self.path, status_code, payload)
+                except Exception:  # noqa: BLE001  Anzeige darf die Antwort nie stören
+                    pass
 
         def _lese_json_body(self) -> tuple[dict[str, Any] | None, str | None]:
             try:
@@ -697,6 +712,16 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             pfad = urlsplit(self.path).path
             if pfad == "/live":
                 self._sende_html(200, _baue_live_html())
+                return
+            if pfad.startswith("/fonts/") and pfad[len("/fonts/"):] in SCHRIFTEN:
+                # Feste Liste, kein Pfad aus der Anfrage erreicht das Dateisystem
+                raw = (SCHRIFT_ORDNER / pfad[len("/fonts/"):]).read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "font/woff2")
+                self.send_header("Cache-Control", "max-age=86400")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
                 return
             if pfad == "/v1/live/overview":
                 if not self._rolle_oder_abweisen(

@@ -36,7 +36,7 @@ Offen: `index.html` sagt an einigen Stellen noch „Pflicht-Notiz“ (Stufenbesc
 | Leer, keine Vorschläge | Hinweiskarte | große Serifenzeile „Alles erledigt.“ | ASCII-Text „Vorschlaege“ | neue Leerkarte |
 | Agent reicht ein | Karte erscheint ohne Neuladen | Karte gleitet ein, Apricot-Rahmen leuchtet 2 s nach, Marke „Wartet auf dich, Stufe 3“ pulsiert | Karte erschien hart, im Video leicht zu übersehen | Einblenden plus Leuchten plus Puls |
 | Vorschlag lesen | alter und neuer Wert | alter Wert durchgestrichen und grau, neuer Wert groß in Serif, Prozent mit Komma | Fließtext „80 EUR → 120 EUR (50.0 %)“ | Diff-Zeile |
-| **Freigeben** ohne Begründung | nichts wird gesendet | Feld wackelt kurz, roter Rand, Fokus im Feld, Balken „Bitte zuerst eine kurze Begründung eintragen.“ | Server-Rundweg, Meldung „Abgewiesen: …“ | sofort im Browser, Server prüft weiter selbst |
+| **Freigeben** ohne Begründung (Stufe 3, unter 5 Zeichen) | nichts wird gesendet | Feld wackelt kurz, roter Rand, Fokus im Feld, Balken „Bitte zuerst eine kurze Begründung eintragen.“ | Server-Rundweg, Meldung „Abgewiesen: …“ | sofort im Browser, Server prüft weiter selbst |
 | **Freigeben** mit zu kurzer Begründung | Gate antwortet 400 | roter Balken mit Grund, Knöpfe wieder aktiv | gleich | Text „Nicht ausgeführt: …“ |
 | **Freigeben** richtig | Freigabe, Worker führt einmal aus | Knopf zeigt sofort „Wird ausgeführt …“, beide Knöpfe gesperrt, Karte blendet aus, grüner Balken blitzt „Ausgeführt: neues Budget 120 EUR. Audit-Kette gültig.“, Zeile im Zielsystem leuchtet Apricot, neue Zeile in „Letzte Entscheidungen“ leuchtet | nur gesperrte Knöpfe, dann harter Wechsel | Wartezustand, Ausblenden, Nachleuchten |
 | **Ablehnen** | REJECTED, Inhalt gesperrt | „Wird abgelehnt …“, Karte blendet aus, neutraler Balken „Abgelehnt. Derselbe Vorschlag ist ab jetzt gesperrt.“ | grüner Erfolgsbalken für eine Ablehnung | neutraler Balken, Ablehnen ist kein Erfolg |
@@ -72,9 +72,14 @@ Prüfung 390 px und 1440 px: kein waagrechtes Überlaufen der Seite (`scrollWidt
 
 ## Funktionsänderungen mit Grund
 
-- `/live`: Begründung wird vor dem Senden im Browser auf „nicht leer“ geprüft. Grund: sofortige Antwort statt Rundweg. Der Server prüft unverändert selbst (Fail-Closed).
+- `/live`: Begründung wird bei Stufe 3 vor dem Senden im Browser auf mindestens 5 Zeichen geprüft, gleiche Regel wie `rules.py`. Grund: sofortige Antwort statt Rundweg. Der Server prüft unverändert selbst (Fail-Closed). Stufe 2 bleibt ohne Pflicht.
+- `/live`: Schriften kommen lokal aus `fonts/` (OFL-Lizenz liegt bei) über eine feste Liste von vier Dateien in `GET /fonts/…`. Grund: die lokale Seite soll keine Anfrage an Dritte schicken (IP an Google, DSGVO). `index.html` lädt weiter Google Fonts wie vorher.
 - `/live`: `api()` fängt Netzfehler ab und meldet sie. Grund: vorher ging der Klick bei gestopptem Gate ins Leere.
-- `gate_server.py`: neue Ausgabezeile pro POST-Ereignis, nur wenn per `main()` gestartet. Keine Tokens, keine Tickets in der Zeile.
+- `gate_server.py`: neue Ausgabezeile pro POST-Ereignis, nur wenn per `main()` gestartet. Keine Tokens, keine Tickets in der Zeile. Erst nach dem Senden der Antwort, in `try/except`, Steuerzeichen werden ersetzt (sonst könnte ein Agent über `mandant_id` das Terminal mit ANSI-Codes fälschen).
+
+## Code-Review (`/code-review high`)
+
+Vier Funde, alle behoben: Pflicht-Begründung galt im Browser fälschlich auch für Stufe 2. Agenten-Text konnte Steuerzeichen ins Terminal schreiben. Die Ereigniszeile lief vor dem Senden und hätte die Antwort bei einem Druckfehler blockiert. Google Fonts auf der lokalen Seite.
 - Tests: Nur die Ausgabeform (`ok  Name`, Detail darunter) und Umlaute in Beschriftungen geändert. Keine Prüfbedingung geändert.
 
 ## Teststand
@@ -86,5 +91,5 @@ Prüfung 390 px und 1440 px: kein waagrechtes Überlaufen der Seite (`scrollWidt
 1. Dunkler Modus für beide Seiten (Website hat keinen, daher bewusst weggelassen).
 2. Reiterleiste in `index.html` auf dem Handy als Auswahlmenü statt Wischleiste.
 3. Restliche ASCII-Umlaute in Docstrings und Code-Kommentaren (liest kein Nutzer, nur Entwickler).
-4. Schriften lokal einbetten statt Google Fonts, damit `/live` auch offline exakt so aussieht (ohne Netz fällt es sauber auf Georgia und Systemschrift zurück).
+4. `index.html` ebenfalls mit lokalen Schriften ausliefern (auf GitHub Pages heute noch Google Fonts).
 5. „Pflicht-Notiz“ in `index.html` auf „Begründung“ vereinheitlichen, wenn Ole zustimmt.
