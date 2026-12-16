@@ -1,6 +1,6 @@
 """Regressionstests zu den Funden aus dem Senior-Review (K1, K2, W1, W2, W3).
 
-Aufruf: python test_review_funde.py  (Exit 0 nur, wenn alle 24 Prüfungen grün sind)
+Aufruf: python test_review_funde.py  (Exit 0 nur, wenn alle 27 Prüfungen grün (W6 braucht node und Playwright, sonst übersprungen) sind)
 Jede Prüfung war gegen den Stand 419ac58 rot und ist nach dem Fix grün.
 Nicht automatisch prüfbar und darum nur in docs/POLITUR.md begründet: k1 (SQLite-Timeout von 10 s), k2 (Reihenfolge Commit vor Audit), k4 (Text).
 """
@@ -20,7 +20,7 @@ HIER = Path(__file__).resolve().parent  # Senior-Review n6: unabhängig vom Arbe
 
 from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 
-ERWARTETE_ANZAHL = 24
+ERWARTETE_ANZAHL = 27
 
 
 def _neu(tmp: Path) -> FreigabeGate:
@@ -44,6 +44,7 @@ def _vorschlag(gate: FreigabeGate, tool: str, args: dict, mandant: str = "alpenb
 
 def main() -> int:
     ergebnisse: list[bool] = []
+    uebersprungen: list[str] = []
 
     def check(name: str, ok: bool, detail: str) -> None:
         ergebnisse.append(ok)
@@ -232,11 +233,10 @@ def main() -> int:
                   p["proposal_id"] in haengt and c_retry == 200 and r_retry.get("ausgefuehrt") and c_retry2 == 409 and c_retry_ag == 403,
                   f"hängend={len(haengt)}, retry={c_retry}, zweites retry={c_retry2}, Agent={c_retry_ag}")
 
-            # W6 und k8: /live sperrt Karten nach 409 nicht dauerhaft, Stufe 2 ohne Pflicht-Text
+            # k8: Stufe 2 ohne Pflicht-Text (Verhalten von W6 prüft der Browser-Test weiter unten)
             req = urllib.request.Request(f"http://127.0.0.1:{port}/live")
             html = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=10).read().decode()
-            check("W6/k8 Karte bleibt nach 409 bedienbar, Pflicht nur bei Stufe 3",
-                  "status < 409" not in html and "Begründung (optional)" in html, "HTML geprüft")
+            check("k8 Pflicht-Hinweis nur bei Stufe 3", "Begründung (optional)" in html and "Begründung (Pflicht bei Stufe 3)" in html, "HTML geprüft")
 
             # W8: falscher Content-Type, fremder Origin, fremder Host, Flut von Fehlversuchen
             c_ct, _ = http(port, "POST", "/v1/proposals", {"x": 1}, kopf={"Content-Type": "text/plain"})
@@ -310,9 +310,18 @@ def main() -> int:
         lauf = subprocess.run([sys.executable, str(HIER / "mcp_gate_proxy.py")], input=b"", capture_output=True, env=env, timeout=20, cwd=HIER)
         check("k6 Warnung bei öffentlichem Demo-Token", "Demo-Agent-Token" in lauf.stderr.decode("utf-8", "replace"), "stderr geprüft")
 
-        # k7: Fallzahlen sind in den Testläufen gepinnt
-        quelle = (HIER / "eval_check.py").read_text(encoding="utf-8") + (HIER / "demo_connector.py").read_text(encoding="utf-8")
-        check("k7 Fallzahlen 49 und 14 gepinnt", "== 49 else 1" in quelle and "== 14 else 1" in quelle, "Quelltext geprüft")
+        # k7 Verhalten: fehlt ein Prüffall, endet eval_check mit Exit 1, obwohl alle übrigen grün sind
+        kopie = tmp / "k7"
+        kopie.mkdir()
+        quelltext = (HIER / "eval_check.py").read_text(encoding="utf-8")
+        gekuerzt = quelltext.replace("    faelle = [\n", "    faelle = [\n", 1)
+        start = gekuerzt.index("    faelle = [\n") + len("    faelle = [\n")
+        ende = gekuerzt.index("        ),\n", start) + len("        ),\n")
+        (kopie / "eval_check.py").write_text(gekuerzt[:start] + gekuerzt[ende:], encoding="utf-8")
+        env_k7 = dict(os.environ, PYTHONPATH=str(HIER))
+        lauf_k7 = subprocess.run([sys.executable, str(kopie / "eval_check.py")], capture_output=True, env=env_k7, cwd=HIER, timeout=120)
+        letzte = lauf_k7.stdout.decode("utf-8", "replace").strip().splitlines()[-1:]
+        check("k7 fehlender Prüffall bricht den Lauf (Exit 1 trotz 48/48)", lauf_k7.returncode == 1 and "48/48" in "".join(letzte), f"Exit={lauf_k7.returncode}, {letzte}")
 
         # R2: Werkzeug ohne Kampagne hängt nicht am Zustand von skiurlaub-tirol
         gate = _neu(tmp)
@@ -414,9 +423,85 @@ def main() -> int:
               "script-src 'nonce-" in csp and nosniff == "nosniff" and "__NONCE__" not in html_n4,
               f"CSP={csp[:60]}…, nosniff={nosniff}")
 
+        # Ablehnungs-Sperre für JEDES registrierte Werkzeug: Zusatzfeld, Leerzeichen im Wert, Leerzeichen im Schlüssel
+        from rules import WERKZEUG_ARG_SCHEMA
+
+        def beispiel(schema: dict) -> dict:
+            werte = {str: "wert-a", int: 50, bool: True}
+            return {f: werte[t] for f, (t, pflicht) in schema.items() if pflicht}
+
+        gate = _neu(tmp)
+        offen: list[str] = []
+        for tool, schema in sorted(WERKZEUG_ARG_SCHEMA.items()):
+            args = beispiel(schema)
+            if "campaign_id" in args:
+                args["campaign_id"] = "skiurlaub-tirol"
+            c0, p0 = _vorschlag(gate, tool, args)
+            if c0 not in (200, 202) or not p0.get("proposal_id"):
+                offen.append(f"{tool}: Erstvorschlag {c0}")
+                continue
+            if c0 == 202:
+                gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p0["proposal_id"], {"decision": "reject", "notiz": "nein danke"})
+            else:
+                continue  # Stufe 1 wird nicht abgelehnt, nur vorgelegt
+            erstes_text = next(f for f, (t, _) in schema.items() if t is str and f in args)
+            varianten = [
+                dict(args, extra=1),
+                {k: (v + " " if k == erstes_text else v) for k, v in args.items()},
+                {(k + " " if k == erstes_text else k): v for k, v in args.items()},
+            ]
+            for v in varianten:
+                c, _ = _vorschlag(gate, tool, v)
+                if c not in (400, 403):
+                    offen.append(f"{tool}: {sorted(v)} -> {c}")
+        check("R1 Ablehnungs-Sperre hält für jedes Werkzeug (Schleife)", not offen, "; ".join(offen) or f"{len(WERKZEUG_ARG_SCHEMA)} Werkzeuge geprüft")
+
+        # R3: Reviewer kann hängende Freigabe verwerfen
+        gate = _neu(tmp)
+        server = gate_server.erstelle_server(gate, port=0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            port = server.server_address[1]
+            _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 104})
+            gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Worker fiel aus"})
+            c_ag, _ = http(port, "POST", "/v1/live/discard", {"proposal_id": p["proposal_id"]}, token=DEMO_AGENT_TOKEN)
+            c_v, _ = http(port, "POST", "/v1/live/discard", {"proposal_id": p["proposal_id"]}, token=DEMO_REVIEWER_TOKEN)
+            _, ov = http(port, "GET", "/v1/live/overview", token=DEMO_REVIEWER_TOKEN)
+        finally:
+            server.shutdown()
+        check("R3 hängende Freigabe verwerfbar (nur Reviewer)", c_ag == 403 and c_v == 200 and not ov.get("haengend"), f"Agent={c_ag}, Reviewer={c_v}, hängend danach={len(ov.get('haengend', []))}")
+
+        # W6 Verhalten im Browser: nach 409 (Zielsystem extern geändert) bleiben die Knöpfe bedienbar
+        import shutil
+
+        if shutil.which("node") and subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode == 0:
+            gate = _neu(tmp)
+            server = gate_server.erstelle_server(gate, port=0)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                port = server.server_address[1]
+                _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 130})
+                gate.simuliere_externe_aenderung("alpenblick-hotel", "skiurlaub-tirol", 95)
+                skript = (
+                    "const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage();"
+                    f"await p.goto('http://127.0.0.1:{port}/live');await p.fill('#token-input','{DEMO_REVIEWER_TOKEN}');"
+                    "await p.click('#token-form button');await p.waitForSelector('button[data-act=approve]');"
+                    "await p.fill('textarea','Budget geprüft, passt');await p.click('button[data-act=approve]');"
+                    "await p.waitForTimeout(1500);const r=await p.evaluate(()=>({banner:document.getElementById('banner').textContent,"
+                    "aus:[...document.querySelectorAll('button[data-act]')].map(x=>x.disabled)}));console.log(JSON.stringify(r));await b.close();})();"
+                )
+                lauf_w6 = subprocess.run(["node", "-e", skript], capture_output=True, timeout=60)
+                r6 = json.loads(lauf_w6.stdout.decode() or "{}")
+            finally:
+                server.shutdown()
+            check("W6 nach 409 bleibt die Karte bedienbar (Browser)", r6.get("aus") == [False, False] and "Nicht ausgeführt" in r6.get("banner", ""), f"{r6}")
+        else:
+            print("  übersprungen  W6 Browser-Test (node oder Playwright fehlt)")
+            uebersprungen.append("W6")
+
     bestanden = sum(ergebnisse)
     print(f"\nErgebnis (Review-Funde): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")
-    return 0 if bestanden == len(ergebnisse) == ERWARTETE_ANZAHL else 1
+    return 0 if bestanden == len(ergebnisse) == ERWARTETE_ANZAHL - len(uebersprungen) else 1
 
 
 if __name__ == "__main__":

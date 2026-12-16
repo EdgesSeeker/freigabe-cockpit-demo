@@ -9,6 +9,7 @@ Endpunkte:
     GET  /v1/live/overview                      (nur REVIEWER_TOKEN: offene Vorschläge, Zielzustand, Audit)
     POST /v1/live/decide                        (nur REVIEWER_TOKEN: Entscheidung + 1x Auto-Worker /v1/execute)
     POST /v1/live/retry                         (nur REVIEWER_TOKEN: hängende Freigabe erneut ausführen)
+    POST /v1/live/discard                       (nur REVIEWER_TOKEN: hängende Freigabe verwerfen)
     GET  /fonts/<datei>.woff2                   (feste Liste lokaler Schriften für /live)
     GET  /v1/audit                              (nur REVIEWER_TOKEN)
     GET  /v1/proposals                          (nur REVIEWER_TOKEN: offene Vorschläge)
@@ -579,8 +580,15 @@ def _baue_live_html(nonce: str = "") -> str:
       card.style.borderLeft = "4px solid var(--err)";
       card.innerHTML = `<div class="row between"><div><strong>${esc(h.mandant_id)}</strong> <span class="muted">freigegeben, aber nicht ausgeführt</span></div><span class="pill pill-err">Hängt</span></div>
         <div class="muted" style="margin:8px 0 12px">Vorschlag ${esc(h.proposal_id)}. Der Worker hat das Ziel nicht erreicht.</div>
-        <button type="button" class="btn-approve">Erneut ausführen</button>`;
-      const b = card.querySelector("button");
+        <div class="row"><button type="button" class="btn-approve" data-h="retry">Erneut ausführen</button><button type="button" class="btn-reject" data-h="discard">Verwerfen</button></div>`;
+      const b = card.querySelector('[data-h="retry"]');
+      const v = card.querySelector('[data-h="discard"]');
+      v.addEventListener("click", async () => {
+        v.disabled = true; b.disabled = true;
+        const { status, daten } = await api("/v1/live/discard", { method: "POST", body: JSON.stringify({ proposal_id: h.proposal_id }) });
+        zeigeBanner(status === 200 ? "Verworfen. Der Agent muss neu vorschlagen." : `Nicht verworfen: ${daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
+        await ladeAlles();
+      });
       b.addEventListener("click", async () => {
         b.disabled = true; b.textContent = "Wird ausgeführt …";
         const { status, daten } = await api("/v1/live/retry", { method: "POST", body: JSON.stringify({ proposal_id: h.proposal_id }) });
@@ -930,6 +938,24 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     details={"pfad": pfad, "grund": fehler or "Ungültiger Request-Body."},
                 )
                 self._sende_json(400, {"error": "invalid_json", "grund": fehler})
+                return
+
+            if pfad == "/v1/live/discard":
+                # Hängende Freigabe vom Reviewer verwerfen (Senior-Review R3)
+                live_akteur = self._rolle_oder_abweisen(
+                    event_prefix="live.discard",
+                    pfad=pfad,
+                    erlaubte_rollen=("reviewer",),
+                    grund="Verwerfen erfordert ein gültiges Reviewer-Token.",
+                )
+                if not live_akteur:
+                    return
+                proposal_id = str(daten.get("proposal_id", "")).strip()
+                weg = gate.verwerfe_abgelaufene_freigaben(nur_id=proposal_id, sofort=True) if re.match(r"^[a-zA-Z0-9_-]{1,64}$", proposal_id) else []
+                if not weg:
+                    self._sende_json(409, {"error": "nothing_to_discard", "grund": "Keine hängende Freigabe mit dieser ID."})
+                    return
+                self._sende_json(200, {"verworfen": weg})
                 return
 
             if pfad == "/v1/live/retry":

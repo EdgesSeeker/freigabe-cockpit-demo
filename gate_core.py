@@ -1054,8 +1054,8 @@ class FreigabeGate:
             "ticket": ticket,
         }
 
-    def verwerfe_abgelaufene_freigaben(self, *, jetzt_ts: float | None = None) -> list[str]:
-        """Senior-Review R3: Freigaben, deren Ticket abgelaufen ist und die nie ausgeführt wurden, auf EXPIRED setzen."""
+    def verwerfe_abgelaufene_freigaben(self, *, jetzt_ts: float | None = None, nur_id: str | None = None, sofort: bool = False) -> list[str]:
+        """Senior-Review R3: Freigaben, deren Ticket abgelaufen ist (oder die der Reviewer verwirft) und die nie ausgeführt wurden, auf EXPIRED setzen."""
         now = int(time.time() if jetzt_ts is None else jetzt_ts)
         verworfen: list[str] = []
         with self._connect() as conn:
@@ -1068,7 +1068,9 @@ class FreigabeGate:
                     ablauf = int(json.loads(r["ticket_json"] or "{}").get("ticket_expires_at", 0))
                 except (ValueError, TypeError):
                     ablauf = 0
-                if now <= ablauf:
+                if nur_id is not None and r["proposal_id"] != nur_id:
+                    continue
+                if now <= ablauf and not sofort:
                     continue
                 cur = conn.execute("UPDATE approvals SET status = 'EXPIRED' WHERE proposal_id = ? AND status = 'APPROVED'", (r["proposal_id"],))
                 if cur.rowcount == 1:

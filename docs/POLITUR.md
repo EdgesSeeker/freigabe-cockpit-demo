@@ -129,11 +129,11 @@ Ole: „Jeder einzelne Fund geht komplett rein.“ Alle Funde sind drin. Prüfun
 
 | Fund | Status | Fix | Test |
 |---|---|---|---|
-| R1 Schema nur für Google Ads | erledigt | Schema für jedes der 7 Werkzeuge, Schlüssel getrimmt, unbekanntes Werkzeug 400. **Verhaltensänderung:** Prüffall H8 erwartete bisher 202 auf Stufe 3 für ein unbekanntes Werkzeug, jetzt 400 (strenger, Fail-Closed). Test angepasst. | R1, K1b |
+| R1 Schema nur für Google Ads | erledigt | Zentral über Schema und Normalisierung, Schleifentest über alle registrierten Werkzeuge (Zusatzfeld, Leerzeichen im Wert, Leerzeichen im Schlüssel). Werkzeuge auf Stufe 1 werden nie abgelehnt, die Schleife überspringt sie. Schema für jedes der 7 Werkzeuge, Schlüssel getrimmt, unbekanntes Werkzeug 400. **Verhaltensänderung:** Prüffall H8 erwartete bisher 202 auf Stufe 3 für ein unbekanntes Werkzeug, jetzt 400 (strenger, Fail-Closed). Test angepasst. | R1, K1b |
 | R2 Default-Ziel `skiurlaub-tirol` | erledigt | Defaults raus, ohne Kampagne Ziel `{"ziel": None}` | R2 |
-| R3 hängende Freigabe nach Ticket-Ablauf | erledigt | `verwerfe_abgelaufene_freigaben()` setzt EXPIRED plus Audit, läuft bei Übersicht und Retry | R3 |
+| R3 hängende Freigabe nach Ticket-Ablauf | erledigt | `verwerfe_abgelaufene_freigaben()` setzt EXPIRED plus Audit, läuft bei Übersicht und Retry. Dazu Knopf „Verwerfen“ auf `/live` über `POST /v1/live/discard` (nur Reviewer). | R3 (2 Prüfungen) |
 | R4 Google Fonts auf der Startseite | erledigt | lokale `@font-face` aus `fonts/` | R4 |
-| R5 Testqualität | weitgehend | W2 jetzt mit erzwungenem Wettlauf (Barriere im Lesepfad), W1 prüft auch den MCP-Proxy, k1 und k2 per Mock. **Offen:** W6 und k7 prüfen weiter Quelltext statt Verhalten. W6 ist per Playwright in den Vorher-nachher-Bildern belegt, ein Browser-Test im Python-Lauf wäre eine neue Abhängigkeit. | W1, W2, k1, k2 |
+| R5 Testqualität | erledigt | W2 mit erzwungenem Wettlauf, W1 auch MCP-Proxy, k1 und k2 per Mock. W6 jetzt als Browser-Test (Playwright im Testlauf: 409 nach externer Änderung, Knöpfe bleiben aktiv). Ohne node und Playwright, etwa in CI, wird W6 sichtbar übersprungen und aus der Sollzahl genommen. k7 als Verhalten: eine Kopie von `eval_check.py` mit einem Prüffall weniger endet mit Exit 1 trotz 48/48. | W1, W2, W6, k1, k2, k7 |
 | n1 Docstring-Schlüssel | erledigt | `gueltig` im Docstring zurück | am Code |
 | n2 zwei Schreiber | erledigt | Größe und Änderungszeit der Datei vor jedem Anhängen prüfen, sonst neu einlesen | n2 |
 | n3 GET ohne Catch-all | erledigt | `do_GET` antwortet immer mit 500-JSON plus Audit | am Code |
@@ -143,9 +143,9 @@ Ole: „Jeder einzelne Fund geht komplett rein.“ Alle Funde sind drin. Prüfun
 | n7 `::1` | erledigt | aus `LOOPBACK_HOSTS` entfernt, passt zur Host-Prüfung im Gate | am Code |
 | n8 Kopf-Docstring | erledigt | `/v1/live/retry`, `/fonts/` und die POST-Regeln ergänzt | am Code |
 
-Gegenprobe mit 24 Prüfungen: gegen 419ac58 rot (Exit 1), gegen 0ef3d19 rot bei R1 und R2 und danach Abbruch an der neuen Funktion von R3 (Exit 1), jetzt 24/24 (Exit 0).
+Gegenprobe mit 27 Prüfungen: gegen 419ac58 18 rot plus Abbruch (Exit 1), gegen 0805d17 rot bei „Verwerfen“ (Exit 1), jetzt 27/27 (Exit 0). Frühere Gegenprobe mit 24 Prüfungen: gegen 419ac58 rot (Exit 1), gegen 0ef3d19 rot bei R1 und R2 und danach Abbruch an der neuen Funktion von R3 (Exit 1), jetzt 24/24 (Exit 0).
 
-Teststand: `eval_check.py` 49/49, `demo_connector.py` 14/14, `test_mcp_proxy.py` 15/15, `test_review_funde.py` 24/24, alle Exit 0. `ruff` sauber.
+Teststand: `eval_check.py` 49/49, `demo_connector.py` 14/14, `test_mcp_proxy.py` 15/15, `test_review_funde.py` 27/27, alle Exit 0. `ruff` sauber.
 
 ## Design-Review `/live` (Oles Rückmeldung: zu viele Schriften, zu viele Blautöne, Hauptknopf zu hart)
 
