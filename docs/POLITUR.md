@@ -145,7 +145,18 @@ Ole: „Jeder einzelne Fund geht komplett rein.“ Alle Funde sind drin. Prüfun
 
 Gegenprobe mit 27 Prüfungen: gegen 419ac58 18 rot plus Abbruch (Exit 1), gegen 0805d17 rot bei „Verwerfen“ (Exit 1), jetzt 27/27 (Exit 0). Frühere Gegenprobe mit 24 Prüfungen: gegen 419ac58 rot (Exit 1), gegen 0ef3d19 rot bei R1 und R2 und danach Abbruch an der neuen Funktion von R3 (Exit 1), jetzt 24/24 (Exit 0).
 
-Teststand: `eval_check.py` 49/49, `demo_connector.py` 14/14, `test_mcp_proxy.py` 15/15, `test_review_funde.py` 27/27, alle Exit 0. `ruff` sauber.
+### Dritter Senior-Durchgang (0805d17): 0 kritisch, 0 wichtig, 4 klein
+
+| Fund | Status | Fix | Test |
+|---|---|---|---|
+| Optionales Feld mit Standardwert umgeht die Sperre (`enabled: false`) | erledigt | optionale Felder mit Standardwert (`""`, `false`, `0`) werden vor dem Hash weggelassen, „fehlt“ und „Standard“ ergeben denselben Hash | Schleife über alle Werkzeuge mit optionalen Feldern |
+| W6 und k7 prüfen Quelltext | erledigt in 0e0bb5d | W6 im Browser, k7 über den Exit-Code einer gekürzten Kopie | W6, k7 |
+| `assert` in `rules.py` fällt unter `python -O` weg | erledigt | `if … raise RuntimeError` | Kopie mit einem Werkzeug ohne Schema, `python -O`: Abbruch |
+| H8 prüft nur den Code 400 | erledigt | prüft zusätzlich den Grund „Unbekanntes Werkzeug“ und dass kein Vorschlag gespeichert wurde. Docstring in `rules.py` nennt die 400 vor der Stufe 3. | H8 |
+
+Gegenprobe: gegen 0e0bb5d Exit 1, jetzt 29/29.
+
+Teststand: `eval_check.py` 49/49, `demo_connector.py` 14/14, `test_mcp_proxy.py` 15/15, `test_review_funde.py` 29/29, alle Exit 0. `ruff` sauber.
 
 ## Design-Review `/live` (Oles Rückmeldung: zu viele Schriften, zu viele Blautöne, Hauptknopf zu hart)
 

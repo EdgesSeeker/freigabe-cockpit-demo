@@ -75,7 +75,11 @@ WERKZEUG_ARG_SCHEMA: dict[str, dict[str, tuple[type, bool]]] = {
     "cms.save_draft": {"page": (str, True), "titel": (str, False), "inhalt": (str, False)},
     "qa.mark_draft_links": {"page": (str, True)},
 }
-assert set(WERKZEUG_ARG_SCHEMA) == set(WERKZEUG_RISIKO_TABELLE), "Jedes Werkzeug braucht ein Schema"
+if set(WERKZEUG_ARG_SCHEMA) != set(WERKZEUG_RISIKO_TABELLE):  # echtes raise, gilt auch unter python -O
+    raise RuntimeError("Jedes Werkzeug in WERKZEUG_RISIKO_TABELLE braucht ein Schema in WERKZEUG_ARG_SCHEMA.")
+
+# Standardwerte optionaler Felder: „fehlt“ und „Standardwert“ ergeben denselben Inhalts-Hash
+STANDARDWERTE: dict[type, Any] = {str: "", bool: False, int: 0}
 
 
 def _normalisiere_texte(wert: Any) -> Any:
@@ -106,6 +110,9 @@ def pruefe_werkzeug_args(tool_name: str, args: dict[str, Any]) -> tuple[dict[str
                 return None, f"Pflichtfeld '{feld}' fehlt."
             continue
         wert = bereinigt[feld]
+        if not pflicht and type(wert) is typ and wert == STANDARDWERTE.get(typ):
+            del bereinigt[feld]  # optionales Feld mit Standardwert wird weggelassen
+            continue
         typ_falsch = (isinstance(wert, bool) and typ is not bool) or not isinstance(wert, typ)
         if typ_falsch or (typ is str and not wert):
             return None, f"Feld '{feld}' hat den falschen Typ ({typ.__name__} erwartet)."
@@ -122,6 +129,7 @@ def bestimme_server_risikofaktoren(
     - Bekannte Werkzeuge erhalten ihre feste Mindest-Risikoklasse vom Server.
     - Ein Agent darf Risiko-Flags nur nach oben eskalieren (True), niemals nach unten (False).
     - Unbekannte Werkzeuge liefern ein leeres Risikodict -> bewerte_risiko() greift Fail-Closed mit Stufe 3.
+      Das Gate weist sie schon vorher mit 400 ab (kein Schema), die Stufe 3 bleibt die zweite Linie.
     """
     ziel = (tool_name or "").strip().lower()
     basis = WERKZEUG_RISIKO_TABELLE.get(ziel)

@@ -1,6 +1,6 @@
 """Regressionstests zu den Funden aus dem Senior-Review (K1, K2, W1, W2, W3).
 
-Aufruf: python test_review_funde.py  (Exit 0 nur, wenn alle 27 Prüfungen grün (W6 braucht node und Playwright, sonst übersprungen) sind)
+Aufruf: python test_review_funde.py  (Exit 0 nur, wenn alle 29 Prüfungen grün (W6 braucht node und Playwright, sonst übersprungen) sind)
 Jede Prüfung war gegen den Stand 419ac58 rot und ist nach dem Fix grün.
 Nicht automatisch prüfbar und darum nur in docs/POLITUR.md begründet: k1 (SQLite-Timeout von 10 s), k2 (Reihenfolge Commit vor Audit), k4 (Text).
 """
@@ -20,7 +20,7 @@ HIER = Path(__file__).resolve().parent  # Senior-Review n6: unabhängig vom Arbe
 
 from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 
-ERWARTETE_ANZAHL = 27
+ERWARTETE_ANZAHL = 29
 
 
 def _neu(tmp: Path) -> FreigabeGate:
@@ -498,6 +498,40 @@ def main() -> int:
         else:
             print("  übersprungen  W6 Browser-Test (node oder Playwright fehlt)")
             uebersprungen.append("W6")
+
+        # Dritter Review 1: optionales Feld mit Standardwert umgeht die Sperre nicht (alle Werkzeuge in einer Schleife)
+        from rules import STANDARDWERTE
+
+        gate = _neu(tmp)
+        offen_std: list[str] = []
+        geprueft_std = 0
+        for tool, schema in sorted(WERKZEUG_ARG_SCHEMA.items()):
+            optional = {f: STANDARDWERTE[t] for f, (t, pflicht) in schema.items() if not pflicht}
+            if not optional:
+                continue
+            args = beispiel(schema)
+            if "campaign_id" in args:
+                args["campaign_id"] = "skiurlaub-tirol"
+            c0, p0 = _vorschlag(gate, tool, args)
+            if c0 != 202:
+                continue  # Stufe 1 wird nicht abgelehnt
+            gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p0["proposal_id"], {"decision": "reject", "notiz": "nein danke"})
+            for feld, standard in optional.items():
+                geprueft_std += 1
+                c, _ = _vorschlag(gate, tool, dict(args, **{feld: standard}))
+                if c != 403:
+                    offen_std.append(f"{tool}.{feld}={standard!r} -> {c}")
+        check("Standardwert eines optionalen Felds umgeht die Sperre nicht", not offen_std and geprueft_std > 0,
+              "; ".join(offen_std) or f"{geprueft_std} optionale Felder geprüft")
+
+        # Dritter Review 3: Schema-Vollständigkeit wird auch unter python -O erzwungen
+        kopie_o = tmp / "opt"
+        kopie_o.mkdir()
+        regeln = (HIER / "rules.py").read_text(encoding="utf-8")
+        regeln = regeln.replace("WERKZEUG_RISIKO_TABELLE: dict[str, dict[str, bool]] = {\n", "WERKZEUG_RISIKO_TABELLE: dict[str, dict[str, bool]] = {\n    \"neu.ohne_schema\": {},\n", 1)
+        (kopie_o / "rules.py").write_text(regeln, encoding="utf-8")
+        lauf_o = subprocess.run([sys.executable, "-O", "-c", "import rules"], capture_output=True, cwd=kopie_o, timeout=30)
+        check("Schema-Prüfung greift auch unter python -O", lauf_o.returncode != 0 and b"RuntimeError" in lauf_o.stderr, f"Exit={lauf_o.returncode}")
 
     bestanden = sum(ergebnisse)
     print(f"\nErgebnis (Review-Funde): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

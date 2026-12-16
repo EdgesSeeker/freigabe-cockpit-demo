@@ -16,6 +16,7 @@ Aufruf: python eval_check.py
 """
 
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -147,8 +148,11 @@ def _pruefe_server_risiko_und_auto_approved() -> bool:
             },
         )
         # Seit Senior-Review R1: unbekanntes Werkzeug wird ganz abgewiesen (400), statt auf Stufe 3 zu landen
-        if code_unbek != 400:
+        if code_unbek != 400 or "Unbekanntes Werkzeug" not in str(res_unbek.get("grund", "")):
             return False
+        with sqlite3.connect(gate.db_pfad) as _c:
+            if _c.execute("SELECT COUNT(*) FROM proposals WHERE idempotency_key = 'srv-risk-unknown-01'").fetchone()[0] != 0:
+                return False
 
         # 3. Harmloses Stufe-1-Werkzeug liefert ehrlich AUTO_APPROVED (nicht AUTO_EXECUTED), Hochstufung durch Agent bleibt moeglich
         code_auto, res_auto = gate.erstelle_proposal(
