@@ -90,7 +90,7 @@ def _pruefe_ttl_validierung() -> bool:
             code, res = gate.entscheide_proposal(
                 DEMO_REVIEWER_TOKEN,
                 prop_id,
-                {"decision": "approve", "notiz": "TTL-Pruefung fuer Ticket", "ticket_ttl_seconds": wert},
+                {"decision": "approve", "notiz": "TTL-Prüfung für Ticket", "ticket_ttl_seconds": wert},
             )
             if code != 400 or res.get("error") != "bad_request" or not res.get("grund"):
                 return False
@@ -98,13 +98,13 @@ def _pruefe_ttl_validierung() -> bool:
         c_ok, _ = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             prop_id,
-            {"decision": "approve", "notiz": "Gueltige Ticket-Frist", "ticket_ttl_seconds": 86400},
+            {"decision": "approve", "notiz": "Gültige Ticket-Frist", "ticket_ttl_seconds": 86400},
         )
         return c_ok == 200
 
 
 def _pruefe_server_risiko_und_auto_approved() -> bool:
-    """Prueft, dass der Server das Risiko aus dem Werkzeug ableitet und der Agent nie herunterstufen darf."""
+    """Prüft, dass der Server das Risiko aus dem Werkzeug ableitet und der Agent nie herunterstufen darf."""
     with tempfile.TemporaryDirectory(prefix="eval_srv_risk_") as tmp_dir:
         tmp = Path(tmp_dir)
         gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
@@ -169,7 +169,7 @@ def _pruefe_server_risiko_und_auto_approved() -> bool:
 
 
 def _pruefe_ablehnungs_sperre_ueber_inhalt() -> bool:
-    """Prueft, dass ein abgelehnter Vorschlag auch mit neuer vorschlag_id ueber den Inhalts-Hash geblockt wird."""
+    """Prüft, dass ein abgelehnter Vorschlag auch mit neuer vorschlag_id über den Inhalts-Hash geblockt wird."""
     with tempfile.TemporaryDirectory(prefix="eval_content_block_") as tmp_dir:
         tmp = Path(tmp_dir)
         gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
@@ -214,7 +214,7 @@ def _pruefe_ablehnungs_sperre_ueber_inhalt() -> bool:
 
 
 def _pruefe_reines_replay_und_parallelitaet() -> bool:
-    """Prueft reines SQLite-Replay (trotz passendem State-Witness) und 30 parallele Ausfuehrungen."""
+    """Prüft reines SQLite-Replay (trotz passendem State-Witness) und 30 parallele Ausführungen."""
     with tempfile.TemporaryDirectory(prefix="eval_replay_race_") as tmp_dir:
         tmp = Path(tmp_dir)
         gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
@@ -234,7 +234,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
         c2, d1 = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p1["proposal_id"],
-            {"decision": "approve", "notiz": "Freigabe fuer reinen Replay-Test"},
+            {"decision": "approve", "notiz": "Freigabe für reinen Replay-Test"},
         )
         if c1 != 202 or c2 != 200:
             return False
@@ -281,7 +281,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
         c4, d3 = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p3["proposal_id"],
-            {"decision": "approve", "notiz": "Freigabe fuer Parallelitaets-Test"},
+            {"decision": "approve", "notiz": "Freigabe für Parallelitäts-Test"},
         )
         if c3 != 202 or c4 != 200:
             return False
@@ -314,7 +314,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
 
 
 def _pruefe_audit_hash_kette_und_abweisungen() -> bool:
-    """Prueft, dass abgewiesene Anfragen im Audit-Log stehen und die Hash-Kette Manipulation erkennt."""
+    """Prüft, dass abgewiesene Anfragen im Audit-Log stehen und die Hash-Kette Manipulation erkennt."""
     with tempfile.TemporaryDirectory(prefix="eval_audit_chain_") as tmp_dir:
         tmp = Path(tmp_dir)
         audit_pfad = tmp / "audit.jsonl"
@@ -360,7 +360,7 @@ def _pruefe_audit_hash_kette_und_abweisungen() -> bool:
         c_ok, d_ok = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p_ok["proposal_id"],
-            {"decision": "approve", "notiz": "Saubere Freigabe fuer Hash-Test"},
+            {"decision": "approve", "notiz": "Saubere Freigabe für Hash-Test"},
         )
         if c_selbst != 403 or c_ok != 200 or "ticket" not in d_ok:
             return False
@@ -410,7 +410,7 @@ def _pruefe_audit_hash_kette_und_abweisungen() -> bool:
 
 
 def _pruefe_tool_name_grossschreibung_und_edit_audit() -> bool:
-    """Prueft, dass grossgeschriebenes Google_Ads.Set_Budget weder Cooldown noch validate_only umgeht."""
+    """Prüft, dass großgeschriebenes Google_Ads.Set_Budget weder Cooldown noch validate_only umgeht."""
     with tempfile.TemporaryDirectory(prefix="eval_tool_case_") as tmp_dir:
         tmp = Path(tmp_dir)
         gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
@@ -431,7 +431,7 @@ def _pruefe_tool_name_grossschreibung_und_edit_audit() -> bool:
         c2, d1 = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p1["proposal_id"],
-            {"decision": "approve", "notiz": "Erstfreigabe fuer Case-Cooldown-Test"},
+            {"decision": "approve", "notiz": "Erstfreigabe für Case-Cooldown-Test"},
             jetzt_ts=t0 + 10,
         )
         c3, _ = gate.fuehre_aus(
@@ -512,7 +512,7 @@ def _pruefe_tool_name_grossschreibung_und_edit_audit() -> bool:
 
 
 def _pruefe_idempotenz_konflikt_und_edit_nan() -> bool:
-    """Prueft, dass derselbe idempotency_key mit anderem Inhalt 409 liefert und NaN im Edit 400 statt 500 ergibt."""
+    """Prüft, dass derselbe idempotency_key mit anderem Inhalt 409 liefert und NaN im Edit 400 statt 500 ergibt."""
     with tempfile.TemporaryDirectory(prefix="eval_idem_conflict_") as tmp_dir:
         tmp = Path(tmp_dir)
         gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
@@ -692,7 +692,7 @@ def _pruefe_zielsystem_geaendert_vor_freigabe() -> bool:
 
 
 def _pruefe_kpi_berechnung_aus_protokoll() -> bool:
-    """Prueft, dass die 4 Cockpit-KPIs inkl. Wochen-Trendknick direkt aus Protokoll-Eintraegen berechnet werden."""
+    """Prüft, dass die 4 Cockpit-KPIs inkl. Wochen-Trendknick direkt aus Protokoll-Einträgen berechnet werden."""
     eintraege = [
         {"woche": 1, "stufe": 1, "gate_erster_lauf_gruen": True, "direkt_freigegeben": None, "nachgeprueft": True, "schaden_oder_revert": False},
         {"woche": 1, "stufe": 2, "gate_erster_lauf_gruen": True, "direkt_freigegeben": True, "nachgeprueft": True, "schaden_oder_revert": False},
@@ -1184,8 +1184,8 @@ def laufe_evals() -> int:
 
     bestanden = 0
     for name, ok in faelle:
-        status = "OK" if ok else "FEHLER"
-        print(f"[{status:6}] {name}")
+        status = "ok" if ok else "FEHLER"
+        print(f"  {status:7} {name}")
         if ok:
             bestanden += 1
 

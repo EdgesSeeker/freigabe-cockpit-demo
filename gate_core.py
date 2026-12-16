@@ -3,10 +3,10 @@
 Reine Python-3.12-Standardbibliothek (sqlite3, json, hmac, hashlib, threading, time, uuid).
 Wird vom HTTP-Server (gate_server.py) aufgerufen und erzwingt:
 - Serverseitige Rollen-Trennung (AGENT_TOKEN vs. REVIEWER_TOKEN gegen Selbstfreigabe)
-- Idempotenz bei /v1/proposals ueber idempotency_key
+- Idempotenz bei /v1/proposals über idempotency_key
 - Serverseitige Risikoklassen aus rules.py (inkl. Stufe-3-Pflichtnotiz & Inhalts-Hash-Sperre)
 - Atomarer Einmal-Verbrauch in SQLite gegen Replay (UPDATE ... WHERE status='APPROVED')
-- Hash-verkettetes audit.jsonl mit Integritaetspruefung (erlaubt, editiert, abgelehnt, abgewiesen)
+- Hash-verkettetes audit.jsonl mit Integritätsprüfung (erlaubt, editiert, abgelehnt, abgewiesen)
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ MAX_TTL_SEKUNDEN = 86_400
 
 
 def _pruefe_ttl_sekunden(daten: dict[str, Any], feldname: str, default: int) -> tuple[int | None, str | None]:
-    """Prueft eine TTL-Angabe strikt als Ganzzahl zwischen 60 und 86400 Sekunden (kein bool)."""
+    """Prüft eine TTL-Angabe strikt als Ganzzahl zwischen 60 und 86400 Sekunden (kein bool)."""
     if feldname not in daten:
         return default, None
     wert = daten[feldname]
@@ -66,7 +66,7 @@ def _berechne_audit_entry_hash(eintrag_ohne_hash: dict[str, Any]) -> str:
 
 
 def pruefe_audit_kette(audit_pfad: str | Path) -> dict[str, Any]:
-    """Prueft die Hash-Kette von audit.jsonl auf nachtraegliche Aenderungen oder Loeschungen."""
+    """Prüft die Hash-Kette von audit.jsonl auf nachträgliche Aenderungen oder Löschungen."""
     pfad = Path(audit_pfad)
     if not pfad.exists():
         return {"gueltig": True, "eintraege": 0, "fehler": None}
@@ -77,14 +77,14 @@ def pruefe_audit_kette(audit_pfad: str | Path) -> dict[str, Any]:
         try:
             obj = json.loads(zeile)
         except json.JSONDecodeError as err:
-            return {"gueltig": False, "eintraege": idx - 1, "fehler": f"Zeile {idx}: ungueltiges JSON ({err})."}
+            return {"gueltig": False, "eintraege": idx - 1, "fehler": f"Zeile {idx}: ungültiges JSON ({err})."}
         if not isinstance(obj, dict):
             return {"gueltig": False, "eintraege": idx - 1, "fehler": f"Zeile {idx}: kein JSON-Objekt."}
         if obj.get("prev_hash") != erwarteter_prev:
             return {
                 "gueltig": False,
                 "eintraege": idx - 1,
-                "fehler": f"Zeile {idx}: prev_hash stimmt nicht (Kette unterbrochen oder Zeile geloescht).",
+                "fehler": f"Zeile {idx}: prev_hash stimmt nicht (Kette unterbrochen oder Zeile gelöscht).",
             }
         gespeicherter_hash = obj.get("entry_hash")
         ohne_hash = {k: v for k, v in obj.items() if k != "entry_hash"}
@@ -239,7 +239,7 @@ class FreigabeGate:
         details: dict[str, Any],
         jetzt_ts: float | None = None,
     ) -> None:
-        """Haengt einen hash-verketteten Audit-Eintrag als JSONL-Zeile an."""
+        """Hängt einen hash-verketteten Audit-Eintrag als JSONL-Zeile an."""
         with self._audit_lock:
             prev_hash = "GENESIS"
             zeilen_vorher: list[str] = []
@@ -274,11 +274,11 @@ class FreigabeGate:
             anker_tmp.replace(self._anker_pfad)
 
     def pruefe_audit_kette(self) -> dict[str, Any]:
-        """Prueft die Hash-Kette des eigenen Audit-Logs und vergleicht ihr Ende mit dem Anker.
+        """Prüft die Hash-Kette des eigenen Audit-Logs und vergleicht ihr Ende mit dem Anker.
 
-        Die Kette allein erkennt geaenderte und geloeschte Zeilen, aber kein abgeschnittenes Ende.
-        Der Anker (eigene Datei neben dem Log) zaehlt mit. Grenze: wer Log und Anker aendern kann, faelscht beides;
-        dagegen hilft nur ein Anker ausserhalb des Servers.
+        Die Kette allein erkennt geänderte und gelöschte Zeilen, aber kein abgeschnittenes Ende.
+        Der Anker (eigene Datei neben dem Log) zählt mit. Grenze: wer Log und Anker ändern kann, fälscht beides;
+        dagegen hilft nur ein Anker außerhalb des Servers.
         """
         with self._audit_lock:
             ergebnis = pruefe_audit_kette(self.audit_pfad)
@@ -295,7 +295,7 @@ class FreigabeGate:
                 return {
                     "gueltig": False,
                     "eintraege": len(zeilen),
-                    "fehler": f"Ende der Kette fehlt: Anker erwartet {anker['anzahl']} Eintraege, Log hat {len(zeilen)}.",
+                    "fehler": f"Ende der Kette fehlt: Anker erwartet {anker['anzahl']} Einträge, Log hat {len(zeilen)}.",
                 }
             return ergebnis
 
@@ -359,7 +359,7 @@ class FreigabeGate:
         }
 
     def simuliere_externe_aenderung(self, mandant_id: str, campaign_id: str, neues_budget_eur: int) -> dict[str, Any]:
-        """Simuliert einen Kollegen, der ausserhalb des Cockpits direkt in Google Ads aendert (State-Witness-Test)."""
+        """Simuliert einen Kollegen, der außerhalb des Cockpits direkt in Google Ads ändert (State-Witness-Test)."""
         m_id = mandant_id.strip().lower()
         c_id = campaign_id.strip().lower()
         zustand = self.lese_ziel_zustand(m_id, c_id)
@@ -377,7 +377,7 @@ class FreigabeGate:
         return zustand
 
     def _google_ads_validate_only(self, ziel_zustand: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
-        """Simuliert den Google-Ads-Trockenlauf (validate_only=true) inkl. PAUSED-Standard fuer neue Kampagnen."""
+        """Simuliert den Google-Ads-Trockenlauf (validate_only=true) inkl. PAUSED-Standard für neue Kampagnen."""
         alt_budget = int(ziel_zustand.get("daily_budget_eur", 0))
         neu_budget = args.get("daily_budget_eur")
         if not isinstance(neu_budget, int) or isinstance(neu_budget, bool) or neu_budget <= 0:
@@ -396,7 +396,7 @@ class FreigabeGate:
             "neu_budget_eur": neu_budget,
             "aenderung_pct": delta_pct,
             "erzwungener_status": ziel_status,
-            "hinweis": "Neue Kampagnen werden standardmaessig PAUSED angelegt." if ist_neu else "Trockenlauf ohne Regelverstoss bestanden.",
+            "hinweis": "Neue Kampagnen werden standardmäßig PAUSED angelegt." if ist_neu else "Trockenlauf ohne Regelverstoß bestanden.",
         }
 
     def erstelle_proposal(
@@ -406,7 +406,7 @@ class FreigabeGate:
         *,
         jetzt_ts: float | None = None,
     ) -> tuple[int, dict[str, Any]]:
-        """POST /v1/proposals — Prueft Sperre, Server-Risiko und Dry-Run, liefert DENY / AUTO_APPROVED / PENDING_APPROVAL."""
+        """POST /v1/proposals — Prüft Sperre, Server-Risiko und Dry-Run, liefert DENY / AUTO_APPROVED / PENDING_APPROVAL."""
         akteur = self.identifiziere_akteur(token)
         if not akteur:
             self._log_audit(
@@ -414,10 +414,10 @@ class FreigabeGate:
                 status_code=401,
                 akteur_rolle="unbekannt",
                 akteur_id="unbekannt",
-                details={"grund": "Ungueltiges oder fehlendes API-Token."},
+                details={"grund": "Ungültiges oder fehlendes API-Token."},
                 jetzt_ts=jetzt_ts,
             )
-            return 401, {"error": "unauthorized", "grund": "Gueltiges API-Token erforderlich."}
+            return 401, {"error": "unauthorized", "grund": "Gültiges API-Token erforderlich."}
 
         rolle, akteur_id = akteur
         now = int(time.time() if jetzt_ts is None else jetzt_ts)
@@ -427,10 +427,10 @@ class FreigabeGate:
                 status_code=403,
                 akteur_rolle=rolle,
                 akteur_id=akteur_id,
-                details={"grund": "Nur Agenten duerfen Vorschlaege einreichen."},
+                details={"grund": "Nur Agenten dürfen Vorschläge einreichen."},
                 jetzt_ts=now,
             )
-            return 403, {"error": "forbidden", "grund": "Nur Agenten duerfen Vorschlaege einreichen."}
+            return 403, {"error": "forbidden", "grund": "Nur Agenten dürfen Vorschläge einreichen."}
 
         mandant_id = str(daten.get("mandant_id", "")).strip().lower()
         tool_name = str(daten.get("tool_name", "")).strip().lower()
@@ -440,7 +440,7 @@ class FreigabeGate:
         risiko_faktoren = daten.get("risiko_faktoren")
         frist_sek, ttl_fehler = _pruefe_ttl_sekunden(daten, "proposal_ttl_seconds", 3600)
         if ttl_fehler or frist_sek is None:
-            grund = ttl_fehler or "Ungueltige proposal_ttl_seconds."
+            grund = ttl_fehler or "Ungültige proposal_ttl_seconds."
             self._log_audit(
                 event="proposal.rejected_bad_request",
                 status_code=400,
@@ -470,7 +470,7 @@ class FreigabeGate:
         try:
             inhalt_hash = erzeuge_payload_hash(mandant_id, tool_name, args)
         except ValueError as err:
-            grund = f"Ungueltige Argumente: {err}"
+            grund = f"Ungültige Argumente: {err}"
             self._log_audit(
                 event="proposal.rejected_bad_request",
                 status_code=400,
@@ -507,7 +507,7 @@ class FreigabeGate:
                     json.loads(vorhanden["args_json"]),
                 )
                 if not hmac.compare_digest(vorhanden_hash, inhalt_hash):
-                    grund_konflikt = "idempotency_key wurde bereits fuer einen inhaltlich anderen Vorschlag verwendet."
+                    grund_konflikt = "idempotency_key wurde bereits für einen inhaltlich anderen Vorschlag verwendet."
                     self._log_audit(
                         event="proposal.idempotency_conflict",
                         status_code=409,
@@ -702,10 +702,10 @@ class FreigabeGate:
                 status_code=401,
                 akteur_rolle="unbekannt",
                 akteur_id="unbekannt",
-                details={"proposal_id": proposal_id, "grund": "Ungueltiges oder fehlendes Reviewer-Token."},
+                details={"proposal_id": proposal_id, "grund": "Ungültiges oder fehlendes Reviewer-Token."},
                 jetzt_ts=now,
             )
-            return 401, {"error": "unauthorized", "grund": "Gueltiges Reviewer-Token erforderlich."}
+            return 401, {"error": "unauthorized", "grund": "Gültiges Reviewer-Token erforderlich."}
 
         rolle, akteur_id = akteur
 
@@ -716,12 +716,12 @@ class FreigabeGate:
                 status_code=403,
                 akteur_rolle=rolle,
                 akteur_id=akteur_id,
-                details={"proposal_id": proposal_id, "grund": "Agent darf eigene Vorschlaege nicht freigeben."},
+                details={"proposal_id": proposal_id, "grund": "Agent darf eigene Vorschläge nicht freigeben."},
                 jetzt_ts=now,
             )
             return 403, {
                 "error": "self_approval_forbidden",
-                "grund": "Selbstfreigabe verboten. Nur authentifizierte Reviewer duerfen entscheiden.",
+                "grund": "Selbstfreigabe verboten. Nur authentifizierte Reviewer dürfen entscheiden.",
             }
 
         with self._connect() as conn:
@@ -849,7 +849,7 @@ class FreigabeGate:
                 try:
                     erzeuge_payload_hash(prop["mandant_id"], prop["tool_name"], final_args)
                 except ValueError as err:
-                    grund = f"Ungueltige edited_args: {err}"
+                    grund = f"Ungültige edited_args: {err}"
                     self._log_audit(
                         event="decision.rejected_bad_request",
                         status_code=400,
@@ -873,12 +873,12 @@ class FreigabeGate:
                         status_code=409,
                         akteur_rolle=rolle,
                         akteur_id=akteur_id,
-                        details={"proposal_id": proposal_id, "grund": "Zielsystem wurde vor der Freigabe extern geaendert."},
+                        details={"proposal_id": proposal_id, "grund": "Zielsystem wurde vor der Freigabe extern geändert."},
                         jetzt_ts=now,
                     )
                     return 409, {
                         "error": "agent.precondition_failed",
-                        "grund": "Zielzustand hat sich seit dem Vorschlag geaendert. Bitte Vorschlag mit aktuellen Zahlen neu einreichen.",
+                        "grund": "Zielzustand hat sich seit dem Vorschlag geändert. Bitte Vorschlag mit aktuellen Zahlen neu einreichen.",
                     }
 
             # Bei Edit muessen Cooldown und validate_only erneut geprueft werden
@@ -911,7 +911,7 @@ class FreigabeGate:
 
             ticket_ttl, ticket_ttl_fehler = _pruefe_ttl_sekunden(daten, "ticket_ttl_seconds", 300)
             if ticket_ttl_fehler or ticket_ttl is None:
-                grund = ticket_ttl_fehler or "Ungueltige ticket_ttl_seconds."
+                grund = ticket_ttl_fehler or "Ungültige ticket_ttl_seconds."
                 self._log_audit(
                     event="decision.rejected_bad_request",
                     status_code=400,
@@ -988,10 +988,10 @@ class FreigabeGate:
                 status_code=401,
                 akteur_rolle="unbekannt",
                 akteur_id="unbekannt",
-                details={"grund": "Ungueltiges oder fehlendes API-Token bei /v1/execute."},
+                details={"grund": "Ungültiges oder fehlendes API-Token bei /v1/execute."},
                 jetzt_ts=now,
             )
-            return 401, {"error": "unauthorized", "grund": "Gueltiges API-Token fuer /v1/execute erforderlich."}
+            return 401, {"error": "unauthorized", "grund": "Gültiges API-Token für /v1/execute erforderlich."}
 
         rolle, akteur_id = akteur
         ticket = daten.get("ticket")
@@ -1010,7 +1010,7 @@ class FreigabeGate:
             )
             return 403, {
                 "error": "approval_required",
-                "grund": "Schreibaufruf ohne gueltiges HMAC-Freigabe-Siegel hart blockiert (403).",
+                "grund": "Schreibaufruf ohne gültiges HMAC-Freigabe-Siegel hart blockiert (403).",
             }
 
         args = dict(raw_args)

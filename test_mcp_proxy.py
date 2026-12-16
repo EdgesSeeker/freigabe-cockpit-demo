@@ -1,23 +1,23 @@
 """Automatischer MCP-Durchstich (V5 Scheibe 1): echter stdio-Proxy-Prozess gegen echtes HTTP-Gate.
 
 Startet gate_server.py lokal auf einem freien Port (frische SQLite-DB + audit.jsonl im Temp-Ordner)
-und mcp_gate_proxy.py als eigenen Unterprozess, der wie bei Claude Code ueber stdin/stdout
-JSON-RPC 2.0 spricht. Geprueft wird (0 externe Pakete):
+und mcp_gate_proxy.py als eigenen Unterprozess, der wie bei Claude Code über stdin/stdout
+JSON-RPC 2.0 spricht. Geprüft wird (0 externe Pakete):
 
-  M1  initialize: gueltiges JSON-RPC 2.0, Protokoll-Version, Notification ohne Antwort
+  M1  initialize: gültiges JSON-RPC 2.0, Protokoll-Version, Notification ohne Antwort
   M2  tools/list: genau propose_action + check_proposal_status, kein decide/execute
   M3  propose_action google_ads.set_budget (gelogenes kostet_geld=false) -> 202 PENDING_APPROVAL, Stufe 3
   M4  GET /v1/proposals: ohne Token 401, Agent-Token 403, Reviewer-Token 200 mit dem Vorschlag
   M5  decide ohne Reviewer-Token (401/403) + unbekanntes Proxy-Werkzeug 'decide' -> abgewiesen, alles im Audit
-  M6  check_proposal_status ueber den Proxy -> PENDING_APPROVAL, kein Ticket, keine Reviewer-Daten
-  M7  Reviewer-Freigabe mit Pflicht-Notiz -> Ticket; fester Worker fuehrt 1x aus (200, 120 EUR), Replay -> 409
-  M8  check_proposal_status nach Ausfuehrung -> EXECUTED (120 EUR), kein Ticket
-  M9  Status-Route: ohne Token 401, unbekannte ID 404, ungueltige ID lokal abgewiesen
+  M6  check_proposal_status über den Proxy -> PENDING_APPROVAL, kein Ticket, keine Reviewer-Daten
+  M7  Reviewer-Freigabe mit Pflicht-Notiz -> Ticket; fester Worker führt 1x aus (200, 120 EUR), Replay -> 409
+  M8  check_proposal_status nach Ausführung -> EXECUTED (120 EUR), kein Ticket
+  M9  Status-Route: ohne Token 401, unbekannte ID 404, ungültige ID lokal abgewiesen
   M10 Abgelaufener Vorschlag -> EXPIRED und nicht mehr in der offenen Liste
   M11 Robustheit: kaputtes JSON -> -32700, unbekannte Methode -> -32601, Proxy lebt weiter
-  M12 Audit-Kette gueltig und enthaelt Ausfuehrung + Replay-Block
-  M13 Gate offline -> verstaendlicher JSON-Fehler (Fail-Closed), kein Absturz, nichts ausgefuehrt
-  M14 stdout enthielt ausschliesslich JSON-RPC 2.0; Proxy kennt nur das Agent-Token; sauberes Ende
+  M12 Audit-Kette gültig und enthält Ausführung + Replay-Block
+  M13 Gate offline -> verständlicher JSON-Fehler (Fail-Closed), kein Absturz, nichts ausgeführt
+  M14 stdout enthielt ausschließlich JSON-RPC 2.0; Proxy kennt nur das Agent-Token; sauberes Ende
   M15 /live HTML (ohne Tokens/Cookies), /v1/live/overview + /v1/live/decide nur Reviewer (401/403 inkl. Audit,
       Rolle vor ID-Format), Antwort ohne Ticket/HMAC, 1x Auto-Worker, Worker-Ausfall -> 502 Fail-Closed mit Audit
 """
@@ -175,7 +175,7 @@ TICKET_SCHLUESSEL = frozenset({"ticket", "hmac_signature", "signatur_modus", "st
 
 
 def _ticket_schluessel(wert: Any) -> set[str]:
-    """Sammelt rekursiv alle Ticket-/HMAC-Schluessel in einer JSON-Antwort."""
+    """Sammelt rekursiv alle Ticket-/HMAC-Schlüssel in einer JSON-Antwort."""
     gefunden: set[str] = set()
     if isinstance(wert, dict):
         for k, v in wert.items():
@@ -189,7 +189,7 @@ def _ticket_schluessel(wert: Any) -> set[str]:
 
 
 def _freier_port() -> int:
-    """Liefert einen lokalen Port, auf dem garantiert niemand lauscht (fuer den Worker-Ausfall)."""
+    """Liefert einen lokalen Port, auf dem garantiert niemand lauscht (für den Worker-Ausfall)."""
     with closing(socket.socket(socket.AF_INET, socket.SOCK_STREAM)) as s:
         s.bind(("127.0.0.1", 0))
         return int(s.getsockname()[1])
@@ -204,8 +204,8 @@ def laufe_mcp_durchstich() -> int:
 
     def check(name: str, ok: bool, detail: str) -> None:
         ergebnisse.append((name, ok, detail))
-        label = "OK" if ok else "FEHLER"
-        print(f"[{label:6}] {name} -> {detail}")
+        label = "ok" if ok else "FEHLER"
+        print(f"  {label:7} {name}\n          {detail}")
 
     with tempfile.TemporaryDirectory(prefix="freigabe_gate_v5_mcp_", ignore_cleanup_errors=True) as tmp_dir:
         tmp = Path(tmp_dir)
@@ -233,7 +233,7 @@ def laufe_mcp_durchstich() -> int:
             proxy.sende({"jsonrpc": "2.0", "method": "notifications/initialized"})
             ping = proxy.anfrage("ping")  # darf nur die Ping-Antwort liefern, nichts fuer die Notification
             check(
-                "M1 initialize liefert gueltiges JSON-RPC 2.0",
+                "M1 initialize liefert gültiges JSON-RPC 2.0",
                 init.get("jsonrpc") == "2.0"
                 and res.get("protocolVersion") == "2025-06-18"
                 and res.get("serverInfo", {}).get("name") == "freigabe-gate-proxy"
@@ -333,7 +333,7 @@ def laufe_mcp_durchstich() -> int:
             c7b, r7b = _http(
                 "POST",
                 f"{base}/v1/proposals/{prop_id}/decide",
-                {"decision": "approve", "notiz": "Saisonstart, 120 EUR fuer 7 Tage freigegeben"},
+                {"decision": "approve", "notiz": "Saisonstart, 120 EUR für 7 Tage freigegeben"},
                 token=DEMO_REVIEWER_TOKEN,
             )
             ticket = r7b.get("ticket")
@@ -347,12 +347,12 @@ def laufe_mcp_durchstich() -> int:
             c7d, r7d = _http("POST", f"{base}/v1/execute", worker_body, token=DEMO_REVIEWER_TOKEN)
             zustand = gate.lese_ziel_zustand("alpenblick-hotel", "skiurlaub-tirol")
             check(
-                "M7 Freigabe mit Notiz -> 1x Ausfuehrung (200, 120 EUR), Replay 409",
+                "M7 Freigabe mit Notiz -> 1x Ausführung (200, 120 EUR), Replay 409",
                 c7a == 400 and c7b == 200 and isinstance(ticket, dict)
                 and c7c == 200 and r7c.get("neuer_zustand", {}).get("daily_budget_eur") == 120
                 and zustand.get("daily_budget_eur") == 120
                 and c7d == 409 and r7d.get("error") == "replay_blocked",
-                f"kurze Notiz={c7a}, Freigabe={c7b}, Ausfuehrung={c7c}, Zielzustand={zustand.get('daily_budget_eur')} EUR, Replay={c7d} ({r7d.get('error')})",
+                f"kurze Notiz={c7a}, Freigabe={c7b}, Ausführung={c7c}, Zielzustand={zustand.get('daily_budget_eur')} EUR, Replay={c7d} ({r7d.get('error')})",
             )
 
             # M8 Status nach Ausfuehrung
@@ -369,10 +369,10 @@ def laufe_mcp_durchstich() -> int:
             s9b, err9b, _ = _ergebnis(proxy.werkzeug("check_proposal_status", {"proposal_id": "prop-gibtesnicht"}))
             s9c, err9c, _ = _ergebnis(proxy.werkzeug("check_proposal_status", {"proposal_id": "../../v1/audit"}))
             check(
-                "M9 Status-Route: ohne Token 401, unbekannt 404, ungueltige ID lokal abgewiesen",
+                "M9 Status-Route: ohne Token 401, unbekannt 404, ungültige ID lokal abgewiesen",
                 c9a == 401 and err9b and s9b.get("http_status") == 404
                 and err9c and s9c.get("error") == "invalid_arguments",
-                f"ohne={c9a}, unbekannt={s9b.get('http_status')}, ungueltig={s9c.get('error')}",
+                f"ohne={c9a}, unbekannt={s9b.get('http_status')}, ungültig={s9c.get('error')}",
             )
 
             # M10 abgelaufener Vorschlag (vor 2 Minuten mit 60s Frist eingereicht)
@@ -414,10 +414,10 @@ def laufe_mcp_durchstich() -> int:
             c12, r12 = _http("GET", f"{base}/v1/audit", token=DEMO_REVIEWER_TOKEN)
             ev12 = {e.get("event") for e in r12.get("eintraege", [])}
             check(
-                "M12 Audit-Kette gueltig mit Ausfuehrung und Replay-Block",
+                "M12 Audit-Kette gültig mit Ausführung und Replay-Block",
                 c12 == 200 and r12.get("kette", {}).get("gueltig") is True
                 and {"proposal.created", "decision.approved", "execute.succeeded", "execute.blocked_replay", "proposals.status.unauthorized"}.issubset(ev12),
-                f"{len(r12.get('eintraege', []))} Eintraege, Kette gueltig={r12.get('kette', {}).get('gueltig')}",
+                f"{len(r12.get('eintraege', []))} Einträge, Kette gültig={r12.get('kette', {}).get('gueltig')}",
             )
 
             # M15 /live HTML + /v1/live/overview + /v1/live/decide + Auto-Worker
@@ -443,7 +443,7 @@ def laufe_mcp_durchstich() -> int:
             c15_ov_ok, r15_ov = _http("GET", f"{base}/v1/live/overview", token=DEMO_REVIEWER_TOKEN)
             c15_ag, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Agent darf nicht"}, token=DEMO_AGENT_TOKEN)
             c15_short, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "ok"}, token=DEMO_REVIEWER_TOKEN)
-            c15_ok, r15_ok = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Live-Freigabe fuer E-Bike-Sommer"}, token=DEMO_REVIEWER_TOKEN)
+            c15_ok, r15_ok = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Live-Freigabe für E-Bike-Sommer"}, token=DEMO_REVIEWER_TOKEN)
             c15_dup, r15_dup = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Doppelklick"}, token=DEMO_REVIEWER_TOKEN)
             s15_st, err15_st, text15_st = _ergebnis(proxy.werkzeug("check_proposal_status", {"proposal_id": prop15_id}))
 
@@ -574,7 +574,7 @@ def laufe_mcp_durchstich() -> int:
             except json.JSONDecodeError:
                 text13_json = {}
             check(
-                "M13 Gate offline -> verstaendlicher JSON-Fehler, kein Absturz, nichts ausgefuehrt",
+                "M13 Gate offline -> verständlicher JSON-Fehler, kein Absturz, nichts ausgeführt",
                 err13 and s13.get("error") == "gate_unreachable" and text13_json.get("error") == "gate_unreachable"
                 and "python gate_server.py" in str(s13.get("grund", ""))
                 and s13.get("ausgefuehrt") is False and lebt
@@ -612,7 +612,7 @@ def laufe_mcp_durchstich() -> int:
             print("   Unsaubere stdout-Zeilen:", [z[:120] for z in unsauber[:3]])
 
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
-    print(f"\nErgebnis (MCP-Proxy + HTTP-Gate): {bestanden}/{len(ergebnisse)} Pruefungen bestanden.")
+    print(f"\nErgebnis (MCP-Proxy + HTTP-Gate): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")
     return 0 if bestanden == len(ergebnisse) and len(ergebnisse) == 15 else 1
 
 

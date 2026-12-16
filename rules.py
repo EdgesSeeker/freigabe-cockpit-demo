@@ -547,7 +547,7 @@ def berechne_cockpit_kpis(eintraege: list[dict[str, Any]]) -> dict[str, Any]:
       - stufe (1, 2 oder 3)
       - gate_erster_lauf_gruen (bool)
       - direkt_freigegeben (Optional[bool], nur bei Stufe 2/3 relevant)
-      - nachgeprueft (bool)
+      - nachgeprüft (bool)
       - schaden_oder_revert (bool)
     """
     gesamt = len(eintraege)

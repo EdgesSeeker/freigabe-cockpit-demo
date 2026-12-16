@@ -1,21 +1,21 @@
-"""Duenner stdio-MCP-Server vor dem Freigabe-Gate (100 % Python-Standardbibliothek).
+"""Dünner stdio-MCP-Server vor dem Freigabe-Gate (100 % Python-Standardbibliothek).
 
-Ein echter KI-Agent (z. B. Claude Code) spricht per MCP ueber stdin/stdout mit diesem Prozess.
+Ein echter KI-Agent (z. B. Claude Code) spricht per MCP über stdin/stdout mit diesem Prozess.
 Der Proxy reicht nur zwei Werkzeuge an gate_server.py weiter:
 
     propose_action          -> POST /v1/proposals                    (mit AGENT_TOKEN)
     check_proposal_status   -> GET  /v1/proposals/<id>/status        (mit AGENT_TOKEN)
 
-Bewusst NICHT dabei: decide, execute, Liste offener Vorschlaege. Der Proxy kennt nur das
-AGENT_TOKEN. Jede Sicherheitsentscheidung faellt serverseitig im FreigabeGate; MCP-Hinweise
-wie Tool-Annotationen gelten hier ausdruecklich nicht als Schutz.
+Bewusst NICHT dabei: decide, execute, Liste offener Vorschläge. Der Proxy kennt nur das
+AGENT_TOKEN. Jede Sicherheitsentscheidung fällt serverseitig im FreigabeGate; MCP-Hinweise
+wie Tool-Annotationen gelten hier ausdrücklich nicht als Schutz.
 
-Regeln fuer stdio-MCP:
-- Auf stdout steht ausschliesslich gueltiges JSON-RPC 2.0 (eine Nachricht pro Zeile, UTF-8).
+Regeln für stdio-MCP:
+- Auf stdout steht ausschließlich gültiges JSON-RPC 2.0 (eine Nachricht pro Zeile, UTF-8).
 - Alle Logs und Diagnosen gehen auf stderr. sys.stdout wird beim Start auf stderr umgebogen,
-  damit selbst ein versehentliches print() den JSON-RPC-Strom nicht zerstoert.
+  damit selbst ein versehentliches print() den JSON-RPC-Strom nicht zerstört.
 
-Konfiguration ueber Umgebungsvariablen:
+Konfiguration über Umgebungsvariablen:
     GATE_URL           (Standard http://127.0.0.1:8787, nur Loopback-Adressen erlaubt)
     GATE_AGENT_TOKEN   (Standard: Demo-Agent-Token aus gate_core.py)
     MCP_PROXY_LOG      (Log-Stufe auf stderr, Standard INFO)
@@ -76,7 +76,7 @@ TOOLS: list[dict[str, Any]] = [
         "title": "Aktion zur menschlichen Freigabe vorschlagen",
         "description": (
             "Reicht eine Schreib-Aktion als Vorschlag beim lokalen Freigabe-Gate ein. "
-            "Es wird dabei NICHTS ausgefuehrt. Das Gate stuft das Risiko serverseitig ein; "
+            "Es wird dabei NICHTS ausgeführt. Das Gate stuft das Risiko serverseitig ein; "
             "Budget-Aenderungen warten immer auf die Freigabe eines Menschen (PENDING_APPROVAL). "
             "Melde dem Nutzer danach die proposal_id und reiche denselben Vorschlag nicht erneut ein. "
             "Beispiel: mandant_id='alpenblick-hotel', tool_name='google_ads.set_budget', "
@@ -95,7 +95,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "args": {
                     "type": "object",
-                    "description": "Argumente fuer das Werkzeug, bei google_ads.set_budget: campaign_id (Text) und daily_budget_eur (ganze Zahl).",
+                    "description": "Argumente für das Werkzeug, bei google_ads.set_budget: campaign_id (Text) und daily_budget_eur (ganze Zahl).",
                 },
                 "vorschlag_id": {
                     "type": "string",
@@ -103,11 +103,11 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "idempotency_key": {
                     "type": "string",
-                    "description": "Optional. Gleicher Schluessel = gleicher Vorschlag (Schutz gegen Doppel-Einreichung).",
+                    "description": "Optional. Gleicher Schlüssel = gleicher Vorschlag (Schutz gegen Doppel-Einreichung).",
                 },
                 "risiko_faktoren": {
                     "type": "object",
-                    "description": "Optional. Eigene Risiko-Einschaetzung; das Gate stuft nur hoch, nie herunter.",
+                    "description": "Optional. Eigene Risiko-Einschätzung; das Gate stuft nur hoch, nie herunter.",
                 },
                 "proposal_ttl_seconds": {
                     "type": "integer",
@@ -156,7 +156,7 @@ class GateClient:
         self.konfig_fehler: str | None = None
         if teile.scheme != "http" or (teile.hostname or "") not in LOOPBACK_HOSTS:
             self.konfig_fehler = (
-                f"GATE_URL '{basis_url}' ist nicht erlaubt: Das Freigabe-Gate laeuft nur lokal "
+                f"GATE_URL '{basis_url}' ist nicht erlaubt: Das Freigabe-Gate läuft nur lokal "
                 "(http://127.0.0.1:<port>)."
             )
         self.anzeige = f"{teile.hostname or '?'}:{teile.port or 80}"
@@ -181,8 +181,8 @@ class GateClient:
             return 0, {
                 "error": "gate_unreachable",
                 "grund": (
-                    f"Freigabe-Gate auf {self.anzeige} nicht erreichbar - bitte zuerst "
-                    "'python gate_server.py' starten. Es wurde nichts eingereicht und nichts ausgefuehrt."
+                    f"Freigabe-Gate auf {self.anzeige} nicht erreichbar. Bitte zuerst "
+                    "'python gate_server.py' starten. Es wurde nichts eingereicht und nichts ausgeführt."
                 ),
                 "ausgefuehrt": False,
             }
@@ -192,7 +192,7 @@ class GateClient:
             log.warning("Gate lieferte kein JSON (HTTP %s).", status)
             return 0, {
                 "error": "gate_invalid_response",
-                "grund": f"Freigabe-Gate antwortete mit HTTP {status}, aber ohne gueltiges JSON.",
+                "grund": f"Freigabe-Gate antwortete mit HTTP {status}, aber ohne gültiges JSON.",
                 "ausgefuehrt": False,
             }
         if not isinstance(antwort, dict):
@@ -214,7 +214,7 @@ def _ohne_tickets(wert: Any) -> Any:
 # ---------------------------------------------------------------------------
 
 class ToolFehler(Exception):
-    """Ungueltige Werkzeug-Argumente; wird dem Agenten als Werkzeug-Fehler (isError) gemeldet."""
+    """Ungültige Werkzeug-Argumente; wird dem Agenten als Werkzeug-Fehler (isError) gemeldet."""
 
 
 def _werkzeug_ergebnis(daten: dict[str, Any], *, ist_fehler: bool) -> dict[str, Any]:
@@ -244,15 +244,15 @@ def propose_action(gate: GateClient, argumente: dict[str, Any]) -> dict[str, Any
     outcome = antwort.get("outcome")
     if status == 202 and outcome == "PENDING_APPROVAL":
         ergebnis["hinweis"] = (
-            "Vorschlag liegt beim Menschen zur Freigabe. Nichts wurde ausgefuehrt. "
-            "Nenne dem Nutzer die proposal_id und frage den Stand spaeter mit check_proposal_status ab."
+            "Vorschlag liegt beim Menschen zur Freigabe. Nichts wurde ausgeführt. "
+            "Nenne dem Nutzer die proposal_id und frage den Stand später mit check_proposal_status ab."
         )
     elif status == 200 and outcome == "AUTO_APPROVED":
-        ergebnis["hinweis"] = "Routine-Aktion (Stufe 1) automatisch freigegeben, aber noch nicht ausgefuehrt."
+        ergebnis["hinweis"] = "Routine-Aktion (Stufe 1) automatisch freigegeben, aber noch nicht ausgeführt."
     elif status == 0:
         pass  # Fehlerobjekt des Clients ist bereits selbsterklaerend
     elif status >= 400:
-        ergebnis["hinweis"] = "Das Freigabe-Gate hat den Vorschlag abgewiesen. Nichts wurde ausgefuehrt."
+        ergebnis["hinweis"] = "Das Freigabe-Gate hat den Vorschlag abgewiesen. Nichts wurde ausgeführt."
     return _werkzeug_ergebnis(ergebnis, ist_fehler=status == 0 or status >= 400)
 
 
@@ -307,8 +307,8 @@ class McpServer:
             "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
             "instructions": (
                 "Dieser Server reicht Schreib-Aktionen nur als Vorschlag beim lokalen Freigabe-Gate ein. "
-                "Ausfuehren kann nur das Gate nach menschlicher Freigabe. Es gibt bewusst kein Werkzeug zum "
-                "Freigeben oder Ausfuehren."
+                "Ausführen kann nur das Gate nach menschlicher Freigabe. Es gibt bewusst kein Werkzeug zum "
+                "Freigeben oder Ausführen."
             ),
         }
 
@@ -327,7 +327,7 @@ class McpServer:
     def verarbeite(self, nachricht: Any) -> dict[str, Any] | None:
         """Verarbeitet eine einzelne JSON-RPC-Nachricht; None bei Notifications und Antworten."""
         if not isinstance(nachricht, dict) or nachricht.get("jsonrpc") != "2.0":
-            return _fehler(nachricht.get("id") if isinstance(nachricht, dict) else None, INVALID_REQUEST, "Keine gueltige JSON-RPC-2.0-Nachricht.")
+            return _fehler(nachricht.get("id") if isinstance(nachricht, dict) else None, INVALID_REQUEST, "Keine gültige JSON-RPC-2.0-Nachricht.")
         methode = nachricht.get("method")
         hat_id = "id" in nachricht
         msg_id = nachricht.get("id")
@@ -359,14 +359,14 @@ class McpServer:
         except RpcFehler as err:
             return _fehler(msg_id, err.code, err.nachricht)
         except Exception:  # noqa: BLE001 - Proxy darf nie abstuerzen
-            log.exception("Interner Fehler bei %s", methode)
+            log.exception("Interner Fehler bei %s.", methode)
             return _fehler(msg_id, INTERNAL_ERROR, "Interner Fehler im MCP-Proxy (Details auf stderr).")
 
     def verarbeite_zeile(self, zeile: str) -> Any:
         try:
             nachricht = json.loads(zeile)
         except json.JSONDecodeError:
-            return _fehler(None, PARSE_ERROR, "Ungueltiges JSON.")
+            return _fehler(None, PARSE_ERROR, "Ungültiges JSON.")
         if isinstance(nachricht, list):
             if not nachricht:
                 return _fehler(None, INVALID_REQUEST, "Leere Batch-Anfrage.")
@@ -390,7 +390,8 @@ def main() -> int:
     logging.basicConfig(
         stream=sys.stderr,
         level=stufe if isinstance(stufe, int) else logging.INFO,
-        format="[mcp_gate_proxy] %(levelname)s %(message)s",
+        format="%(asctime)s  mcp-proxy  %(message)s",
+        datefmt="%H:%M:%S",
     )
     gate = GateClient(
         os.environ.get("GATE_URL", STANDARD_GATE_URL),
@@ -398,7 +399,7 @@ def main() -> int:
     )
     if gate.konfig_fehler:
         log.error(gate.konfig_fehler)
-    log.info("bereit, Gate unter %s (nur Agent-Rolle)", gate.basis_url)
+    log.info("Bereit. Gate unter %s, nur Agent-Rolle.", gate.basis_url)
 
     server = McpServer(gate)
     for roh in eingabe:
@@ -408,7 +409,7 @@ def main() -> int:
         antwort = server.verarbeite_zeile(zeile)
         if antwort is not None:
             _schreibe(rpc_ausgabe, antwort)
-    log.info("stdin geschlossen, Proxy beendet.")
+    log.info("Verbindung geschlossen, Proxy beendet.")
     return 0
 
 

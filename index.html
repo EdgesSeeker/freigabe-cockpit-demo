@@ -7,39 +7,43 @@
   <meta name="description" content="Wenn KI-Agenten liefern, wird das Prüfen zum Engpass. Interaktive Demo für risikobasierte KI-Freigaben, Sammelbericht und geprüfte Sicherheit im Code." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      /* Heller Modus + Marineblau */
-      --bg-canvas: #F5F6F8;
-      --bg-card: #FFFFFF;
-      --bg-surface: #F0F2F5;
+      /* Papier, Tinte, ein Akzent: gleiche Hand wie ole-fiegenbaum.vercel.app */
+      --bg-canvas: #F4F1EA;
+      --bg-card: #FBF9F4;
+      --bg-surface: #EEE9DF;
 
-      --marine: #24426B;
-      --marine-hover: #1C3557;
-      --marine-soft: #E8EFF7;
+      /* Name bleibt aus Kompatibilität, Farbe ist jetzt das klickbare Apricot (4,7:1 auf Papier) */
+      --marine: #A9541F;
+      --marine-hover: #8C4416;
+      --marine-soft: #F6DCC6;
+      --apricot: #E8A877;
 
-      --text-primary: #18181B;
-      --text-secondary: #52525B;
-      --text-tertiary: #8A8A94;
+      --text-primary: #141414;
+      --text-secondary: #3A3834;
+      --text-tertiary: #6F6A62;
 
-      --border-subtle: rgba(15, 23, 42, 0.07);
-      --border-default: rgba(15, 23, 42, 0.12);
+      --border-subtle: #E6E0D4;
+      --border-default: #D9D3C7;
 
-      --ok: #15803D;
-      --ok-soft: #E9F7EE;
-      --warn: #B45309;
-      --warn-soft: #FEF4E2;
-      --danger: #B91C1C;
-      --danger-soft: #FEF0F0;
-      --danger-border: rgba(185, 28, 28, 0.25);
+      /* Status als ruhige Marken statt Ampel */
+      --ok: #3F6B45;
+      --ok-soft: #E7EDE1;
+      --warn: #7A5A12;
+      --warn-soft: #F1E7CF;
+      --danger: #9E2B25;
+      --danger-soft: #F6E3DE;
+      --danger-border: rgba(158, 43, 37, 0.28);
 
-      --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 20px rgba(15, 23, 42, 0.045);
+      --shadow-card: 0 1px 0 rgba(20, 20, 20, 0.03);
 
-      --radius-card: 20px;
-      --radius-md: 14px;
-      --radius-sm: 10px;
-      --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --radius-card: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+      --font: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
     }
 
     * { box-sizing: border-box; }
@@ -651,7 +655,7 @@
     }
 
     .fact-expand-box {
-      background: #FAFBFD;
+      background: #F7F4EE;
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-sm);
       padding: 11px 14px;
@@ -698,7 +702,7 @@
     .diff-body {
       max-height: 240px;
       overflow-y: auto;
-      background: #FAFBFD;
+      background: #F7F4EE;
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-sm);
       margin: 0;
@@ -739,7 +743,7 @@
     }
 
     .gate-result-box {
-      background: #FAFBFD;
+      background: #F7F4EE;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-md);
       padding: 14px 16px;
@@ -926,7 +930,7 @@
 
     .observe-ready-banner {
       padding: 14px 16px;
-      background: #F8FAFC;
+      background: #F7F4EE;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-md);
       display: flex;
@@ -971,15 +975,15 @@
     .btn-compact:hover:not(:disabled) { background: var(--marine-hover); }
     .btn-compact:active:not(:disabled) { transform: scale(0.985); }
     .btn-compact:disabled {
-      background: #E4E7EC;
-      color: #98A2B3;
+      background: #D9D3C7;
+      color: #8F887D;
       cursor: not-allowed;
     }
 
     /* Auflage-Eingabefeld für Stufe-2-Karten */
     .auflage-box {
       display: none;
-      background: #FAFBFD;
+      background: #F7F4EE;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-md);
       padding: 14px 16px;
@@ -1024,7 +1028,7 @@
     }
 
     .list-row.tripped {
-      background: #FFF9F9;
+      background: #FBF4F1;
     }
 
     .routine-footer {
@@ -1268,7 +1272,7 @@
     }
 
     .pr-panel {
-      background: #FAFBFD;
+      background: #F7F4EE;
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-sm);
       overflow: hidden;
@@ -1292,7 +1296,7 @@
       gap: 8px 14px;
       flex-wrap: wrap;
       padding: 8px 14px;
-      background: #F4F6F9;
+      background: #F4EFE6;
       border-bottom: 1px solid var(--border-subtle);
       font-size: 12px;
       color: var(--text-secondary);
@@ -1376,7 +1380,7 @@
     }
 
     .pr-avatar.au { background: var(--marine-soft); color: var(--marine); }
-    .pr-avatar.ag { background: #EEF2FF; color: #3730A3; }
+    .pr-avatar.ag { background: #F6DCC6; color: #8C4416; }
     .pr-avatar.ga { background: var(--ok-soft); color: var(--ok); }
     .pr-avatar.zp { background: var(--warn-soft); color: var(--warn); }
     .pr-avatar.me { background: var(--marine); color: #FFFFFF; }
@@ -1585,7 +1589,7 @@
 
     .report-box {
       display: none;
-      background: #FAFBFD;
+      background: #F7F4EE;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-sm);
       padding: 14px 16px;
@@ -1612,7 +1616,7 @@
     /* Helles GitHub-Diff */
     .diff-box {
       display: none;
-      background: #FAFBFD;
+      background: #F7F4EE;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-sm);
       overflow: hidden;
@@ -1638,13 +1642,13 @@
       word-break: break-word;
     }
 
-    .diff-del { background: #FEF2F2; color: #991B1B; }
-    .diff-add { background: #F0FDF4; color: #166534; }
+    .diff-del { background: #F6E3DE; color: #9E2B25; }
+    .diff-add { background: #E7EDE1; color: #3F6B45; }
 
     .webhook-box {
       display: none;
       margin-top: 10px;
-      background: #FAFBFD;
+      background: #F7F4EE;
       border: 1px solid var(--border-default);
       border-radius: var(--radius-sm);
       padding: 10px 12px;
@@ -1800,8 +1804,8 @@
     }
 
     .btn-primary:disabled {
-      background: #E4E7EC;
-      color: #98A2B3;
+      background: #D9D3C7;
+      color: #8F887D;
       cursor: not-allowed;
     }
 
@@ -1840,7 +1844,7 @@
 
     .loop-inner {
       border: 1px solid rgba(36, 66, 107, 0.18);
-      background: #F4F7FB;
+      background: #F4EFE6;
       border-radius: var(--radius-md);
       padding: 16px 18px 18px;
     }
@@ -1861,7 +1865,7 @@
     }
 
     .loop-lab.outer {
-      color: #C8552C;
+      color: #6F6A62;
       margin: 0 0 12px;
     }
 
@@ -1874,7 +1878,7 @@
 
     .loop-outer .loop-box {
       border-color: rgba(200, 85, 44, 0.42);
-      background: #FFF9F6;
+      background: #FBF4EE;
     }
 
     .loop-box-title {
@@ -1896,7 +1900,7 @@
     }
 
     .loop-outer .loop-box-code {
-      color: #C8552C;
+      color: #6F6A62;
     }
 
     .loop-box-sub {
@@ -1936,8 +1940,8 @@
     }
 
     .loop-outer .loop-down::after {
-      border-right-color: #C8552C;
-      border-bottom-color: #C8552C;
+      border-right-color: #6F6A62;
+      border-bottom-color: #6F6A62;
     }
 
     .loop-svg-overlay {
@@ -2148,6 +2152,27 @@
       .compare-grid { grid-template-columns: 1fr; }
       .log-facts { grid-template-columns: 1fr; }
     }
+
+    /* Politur 16.12.: Typografie und Ruhe */
+    body { background: var(--bg-canvas); font-feature-settings: "ss01", "cv11"; }
+    .hero-card h1, .tile-num, .brand-title, h2.metrics-title, h2.card-title {
+      font-family: var(--serif); font-weight: 400; letter-spacing: -0.01em;
+    }
+    .hero-card h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.05; }
+    .hero-card h1 em, .hero-card h1 i { font-style: italic; }
+    .tile-num { font-size: 44px; line-height: 1; }
+    h2.card-title { font-size: 26px; line-height: 1.15; }
+    h2.metrics-title { font-size: 24px; text-transform: none; letter-spacing: 0; color: var(--text-primary); }
+    .brand-title { font-size: 22px; }
+    table, .mono, td, .metric-value, .tile-num, [class*="num"], [class*="eur"] { font-variant-numeric: tabular-nums; }
+    th { font-weight: 600; color: var(--text-tertiary); letter-spacing: .02em; }
+    button, .tab, .inline-link, a { -webkit-tap-highlight-color: rgba(169, 84, 31, .15); }
+    button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--marine); outline-offset: 2px; }
+    @media (pointer: coarse) {
+      button, .tab, .ghost-btn { min-height: 44px; }
+      .inline-link { display: inline-block; padding: 10px 0; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
   </style>
 </head>
 <body>
@@ -2214,7 +2239,7 @@
     const GATE_TEST_SZENARIEN = {
       no_ticket: {
         label: "Ohne Siegel schreiben",
-        status: "HTTP 403 · FORBIDDEN",
+        status: "HTTP 403 FORBIDDEN",
         chip: "s3",
         titel: "Direkter Schreibaufruf ohne HMAC-Freigabe-Siegel blockiert",
         erklaerung: "Der Agent versucht direkt POST /v1/execute aufzurufen. Weil kein serverseitig signiertes Ticket beiliegt, blockiert gate_core.py sofort Fail-Closed und schreibt einen Eintrag in audit.jsonl.",
@@ -2227,7 +2252,7 @@
       },
       toctou: {
         label: "TOCTOU (140 → 1.400 EUR)",
-        status: "HTTP 403 · FORBIDDEN",
+        status: "HTTP 403 FORBIDDEN",
         chip: "s3",
         titel: "Heimliche Parameter-Änderung nach dem Klick erkannt",
         erklaerung: "Der Reviewer hat 140 EUR freigegeben, zur Laufzeit schickt der Agent 1.400 EUR. handoff.py vergleicht den kanonischen SHA-256-Payload-Hash gegen das HMAC-Siegel, das Siegel platzt sofort.",
@@ -2241,7 +2266,7 @@
       },
       replay: {
         label: "Replay (Ticket 2× senden)",
-        status: "HTTP 409 · CONFLICT",
+        status: "HTTP 409 CONFLICT",
         chip: "s3",
         titel: "Zweite Ausführung mit demselben gültigen Ticket abgewiesen",
         erklaerung: "Beim ersten Lauf hat SQLite in einer BEGIN-IMMEDIATE-Transaktion das Ticket atomar per UPDATE ... WHERE status='APPROVED' auf CONSUMED gesetzt (rowcount = 1). Beim zweiten Lauf liefert derselbe Befehl rowcount = 0.",
@@ -2255,7 +2280,7 @@
       },
       agency: {
         label: "Fremder Mandant / 12h-Cooldown",
-        status: "HTTP 403 / 409 · DENY",
+        status: "HTTP 403 / 409 DENY",
         chip: "s3",
         titel: "Agentur-Schutzregeln greifen vor der Freigabe-Queue",
         erklaerung: "Ein fremder Mandant fliegt an der Fail-Closed-Allowlist raus (403). Eine zweite Google-Ads-Budget-Änderung innerhalb von 12 Stunden (auch in Großschrift ALPENBLICK-HOTEL) prallt am 12h-Cooldown ab (409).",
@@ -2470,8 +2495,8 @@
           analyse_details: "Bei jeder künftigen Abweichung greift die gezielte Notbremse und stuft nur diese eine Regel zurück auf Stufe 2.",
           gate_zeit: jetztString(),
           auto_zeit: jetztString(),
-          auto_kurz: "Stufe 1 scharfgeschaltet · läuft ab jetzt automatisch mit Notbremse",
-          nachlauf_kurz: "0 Fehler und 0 Rücknahmen in 7 Tagen · Notbremse jederzeit aktiv",
+          auto_kurz: "Stufe 1 scharfgeschaltet, läuft ab jetzt automatisch mit Notbremse",
+          nachlauf_kurz: "0 Fehler und 0 Rücknahmen in 7 Tagen, Notbremse jederzeit aktiv",
         },
         details: {
           quelle: "Observe Mode (Probefahrt abgeschlossen mit 20 von 20 Treffern)",
@@ -2619,8 +2644,8 @@
         live: false,
         zeitpunkt: zeit,
         diff_kurz: `regeln.${regelId}: aktiv (Stufe 1) -> pausiert_nach_fehler (Stufe 2)`,
-        messwert_vorher: "Stufe 1 · Aktiv",
-        messwert_nachher: "Zurückgerollt · Stufe 2",
+        messwert_vorher: "Stufe 1, Aktiv",
+        messwert_nachher: "Zurückgerollt, Stufe 2",
         messwert_verbessert: false,
         wiedervorlage: "Warn-Karte in Offene Freigaben",
         gesperrt: false,
@@ -2817,7 +2842,7 @@
               typeof p.dauer_s === "number" ? ` ${formatDauer(p.dauer_s)}` : ""
             }</span>`
         )
-        .join(" · ");
+        .join(", ");
 
       const effektiveEntscheidung = erledigtInfo
         ? {
@@ -2836,7 +2861,7 @@
       let menschAvatarClass = "me";
       let menschStepClass = "is-current";
       let nachlaufStepClass = "is-future";
-      let menschBadge = `<span class="pr-badge current">IHRE ENTSCHEIDUNG · JETZT</span>`;
+      let menschBadge = `<span class="pr-badge current">IHRE ENTSCHEIDUNG, JETZT</span>`;
       let menschZeit = "offen";
       let menschSub =
         k.risiko && k.risiko.stufe === 3
@@ -2979,7 +3004,7 @@
                   <div class="pr-step-body">
                     <div class="pr-step-head">
                       <span class="pr-step-role">Gate</span>
-                      <span class="pr-badge ok">grün${summeDauer > 0 ? ` · ${formatDauer(summeDauer)}` : ""}</span>
+                      <span class="pr-badge ok">grün${summeDauer > 0 ? `, ${formatDauer(summeDauer)}` : ""}</span>
                       <span class="pr-step-time">${escapeHtml(v.gate_zeit)}</span>
                     </div>
                     ${gateInline ? `<div class="pr-gate-inline">${gateInline}</div>` : ""}
@@ -3017,7 +3042,7 @@
               <span class="gate-expand-left">
                 <span class="check-pill-icon" aria-hidden="true">✓</span>
                 <strong>${escapeHtml(p.label)}</strong>
-                ${p.detail ? ` <span class="gate-expand-detail">· ${escapeHtml(p.detail)}</span>` : ""}
+                ${p.detail ? ` <span class="gate-expand-detail">, ${escapeHtml(p.detail)}</span>` : ""}
               </span>
               ${typeof p.dauer_s === "number" ? `<span class="check-pill-time">${formatDauer(p.dauer_s)}</span>` : ""}
             </div>
@@ -3031,7 +3056,7 @@
             <span class="fact-label">Prüfungen</span>
             <p class="fact-text">
               <span class="gate-head-inline"><span class="gate-head-dot" aria-hidden="true"></span>Alle ${bestandene.length} grün${summe > 0 ? ` (${formatDauer(summe)})` : ""}</span>
-              <span class="fact-sub-inline">· ${escapeHtml(namen)}</span>
+              <span class="fact-sub-inline">, ${escapeHtml(namen)}</span>
             </p>
             ${CHEVRON_SVG}
           </summary>
@@ -3125,7 +3150,7 @@
 
         <section class="hero-card">
           <div class="hero-eyebrow">Arbeitsprobe von Ole Fiegenbaum, Demo mit erfundenen Mandanten</div>
-          <h1>Wenn KI-Agenten liefern, wird das Prüfen zum Engpass</h1>
+          <h1>Wenn KI-Agenten liefern, wird das <em>Prüfen</em> zum Engpass</h1>
           <p class="hero-text">
             Deshalb trennt dieses Cockpit sichere Routine von echten Risiken. Harmlose Aufgaben laufen allein durch und stehen gebündelt im Sammelbericht. Änderungen an Budget oder Kunden brauchen eine bewusste Freigabe. Die 4 Demo-Fälle lassen sich direkt durchklicken.
           </p>
@@ -3230,7 +3255,7 @@
                 </div>
                 ${renderKpiSparkline(trends.direkt_pct, direktPct, 80, direktOk)}
               </div>
-              <p class="metric-sub">${direktZaehler} von ${direktGesamt} vorgelegten Karten ohne Änderung freigegeben · ${geblockt} Wiederholung${geblockt === 1 ? "" : "en"} gestoppt.</p>
+              <p class="metric-sub">${direktZaehler} von ${direktGesamt} vorgelegten Karten ohne Änderung freigegeben, ${geblockt} Wiederholung${geblockt === 1 ? "" : "en"} gestoppt.</p>
               <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus eigene Klicks</div>
             </div>
 
@@ -3301,7 +3326,7 @@
               observeBanner = `
                 <div class="observe-ready-banner ${istFrisch ? "banner-reveal" : ""}">
                   <div class="observe-ready-text">
-                    <strong><span class="ok-mark ${istFrisch ? "check-pop" : ""}">✓</span>Aktiv auf Stufe 1 · läuft ab jetzt still im Sammelbericht</strong>
+                    <strong><span class="ok-mark ${istFrisch ? "check-pop" : ""}">✓</span>Aktiv auf Stufe 1, läuft ab jetzt still im Sammelbericht</strong>
                     Die Regel „${escapeHtml(info.regelName)}“ wurde im Regel-Motor freigeschaltet und steht bereits mit Notbremse im Sammelbericht.
                   </div>
                   <button class="inline-link" type="button" data-goto="routine">Im Sammelbericht ansehen</button>
@@ -3342,7 +3367,7 @@
             : isS3
             ? "Stufe 3, Pflicht-Notiz"
             : k.observe
-            ? "Stufe 2 · Observe (19/20)"
+            ? "Stufe 2, Observe (19/20)"
             : "Stufe 2, 1 Klick";
 
           const observeBlock = k.observe
@@ -3351,7 +3376,7 @@
                 return `
                   <div class="observe-box">
                     <div class="observe-top">
-                      <span class="observe-label">Probefahrt (Observe Mode) · ${escapeHtml(k.observe.regel_name)}</span>
+                      <span class="observe-label">Probefahrt (Observe Mode), ${escapeHtml(k.observe.regel_name)}</span>
                       <span class="observe-count">${k.observe.uebereinstimmungen} / ${k.observe.schwelle} Treffer (${pct} %)</span>
                     </div>
                     <div class="observe-bar">
@@ -3422,7 +3447,7 @@
                   <div class="fact-expand">
                     <div class="fact-expand-box">
                       ${k.bericht && k.bericht.begruendung_lang ? `<p>${escapeHtml(k.bericht.begruendung_lang)}</p>` : ""}
-                      <p class="fact-expand-meta"><strong>Risiko-Einstufung:</strong> ${escapeHtml(k.risiko.begruendung)} (${escapeHtml(k.agent)} · Frühwarnung am ${escapeHtml(k.nachpruefung_datum)})</p>
+                      <p class="fact-expand-meta"><strong>Risiko-Einstufung:</strong> ${escapeHtml(k.risiko.begruendung)} (${escapeHtml(k.agent)}, Frühwarnung am ${escapeHtml(k.nachpruefung_datum)})</p>
                     </div>
                   </div>
                 </details>
@@ -3628,10 +3653,10 @@
             <div class="card-meta">
               <div class="client-line">
                 <span class="client-name">${escapeHtml(r.mandant)}</span>
-                <span class="client-pkg">${escapeHtml(r.agent)} · ${escapeHtml(r.zeitpunkt)}</span>
+                <span class="client-pkg">${escapeHtml(r.agent)}, ${escapeHtml(r.zeitpunkt)}</span>
               </div>
               <span class="stufe-chip ${gezogen ? "s3" : "s1"}">
-                ${gezogen ? "Sicherung gezogen · wieder Stufe 2" : "Automatisch erledigt · Stufe 1"}
+                ${gezogen ? "Sicherung gezogen, wieder Stufe 2" : "Automatisch erledigt, Stufe 1"}
               </span>
             </div>
 
@@ -3853,7 +3878,7 @@
             </div>
 
             <div class="loop-caption">
-              <span><strong>ABB. 1</strong> · Innerer Durchsetzungs-Loop (Marineblau) und äußerer Lern-Loop (Orange)</span>
+              <span><strong>Abb. 1</strong>: Innerer Durchsetzungs-Loop (Apricot) und äußerer Lern-Loop (Grau)</span>
               <span>Direkt aus dem Code (0 externe Pakete)</span>
             </div>
           </article>
@@ -3901,7 +3926,7 @@
             <div class="version-grid">
               <div class="version-card">
                 <div class="version-head">
-                  <span class="version-title">V1 · Basis</span>
+                  <span class="version-title">V1: Basis</span>
                   <span class="stufe-chip s1">17 Tests</span>
                 </div>
                 <div class="version-meta">Appetit: 1 Runde</div>
@@ -3913,7 +3938,7 @@
               </div>
               <div class="version-card">
                 <div class="version-head">
-                  <span class="version-title">V2 · Outer Loop</span>
+                  <span class="version-title">V2: Outer Loop</span>
                   <span class="stufe-chip s1">22 Tests</span>
                 </div>
                 <div class="version-meta">Appetit: 2 Runden</div>
@@ -3925,7 +3950,7 @@
               </div>
               <div class="version-card">
                 <div class="version-head">
-                  <span class="version-title">V3 · Echtes Gate</span>
+                  <span class="version-title">V3: Echtes Gate</span>
                   <span class="stufe-chip s1">35 + 13 Tests</span>
                 </div>
                 <div class="version-meta">Appetit: 3 Runden</div>
@@ -3937,7 +3962,7 @@
               </div>
               <div class="version-card current">
                 <div class="version-head">
-                  <span class="version-title">V4 · Gegen-Review &amp; Design</span>
+                  <span class="version-title">V4: Gegen-Review &amp; Design</span>
                   <span class="stufe-chip s2">49 + 14 Tests</span>
                 </div>
                 <div class="version-meta">Nach unabhängigem Review (Claude Opus 5.5)</div>
@@ -4048,10 +4073,10 @@
       const innerToOuterPath = `M${xd} ${IN.b} V${O.t - 3}`;
 
       svg.innerHTML = `
-        <path d="${outerReturnPath}" fill="none" stroke="#C8552C" stroke-width="1.6" stroke-linejoin="round" />
-        <path d="M${T.r + 11} ${yT - 5} L${T.r + 4} ${yT} L${T.r + 11} ${yT + 5}" fill="none" stroke="#C8552C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-        <path d="${innerToOuterPath}" fill="none" stroke="#C8552C" stroke-width="1.6" />
-        <path d="M${xd - 5} ${O.t - 9} L${xd} ${O.t - 2} L${xd + 5} ${O.t - 9}" fill="none" stroke="#C8552C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="${outerReturnPath}" fill="none" stroke="#6F6A62" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M${T.r + 11} ${yT - 5} L${T.r + 4} ${yT} L${T.r + 11} ${yT + 5}" fill="none" stroke="#6F6A62" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="${innerToOuterPath}" fill="none" stroke="#6F6A62" stroke-width="1.6" />
+        <path d="M${xd - 5} ${O.t - 9} L${xd} ${O.t - 2} L${xd + 5} ${O.t - 9}" fill="none" stroke="#6F6A62" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
       `;
     }
 

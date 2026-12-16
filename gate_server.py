@@ -1,4 +1,4 @@
-"""Duenner lokaler HTTP-Server rund um FreigabeGate (100 % Python-Standardbibliothek).
+"""Dünner lokaler HTTP-Server rund um FreigabeGate (100 % Python-Standardbibliothek).
 
 Start lokal ohne pip install:
     python gate_server.py
@@ -6,17 +6,17 @@ Start lokal ohne pip install:
 Endpunkte:
     GET  /health
     GET  /live                                  (lokale Live-Freigabe-Ansicht, ohne Token im HTML, V5)
-    GET  /v1/live/overview                      (nur REVIEWER_TOKEN: offene Vorschlaege, Zielzustand, Audit, V5)
+    GET  /v1/live/overview                      (nur REVIEWER_TOKEN: offene Vorschläge, Zielzustand, Audit, V5)
     POST /v1/live/decide                        (nur REVIEWER_TOKEN: Entscheidung + 1x Auto-Worker /v1/execute, V5)
     GET  /v1/audit                              (nur REVIEWER_TOKEN)
-    GET  /v1/proposals                          (nur REVIEWER_TOKEN: offene Vorschlaege, V5)
+    GET  /v1/proposals                          (nur REVIEWER_TOKEN: offene Vorschläge, V5)
     GET  /v1/proposals/<proposal_id>/status     (AGENT_TOKEN oder REVIEWER_TOKEN, nie ein Ticket, V5)
     POST /v1/proposals
     POST /v1/proposals/<proposal_id>/decide
     POST /v1/execute
 
-Die V5-Lese-Routen oeffnen SQLite nur im Lesemodus (mode=ro) und aendern weder
-Pruef- noch Schreiblogik des FreigabeGate (gate_core.py bleibt unveraendert).
+Die V5-Lese-Routen öffnen SQLite nur im Lesemodus (mode=ro) und ändern weder
+Prüf- noch Schreiblogik des FreigabeGate (gate_core.py bleibt unverändert).
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -50,7 +51,7 @@ MAX_OFFENE_PROPOSALS = 50
 
 @contextmanager
 def _lese_verbindung(gate: FreigabeGate) -> Iterator[sqlite3.Connection]:
-    """Oeffnet die Gate-DB strikt read-only, damit die Lese-Routen nichts veraendern koennen."""
+    """Öffnet die Gate-DB strikt read-only, damit die Lese-Routen nichts verändern können."""
     uri = gate.db_pfad.resolve().as_uri() + "?mode=ro"
     conn = sqlite3.connect(uri, uri=True, timeout=10.0)
     conn.row_factory = sqlite3.Row
@@ -61,14 +62,14 @@ def _lese_verbindung(gate: FreigabeGate) -> Iterator[sqlite3.Connection]:
 
 
 def _anzeige_status(gespeichert: str, proposal_expires_at: int, jetzt: int) -> str:
-    """Offene Vorschlaege nach Fristablauf werden als EXPIRED gemeldet (nur Anzeige, kein Schreiben)."""
+    """Offene Vorschläge nach Fristablauf werden als EXPIRED gemeldet (nur Anzeige, kein Schreiben)."""
     if gespeichert == "PENDING_APPROVAL" and jetzt > int(proposal_expires_at):
         return "EXPIRED"
     return gespeichert
 
 
 def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None) -> list[dict[str, Any]]:
-    """Offene, noch nicht abgelaufene Vorschlaege fuer den Reviewer (ohne Tickets, die gibt es hier noch nicht)."""
+    """Offene, noch nicht abgelaufene Vorschläge für den Reviewer (ohne Tickets, die gibt es hier noch nicht)."""
     jetzt = int(time.time() if jetzt_ts is None else jetzt_ts)
     with _lese_verbindung(gate) as conn:
         rows = conn.execute(
@@ -104,7 +105,7 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
 def lese_proposal_status(
     gate: FreigabeGate, proposal_id: str, *, jetzt_ts: float | None = None
 ) -> dict[str, Any] | None:
-    """Status eines Vorschlags fuer Agent und Reviewer.
+    """Status eines Vorschlags für Agent und Reviewer.
 
     Gibt bewusst NIE das Ticket, die Reviewer-Notiz oder die Reviewer-ID heraus,
     nur Status, Ziel und den freigegebenen bzw. vorgeschlagenen Zielwert.
@@ -148,7 +149,7 @@ def lese_proposal_status(
 
 
 def liste_ziel_zustaende(gate: FreigabeGate) -> list[dict[str, Any]]:
-    """Liest die aktuellen simulierten Zielzustaende aus SQLite (strictly read-only)."""
+    """Liest die aktuellen simulierten Zielzustände aus SQLite (strictly read-only)."""
     with _lese_verbindung(gate) as conn:
         rows = conn.execute(
             "SELECT resource_key, mandant_id, state_json, updated_at FROM target_state ORDER BY resource_key ASC"
@@ -165,7 +166,7 @@ def liste_ziel_zustaende(gate: FreigabeGate) -> list[dict[str, Any]]:
 
 
 def liste_letzte_entscheidungen(gate: FreigabeGate, *, limit: int = 8, jetzt_ts: float | None = None) -> list[dict[str, Any]]:
-    """Liest die juengsten abgeschlossenen/abgelaufenen Vorschlaege (ohne Tickets)."""
+    """Liest die jüngsten abgeschlossenen/abgelaufenen Vorschläge (ohne Tickets)."""
     jetzt = int(time.time() if jetzt_ts is None else jetzt_ts)
     with _lese_verbindung(gate) as conn:
         rows = conn.execute(
@@ -235,13 +236,47 @@ def worker_fuehre_ticket_aus(
             raw = err.read().decode("utf-8")
             return err.code, json.loads(raw) if raw else {"error": "execute_failed"}
         except ValueError:
-            return err.code, {"error": "execute_failed", "grund": "Antwort von /v1/execute war kein gueltiges JSON."}
+            return err.code, {"error": "execute_failed", "grund": "Antwort von /v1/execute war kein gültiges JSON."}
     except (urllib.error.URLError, OSError, ValueError) as err:
         # Verbindungsfehler, Timeout oder kaputte Antwort: Fail-Closed mit verstaendlichem JSON statt Absturz
         return 502, {
             "error": "worker_failed",
             "grund": f"Auto-Worker konnte /v1/execute nicht sauber erreichen ({type(err).__name__}).",
         }
+
+
+def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> None:
+    """Eine ruhige, deutsche Zeile je Ereignis im Terminal (nur Ausgabe, keine Logik, keine Geheimnisse)."""
+    farbig = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    def ton(text: str, code: str) -> str:
+        return f"\033[{code}m{text}\033[0m" if farbig else text
+    zeit = time.strftime("%H:%M:%S")
+    if pfad == "/v1/proposals":
+        vo = payload.get("validate_only") or {}
+        stufe = (payload.get("risiko") or {}).get("stufe", "?")
+        ziel = f"{vo.get('alt_budget_eur')} -> {vo.get('neu_budget_eur')} EUR" if "neu_budget_eur" in vo else ""
+        if status_code == 202:
+            text = f"Vorschlag eingegangen  {payload.get('proposal_id', '')}  {ziel}  Stufe {stufe}, wartet auf Freigabe"
+            farbe = "33"
+        elif status_code == 200:
+            text, farbe = "Vorschlag als Routine freigegeben (Stufe 1)", "32"
+        else:
+            text, farbe = f"Vorschlag abgewiesen: {payload.get('grund') or payload.get('error', '')}", "31"
+    elif pfad == "/v1/live/decide":
+        if payload.get("ausgefuehrt"):
+            neu = ((payload.get("ausfuehrung") or {}).get("neuer_zustand") or {}).get("daily_budget_eur")
+            kette = "Audit-Kette gültig" if (payload.get("kette") or {}).get("gueltig") else "Audit-Kette gebrochen"
+            text, farbe = f"Freigegeben und einmal ausgeführt  neues Budget {neu} EUR  {kette}", "32"
+        elif (payload.get("entscheidung") or {}).get("status") == "REJECTED":
+            text, farbe = "Abgelehnt  Vorschlag dauerhaft gesperrt", "2"
+        else:
+            grund = (payload.get("entscheidung") or {}).get("grund") or (payload.get("ausfuehrung") or {}).get("grund") or payload.get("grund", "")
+            text, farbe = f"Nicht ausgeführt  {grund}", "31"
+    elif pfad == "/v1/execute":
+        return  # der Worker-Aufruf steckt schon in der Zeile von /v1/live/decide
+    else:
+        text, farbe = f"{pfad}  {payload.get('grund') or payload.get('status') or ''}", "2"
+    print(f"{ton(zeit, '2')}  {ton(str(status_code), farbe)}  {text}", flush=True)
 
 
 def _baue_live_html() -> str:
@@ -251,73 +286,114 @@ def _baue_live_html() -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Freigabe-Gate · Live</title>
+  <title>Freigabe-Gate, live</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
-    :root { color-scheme: light; --bg:#f6f7f9; --card:#ffffff; --line:#d8dee6; --ink:#17202a; --muted:#5c6b7a; --accent:#0f5cc0; --ok:#146c43; --ok-bg:#eaf7ef; --warn:#9a5b00; --warn-bg:#fff6e5; --err:#b42318; --err-bg:#fef3f2; }
+    :root { color-scheme: light; --bg:#F4F1EA; --card:#FBF9F4; --line:#D9D3C7; --ink:#141414; --ink2:#3A3834; --mute:#6F6A62;
+      --link:#A9541F; --link-h:#8C4416; --apricot:#E8A877; --tint:#F6DCC6;
+      --ok:#3F6B45; --ok-bg:#E7EDE1; --warn:#7A5A12; --warn-bg:#F1E7CF; --err:#9E2B25; --err-bg:#F6E3DE;
+      --sans:"Inter Tight", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; --serif:"Instrument Serif", Georgia, serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
-    main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-    h1 { font-size: 1.3rem; margin: 0; }
-    h2 { font-size: 1rem; margin: 22px 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
+    body { margin: 0; font-family: var(--sans); font-size: 16px; background: var(--bg); color: var(--ink); line-height: 1.45; -webkit-font-smoothing: antialiased; }
+    main { max-width: 980px; margin: 0 auto; padding: 28px 16px 56px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+    h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(30px, 6vw, 42px); line-height: 1.05; margin: 0; letter-spacing: -0.01em; }
+    h1 em { color: var(--link); }
+    h2 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 28px 0 12px; }
+    .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin-bottom: 6px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 12px; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .between { justify-content: space-between; }
-    input[type=password], textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; font: inherit; background: #fff; }
-    textarea { min-height: 58px; resize: vertical; margin-top: 8px; }
-    button { border: 1px solid transparent; border-radius: 7px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
-    button:disabled { opacity: .55; cursor: not-allowed; }
-    .btn-primary { background: var(--accent); color: #fff; }
-    .btn-approve { background: var(--ok); color: #fff; }
-    .btn-reject { background: #fff; color: var(--err); border-color: #f0b4ae; }
-    .btn-ghost { background: #fff; color: var(--ink); border-color: var(--line); }
-    .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .82rem; font-weight: 600; }
+    input[type=password], textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; color: var(--ink); }
+    input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+    textarea { min-height: 64px; resize: vertical; margin-top: 6px; }
+    textarea.fehlt { border-color: var(--err); animation: wackel .32s ease; }
+    button { min-height: 44px; border: 1px solid transparent; border-radius: 8px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; transition: background .15s, transform .08s; }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: .5; cursor: progress; }
+    .btn-primary { background: var(--ink); color: #fff; }
+    .btn-primary:hover { background: var(--ink2); }
+    .btn-approve { background: var(--link); color: #fff; }
+    .btn-approve:hover { background: var(--link-h); }
+    .btn-reject { background: transparent; color: var(--err); border-color: var(--line); }
+    .btn-ghost { background: transparent; color: var(--ink2); border-color: var(--line); }
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: .84rem; font-weight: 600; border: 1px solid transparent; white-space: nowrap; }
+    .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
     .pill-warn { background: var(--warn-bg); color: var(--warn); }
     .pill-ok { background: var(--ok-bg); color: var(--ok); }
     .pill-err { background: var(--err-bg); color: var(--err); }
-    .muted { color: var(--muted); font-size: .9rem; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .86rem; }
-    .diff { background: #f8fafc; border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; margin: 10px 0; }
-    .banner { padding: 11px 14px; border-radius: 8px; margin-bottom: 14px; font-weight: 600; display: none; }
-    .banner.ok { display: block; background: var(--ok-bg); color: var(--ok); border: 1px solid #b7e4c7; }
-    .banner.err { display: block; background: var(--err-bg); color: var(--err); border: 1px solid #f5c2c0; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .pill-idle { background: transparent; color: var(--mute); border-color: var(--line); }
+    .pill-warn.puls::before { animation: puls 1.4s ease-in-out infinite; }
+    .muted { color: var(--mute); font-size: .92rem; }
+    .mono { font-family: var(--mono); font-size: .86rem; }
+    .num { font-variant-numeric: tabular-nums; }
+    .diff { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
+    .diff .alt { color: var(--mute); text-decoration: line-through; font-variant-numeric: tabular-nums; }
+    .diff .neu { font-family: var(--serif); font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
+    .banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-weight: 600; display: none; border: 1px solid transparent; }
+    .banner.ok { display: block; background: var(--ok-bg); color: var(--ok); border-color: #C9D6C2; animation: blitz .9s ease; }
+    .banner.err { display: block; background: var(--err-bg); color: var(--err); border-color: #E6C2BB; animation: blitz .9s ease; }
+    .banner.info { display: block; background: var(--card); color: var(--ink2); border-color: var(--line); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th { text-align: left; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding: 6px 0; border-bottom: 1px solid var(--line); }
+    td { padding: 10px 0; border-bottom: 1px solid #E6E0D4; vertical-align: baseline; }
+    td.r, th.r { text-align: right; }
+    tr.frisch td { animation: frisch 2.4s ease; }
+    .karte-neu { animation: rein .45s ease, frischkarte 2.4s ease; }
+    .karte-weg { animation: raus .35s ease forwards; }
+    .leer { text-align: center; padding: 28px 18px; }
+    .leer .gross { font-family: var(--serif); font-size: 26px; color: var(--ink2); }
+    @keyframes puls { 50% { opacity: .25; } }
+    @keyframes blitz { 0% { transform: scale(.985); filter: brightness(1.08); } 100% { transform: none; } }
+    @keyframes frisch { 0%,30% { background: var(--tint); } 100% { background: transparent; } }
+    @keyframes frischkarte { 0%,30% { box-shadow: 0 0 0 3px var(--apricot); } 100% { box-shadow: none; } }
+    @keyframes rein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    @keyframes raus { to { opacity: 0; transform: translateY(-6px); } }
+    @keyframes wackel { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+    @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
   </style>
 </head>
 <body>
 <main>
   <header>
     <div>
-      <h1>Freigabe-Gate · Lokale Live-Ansicht</h1>
-      <div class="muted">127.0.0.1 · Vorschlaege pruefen, mit Pflicht-Notiz freigeben, 1x automatisch ausfuehren</div>
+      <div class="eyebrow">Lokal auf 127.0.0.1</div>
+      <h1>Freigabe-Gate, <em>live</em></h1>
+      <div class="muted" style="margin-top:6px">Vorschläge prüfen, mit Notiz freigeben, einmal automatisch ausführen.</div>
     </div>
     <div class="row">
-      <span id="audit-pill" class="pill pill-warn">Nicht verbunden</span>
+      <span id="audit-pill" class="pill pill-idle" title="Prüfung der hash-verketteten Audit-Kette">Nicht verbunden</span>
       <button id="refresh-btn" class="btn-ghost" type="button">Aktualisieren</button>
     </div>
   </header>
 
   <section class="card" id="auth-card">
     <div class="row between">
-      <strong>Reviewer-Token (nur im Tab-Speicher, kein Cookie)</strong>
-      <button id="logout-btn" class="btn-ghost" type="button" style="display:none">Token loeschen</button>
+      <strong id="auth-titel">Reviewer-Token</strong>
+      <button id="logout-btn" class="btn-ghost" type="button" style="display:none">Abmelden</button>
     </div>
-    <form id="token-form" class="row" style="margin-top:8px">
-      <div style="flex:1 1 280px"><input id="token-input" type="password" autocomplete="off" placeholder="REVIEWER_TOKEN eingeben (z. B. aus Terminal / Demo-Doku)" /></div>
+    <div class="muted" id="auth-hinweis" style="margin-top:4px">Liegt nur im Speicher dieses Tabs, kein Cookie.</div>
+    <form id="token-form" class="row" style="margin-top:10px">
+      <div style="flex:1 1 280px"><input id="token-input" type="password" autocomplete="off" aria-label="Reviewer-Token" placeholder="Reviewer-Token eingeben" /></div>
       <button class="btn-primary" type="submit">Verbinden</button>
     </form>
   </section>
 
-  <div id="banner" class="banner" role="status"></div>
+  <div id="banner" class="banner" role="status" aria-live="polite"></div>
 
   <section id="live-area" style="display:none">
-    <h2>Offene Vorschlaege (<span id="open-count">0</span>)</h2>
+    <h2>Offene Vorschläge <span class="muted num" id="open-count">0</span></h2>
     <div id="proposals-list"></div>
 
-    <h2>Zielsystem (SQLite target_state) &amp; Verlauf</h2>
     <div class="grid">
-      <div class="card"><strong>Aktuelle Kampagnen-Budgets</strong><div id="targets-list" style="margin-top:8px"></div></div>
-      <div class="card"><strong>Letzte Entscheidungen</strong><div id="recent-list" style="margin-top:8px"></div></div>
+      <div class="card"><h2 style="margin-top:0">Zielsystem</h2>
+        <table><thead><tr><th>Kampagne</th><th class="r">Budget/Tag</th></tr></thead><tbody id="targets-list"></tbody></table></div>
+      <div class="card"><h2 style="margin-top:0">Letzte Entscheidungen</h2>
+        <table><thead><tr><th>Status</th><th>Vorschlag</th><th class="r">Budget</th></tr></thead><tbody id="recent-list"></tbody></table></div>
     </div>
   </section>
 </main>
@@ -329,58 +405,68 @@ def _baue_live_html() -> str:
   let timerId = null;
   const notizen = new Map();
   const beschaeftigt = new Set();
+  const STATUS_TEXT = { EXECUTED: "Ausgeführt", REJECTED: "Abgelehnt", EXPIRED: "Abgelaufen", APPROVED: "Freigegeben", PENDING: "Wartet" };
+  const bekannteBudgets = new Map();
+  const bekannteEntscheidungen = new Set();
+  let ersterLauf = true;
 
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 
-  function zeigeBanner(text, ok) {
+  function zeigeBanner(text, art) {
     const el = $("banner");
+    el.className = "banner";
+    void el.offsetWidth; // Animation bei gleichem Zustand neu starten
     el.textContent = text;
-    el.className = "banner " + (ok ? "ok" : "err");
+    el.className = "banner " + (art === true ? "ok" : art === false ? "err" : art);
   }
 
   function formatZeit(ts) {
     if (!ts) return "-";
-    return new Date(ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    return new Date(ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   }
 
   async function api(pfad, optionen = {}) {
-    const res = await fetch(pfad, {
-      ...optionen,
-      headers: { "Content-Type": "application/json", "X-Api-Token": token, ...(optionen.headers || {}) },
-    });
-    const daten = await res.json().catch(() => ({}));
-    return { status: res.status, daten };
+    try {
+      const res = await fetch(pfad, {
+        ...optionen,
+        headers: { "Content-Type": "application/json", "X-Api-Token": token, ...(optionen.headers || {}) },
+      });
+      const daten = await res.json().catch(() => ({}));
+      return { status: res.status, daten };
+    } catch (err) {
+      return { status: 0, daten: { grund: "Gate nicht erreichbar. Läuft gate_server.py noch?" } };
+    }
   }
 
   function baueKarte(p) {
     const card = document.createElement("div");
-    card.className = "card";
+    card.className = ersterLauf ? "card" : "card karte-neu";
     card.dataset.proposalId = p.proposal_id;
     const vo = p.validate_only || {};
-    const diffText = (vo.alt_budget_eur !== undefined && vo.neu_budget_eur !== undefined)
-      ? `${esc(p.args?.campaign_id || "")}: ${esc(vo.alt_budget_eur)} EUR &rarr; <strong>${esc(vo.neu_budget_eur)} EUR</strong> (${esc(vo.aenderung_pct)} %)`
+    const diffHtml = (vo.alt_budget_eur !== undefined && vo.neu_budget_eur !== undefined)
+      ? `<span class="mono">${esc(p.args?.campaign_id || "")}</span><span class="alt">${esc(vo.alt_budget_eur)} EUR</span><span aria-hidden="true">&rarr;</span><span class="neu">${esc(vo.neu_budget_eur)} EUR</span><span class="muted num">${Number(vo.aenderung_pct) > 0 ? "+" : ""}${esc(Number(vo.aenderung_pct).toLocaleString("de-DE"))} %</span>`
       : `<span class="mono">${esc(JSON.stringify(p.args || {}))}</span>`;
 
     card.innerHTML = `
       <div class="row between">
-        <div><strong>${esc(p.mandant_id)}</strong> &middot; <span class="mono">${esc(p.tool_name)}</span></div>
-        <span class="pill pill-warn">Stufe ${esc(p.stufe)} &middot; Pflicht-Notiz</span>
+        <div><strong>${esc(p.mandant_id)}</strong> <span class="muted">schlägt vor:</span> <span class="mono">${esc(p.tool_name)}</span></div>
+        <span class="pill pill-warn puls">Wartet auf dich, Stufe ${esc(p.stufe)}</span>
       </div>
-      <div class="muted" style="margin-top:4px">ID <span class="mono">${esc(p.proposal_id)}</span> &middot; Agent <span class="mono">${esc(p.agent_id)}</span> &middot; laeuft ab ${esc(formatZeit(p.proposal_expires_at))}</div>
-      <div class="diff">${diffText}</div>
-      <label class="muted" for="notiz-${esc(p.proposal_id)}">Freigabe-Begruendung (Pflicht-Notiz bei Stufe 3)</label>
-      <textarea id="notiz-${esc(p.proposal_id)}" placeholder="Kurze Begruendung eingeben..."></textarea>
-      <div class="row" style="margin-top:10px">
-        <button type="button" class="btn-approve" data-act="approve">Freigeben &amp; 1x ausfuehren</button>
+      <div class="diff">${diffHtml}</div>
+      <div class="muted">Vorschlag <span class="mono">${esc(p.proposal_id)}</span>, Agent <span class="mono">${esc(p.agent_id)}</span>, gültig bis ${esc(formatZeit(p.proposal_expires_at))} Uhr</div>
+      <label class="muted" for="notiz-${esc(p.proposal_id)}" style="display:block;margin-top:12px">Begründung (Pflicht bei Stufe 3)</label>
+      <textarea id="notiz-${esc(p.proposal_id)}" placeholder="Warum ist das in Ordnung?"></textarea>
+      <div class="row" style="margin-top:12px">
+        <button type="button" class="btn-approve" data-act="approve">Freigeben und ausführen</button>
         <button type="button" class="btn-reject" data-act="reject">Ablehnen</button>
       </div>
     `;
     const ta = card.querySelector("textarea");
     ta.value = notizen.get(p.proposal_id) || "";
-    ta.addEventListener("input", () => notizen.set(p.proposal_id, ta.value));
+    ta.addEventListener("input", () => { notizen.set(p.proposal_id, ta.value); ta.classList.remove("fehlt"); });
     card.querySelectorAll("button[data-act]").forEach((btn) => {
-      btn.addEventListener("click", () => entscheide(p.proposal_id, btn.dataset.act, card));
+      btn.addEventListener("click", () => entscheide(p.proposal_id, btn.dataset.act, card, btn));
     });
     return card;
   }
@@ -389,9 +475,12 @@ def _baue_live_html() -> str:
     $("open-count").textContent = String(proposals.length);
     const list = $("proposals-list");
     if (!proposals.length) {
-      list.innerHTML = '<div class="card muted">Keine offenen Vorschlaege. Sobald Claude Code einen Vorschlag einreicht, erscheint er hier.</div>';
+      if (!list.querySelector(".leer")) {
+        list.innerHTML = '<div class="card leer"><div class="gross">Alles erledigt.</div><div class="muted">Schlägt der Agent etwas vor, erscheint es hier ohne Neuladen.</div></div>';
+      }
       return;
     }
+    list.querySelector(".leer")?.remove();
     const neueIds = new Set(proposals.map((p) => p.proposal_id));
     Array.from(list.children).forEach((el) => {
       if (!el.dataset?.proposalId || !neueIds.has(el.dataset.proposalId)) el.remove();
@@ -405,16 +494,23 @@ def _baue_live_html() -> str:
   function renderZiele(targets) {
     $("targets-list").innerHTML = targets.map((t) => {
       const s = t.state || {};
-      return `<div style="padding:4px 0;border-bottom:1px solid #eef2f6"><strong>${esc(t.mandant_id)}</strong> / <span class="mono">${esc(s.campaign_id || t.resource_key)}</span>: <strong>${esc(s.daily_budget_eur)} ${esc(s.currency || "EUR")}</strong> <span class="muted">(${esc(s.campaign_status)})</span></div>`;
-    }).join("") || '<span class="muted">Keine Eintraege.</span>';
+      const key = `${t.mandant_id}/${s.campaign_id || t.resource_key}`;
+      const wert = `${s.daily_budget_eur} ${s.currency || "EUR"}`;
+      const frisch = !ersterLauf && bekannteBudgets.has(key) && bekannteBudgets.get(key) !== wert;
+      bekannteBudgets.set(key, wert);
+      return `<tr class="${frisch ? "frisch" : ""}"><td><strong>${esc(t.mandant_id)}</strong><br><span class="mono muted">${esc(s.campaign_id || t.resource_key)}</span></td><td class="r"><strong class="num">${esc(wert)}</strong></td></tr>`;
+    }).join("") || '<tr><td colspan="2" class="muted">Keine Einträge.</td></tr>';
   }
 
   function renderLetzte(items) {
     $("recent-list").innerHTML = items.map((r) => {
       const cls = r.status === "EXECUTED" ? "pill-ok" : (r.status === "REJECTED" || r.status === "EXPIRED" ? "pill-err" : "pill-warn");
       const val = r.args?.daily_budget_eur !== undefined ? `${esc(r.args.daily_budget_eur)} EUR` : "";
-      return `<div style="padding:4px 0;border-bottom:1px solid #eef2f6"><span class="pill ${cls}">${esc(r.status)}</span> <span class="mono">${esc(r.proposal_id)}</span> ${val}</div>`;
-    }).join("") || '<span class="muted">Noch keine Entscheidungen.</span>';
+      const k = r.proposal_id + ":" + r.status;
+      const frisch = !ersterLauf && !bekannteEntscheidungen.has(k);
+      bekannteEntscheidungen.add(k);
+      return `<tr class="${frisch ? "frisch" : ""}"><td><span class="pill ${cls}" title="${esc(r.status)}">${esc(STATUS_TEXT[r.status] || r.status)}</span></td><td class="mono">${esc(r.proposal_id)}</td><td class="r num">${val}</td></tr>`;
+    }).join("") || '<tr><td colspan="3" class="muted">Noch keine Entscheidungen.</td></tr>';
   }
 
   async function ladeAlles() {
@@ -428,42 +524,56 @@ def _baue_live_html() -> str:
       return;
     }
     if (status !== 200) {
-      zeigeBanner("Fehler beim Laden der Live-Ansicht.", false);
+      zeigeBanner(daten.grund || "Live-Ansicht konnte nicht laden.", false);
       return;
     }
     const kette = daten.kette || {};
     const pill = $("audit-pill");
-    pill.textContent = kette.gueltig ? `Audit-Kette gueltig (${kette.eintraege || 0})` : "Audit-Kette FEHLER";
+    pill.textContent = kette.gueltig ? `Audit-Kette gültig (${kette.eintraege || 0})` : "Audit-Kette gebrochen";
     pill.className = "pill " + (kette.gueltig ? "pill-ok" : "pill-err");
 
     renderOffene(daten.proposals || []);
     renderZiele(daten.ziel_zustaende || []);
     renderLetzte(daten.letzte || []);
+    ersterLauf = false;
   }
 
-  async function entscheide(proposalId, decision, card) {
+  async function entscheide(proposalId, decision, card, btn) {
     if (beschaeftigt.has(proposalId)) return;
+    const notiz = (notizen.get(proposalId) || "").trim();
+    const ta = card.querySelector("textarea");
+    if (decision === "approve" && !notiz) {
+      // Sofortige Rückmeldung ohne Server-Rundweg; das Gate prüft trotzdem selbst
+      ta.classList.remove("fehlt"); void ta.offsetWidth; ta.classList.add("fehlt");
+      ta.focus();
+      zeigeBanner("Bitte zuerst eine kurze Begründung eintragen.", false);
+      return;
+    }
     beschaeftigt.add(proposalId);
     const buttons = card.querySelectorAll("button[data-act]");
     buttons.forEach((b) => { b.disabled = true; });
+    const alterText = btn.textContent;
+    btn.textContent = decision === "approve" ? "Wird ausgeführt …" : "Wird abgelehnt …";
     try {
-      const notiz = (notizen.get(proposalId) || "").trim();
       const { status, daten } = await api("/v1/live/decide", {
         method: "POST",
         body: JSON.stringify({ proposal_id: proposalId, decision, notiz }),
       });
       if (status === 200 && daten.ausgefuehrt) {
         const neu = daten.ausfuehrung?.neuer_zustand?.daily_budget_eur;
-        const ketteOk = daten.kette?.gueltig ? "Audit-Kette gueltig" : "Audit-Kette UNGUELTIG";
+        const ketteOk = daten.kette?.gueltig ? "Audit-Kette gültig" : "Audit-Kette gebrochen";
         notizen.delete(proposalId);
-        zeigeBanner(`Ausgefuehrt${neu !== undefined ? ` (${neu} EUR)` : ""} · ${ketteOk}`, true);
+        card.classList.add("karte-weg");
+        zeigeBanner(`Ausgeführt${neu !== undefined ? `: neues Budget ${neu} EUR` : ""}. ${ketteOk}.`, true);
       } else if (status === 200 && daten.entscheidung?.status === "REJECTED") {
         notizen.delete(proposalId);
-        zeigeBanner(`Vorschlag ${proposalId} abgelehnt und dauerhaft gesperrt.`, true);
+        card.classList.add("karte-weg");
+        zeigeBanner(`Abgelehnt. Derselbe Vorschlag ist ab jetzt gesperrt.`, "info");
       } else {
         const grund = daten.entscheidung?.grund || daten.ausfuehrung?.grund || daten.grund || `HTTP ${status}`;
-        zeigeBanner(`Abgewiesen: ${grund}`, false);
+        zeigeBanner(`Nicht ausgeführt: ${grund}`, false);
         if (status < 409) buttons.forEach((b) => { b.disabled = false; });
+        btn.textContent = alterText;
       }
       await ladeAlles();
     } finally {
@@ -476,9 +586,10 @@ def _baue_live_html() -> str:
     $("live-area").style.display = aktiv ? "block" : "none";
     $("token-form").style.display = aktiv ? "none" : "flex";
     $("logout-btn").style.display = aktiv ? "inline-block" : "none";
+    $("auth-titel").textContent = aktiv ? "Verbunden als Reviewer" : "Reviewer-Token";
     if (!aktiv) {
       $("audit-pill").textContent = "Nicht verbunden";
-      $("audit-pill").className = "pill pill-warn";
+      $("audit-pill").className = "pill pill-idle";
       if (timerId) { clearInterval(timerId); timerId = null; }
     } else if (!timerId) {
       timerId = setInterval(ladeAlles, 2000);
@@ -488,11 +599,12 @@ def _baue_live_html() -> str:
   $("token-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const val = $("token-input").value.trim();
-    if (!val) return;
+    if (!val) { $("token-input").focus(); return; }
     token = val;
     sessionStorage.setItem(STORAGE_KEY, token);
     $("token-input").value = "";
     $("banner").className = "banner";
+    ersterLauf = true;
     aktualisiereAuthUI();
     await ladeAlles();
   });
@@ -500,10 +612,16 @@ def _baue_live_html() -> str:
   $("logout-btn").addEventListener("click", () => {
     sessionStorage.removeItem(STORAGE_KEY);
     token = "";
+    $("banner").className = "banner";
     aktualisiereAuthUI();
   });
 
-  $("refresh-btn").addEventListener("click", ladeAlles);
+  $("refresh-btn").addEventListener("click", async () => {
+    const b = $("refresh-btn");
+    b.disabled = true;
+    await ladeAlles();
+    setTimeout(() => { b.disabled = false; }, 300);
+  });
   aktualisiereAuthUI();
   if (token) ladeAlles();
 })();
@@ -514,7 +632,7 @@ def _baue_live_html() -> str:
 
 
 def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 8787) -> ThreadingHTTPServer:
-    """Erstellt einen ThreadingHTTPServer, der direkt mit dem uebergebenen FreigabeGate spricht."""
+    """Erstellt einen ThreadingHTTPServer, der direkt mit dem übergebenen FreigabeGate spricht."""
 
     class GateHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -533,6 +651,8 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
 
         def _sende_json(self, status_code: int, payload: dict[str, Any]) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            if getattr(self.server, "ereignis_log", False) and self.command == "POST":
+                _ereignis_zeile(self.path, status_code, payload)
             self.send_response(status_code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
@@ -543,22 +663,22 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             try:
                 laenge = int(self.headers.get("Content-Length", "0"))
             except ValueError:
-                return None, "Ungueltiger Content-Length-Header."
+                return None, "Ungültiger Content-Length-Header."
             if laenge < 0 or laenge > MAX_BODY_BYTES:
-                return None, "Request-Body ueberschreitet die zulaessige Groesse."
+                return None, "Request-Body überschreitet die zulässige Größe."
             if laenge == 0:
                 return {}, None
             raw = self.rfile.read(laenge)
             try:
                 daten = json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
-                return None, "Ungueltiges JSON im Request-Body."
+                return None, "Ungültiges JSON im Request-Body."
             if not isinstance(daten, dict):
                 return None, "Request-Body muss ein JSON-Objekt sein."
             return daten, None
 
         def _rolle_oder_abweisen(self, *, event_prefix: str, pfad: str, erlaubte_rollen: tuple[str, ...], grund: str) -> tuple[str, str] | None:
-            """V5: 401 ohne/mit ungueltigem Token, 403 bei falscher Rolle; beides landet im Audit-Log."""
+            """V5: 401 ohne/mit ungültigem Token, 403 bei falscher Rolle; beides landet im Audit-Log."""
             akteur = gate.identifiziere_akteur(self.headers.get("X-Api-Token"))
             if akteur and akteur[0] in erlaubte_rollen:
                 return akteur
@@ -583,7 +703,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     event_prefix="live.overview",
                     pfad=pfad,
                     erlaubte_rollen=("reviewer",),
-                    grund="Live-Uebersicht erfordert ein gueltiges Reviewer-Token.",
+                    grund="Live-Uebersicht erfordert ein gültiges Reviewer-Token.",
                 ):
                     return
                 self._sende_json(
@@ -601,7 +721,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     event_prefix="proposals.list",
                     pfad=pfad,
                     erlaubte_rollen=("reviewer",),
-                    grund="Liste offener Vorschlaege erfordert ein gueltiges Reviewer-Token.",
+                    grund="Liste offener Vorschläge erfordert ein gültiges Reviewer-Token.",
                 ):
                     return
                 offene = liste_offene_proposals(gate)
@@ -613,7 +733,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     event_prefix="proposals.status",
                     pfad=pfad,
                     erlaubte_rollen=("agent", "reviewer"),
-                    grund="Status-Abfrage erfordert ein gueltiges Agent- oder Reviewer-Token.",
+                    grund="Status-Abfrage erfordert ein gültiges Agent- oder Reviewer-Token.",
                 ):
                     return
                 proposal_id = status_match.group(1)
@@ -635,9 +755,9 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                         status_code=401,
                         akteur_rolle=akteur[0] if akteur else "unbekannt",
                         akteur_id=akteur[1] if akteur else "unbekannt",
-                        details={"pfad": "/v1/audit", "grund": "Audit-Log erfordert ein gueltiges Reviewer-Token."},
+                        details={"pfad": "/v1/audit", "grund": "Audit-Log erfordert ein gültiges Reviewer-Token."},
                     )
-                    self._sende_json(401, {"error": "unauthorized", "grund": "Audit-Log erfordert ein gueltiges Reviewer-Token."})
+                    self._sende_json(401, {"error": "unauthorized", "grund": "Audit-Log erfordert ein gültiges Reviewer-Token."})
                     return
                 self._sende_json(200, {"eintraege": gate.lese_audit_log(), "kette": gate.pruefe_audit_kette()})
                 return
@@ -653,7 +773,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     status_code=400,
                     akteur_rolle=akteur[0] if akteur else "unbekannt",
                     akteur_id=akteur[1] if akteur else "unbekannt",
-                    details={"pfad": self.path, "grund": fehler or "Ungueltiger Request-Body."},
+                    details={"pfad": self.path, "grund": fehler or "Ungültiger Request-Body."},
                 )
                 self._sende_json(400, {"error": "invalid_json", "grund": fehler})
                 return
@@ -664,13 +784,13 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     event_prefix="live.decide",
                     pfad=self.path,
                     erlaubte_rollen=("reviewer",),
-                    grund="Live-Freigabe erfordert ein gueltiges Reviewer-Token.",
+                    grund="Live-Freigabe erfordert ein gültiges Reviewer-Token.",
                 )
                 if not live_akteur:
                     return
                 proposal_id = str(daten.get("proposal_id", "")).strip()
                 if not re.match(r"^[a-zA-Z0-9_-]{1,64}$", proposal_id):
-                    self._sende_json(400, {"error": "bad_request", "grund": "Ungueltige proposal_id."})
+                    self._sende_json(400, {"error": "bad_request", "grund": "Ungültige proposal_id."})
                     return
                 code, decide_res = gate.entscheide_proposal(token, proposal_id, daten)
                 if code != 200 or decide_res.get("status") != "APPROVED" or not decide_res.get("ticket"):
@@ -734,6 +854,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             self._sende_json(404, {"error": "not_found"})
 
     class GateHTTPServer(ThreadingHTTPServer):
+        ereignis_log = False  # nur main() schaltet die ruhige Ereigniszeile fürs Terminal ein
         request_queue_size = 128
         allow_reuse_address = True
 
@@ -751,7 +872,8 @@ def main() -> None:
     )
     port = int(os.environ.get("GATE_PORT", "8787"))
     server = erstelle_server(gate, host="127.0.0.1", port=port)
-    print(f"Freigabe-Gate V4 laeuft lokal auf http://127.0.0.1:{port} (Beenden mit Strg+C)")
+    server.ereignis_log = True
+    print(f"Freigabe-Gate läuft auf http://127.0.0.1:{port}  (Live-Ansicht /live, Beenden mit Strg+C)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
