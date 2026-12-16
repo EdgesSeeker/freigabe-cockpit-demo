@@ -15,6 +15,7 @@ from contextlib import contextmanager
 import hashlib
 import hmac
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -122,6 +123,7 @@ class FreigabeGate:
         self.hmac_secret = hmac_secret
         self.erlaubte_mandanten = erlaubte_mandanten
         self._audit_lock = threading.Lock()
+        self._audit_stand: tuple[str, int] | None = None
         self._init_db()
 
     @contextmanager
@@ -242,16 +244,19 @@ class FreigabeGate:
     ) -> None:
         """Hängt einen hash-verketteten Audit-Eintrag als JSONL-Zeile an."""
         with self._audit_lock:
-            prev_hash = "GENESIS"
-            zeilen_vorher: list[str] = []
-            if self.audit_pfad.exists():
-                zeilen = [z for z in self.audit_pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
-                zeilen_vorher = zeilen
-                if zeilen:
-                    try:
-                        prev_hash = str(json.loads(zeilen[-1]).get("entry_hash", "GENESIS"))
-                    except json.JSONDecodeError:
-                        prev_hash = "BROKEN"
+            # Letzter Hash und Anzahl im Speicher (Senior-Review k10): nur beim ersten Eintrag einmal lesen
+            if self._audit_stand is None:
+                prev_hash, anzahl = "GENESIS", 0
+                if self.audit_pfad.exists():
+                    zeilen = [z for z in self.audit_pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
+                    anzahl = len(zeilen)
+                    if zeilen:
+                        try:
+                            prev_hash = str(json.loads(zeilen[-1]).get("entry_hash", "GENESIS"))
+                        except json.JSONDecodeError:
+                            prev_hash = "BROKEN"
+                self._audit_stand = (prev_hash, anzahl)
+            prev_hash, anzahl_vorher = self._audit_stand
 
             eintrag = {
                 "ts": int(time.time() if jetzt_ts is None else jetzt_ts),
@@ -265,11 +270,14 @@ class FreigabeGate:
             eintrag["entry_hash"] = _berechne_audit_entry_hash(eintrag)
             with self.audit_pfad.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            self._audit_stand = (eintrag["entry_hash"], anzahl_vorher + 1)
             # Anker getrennt vom Log: so faellt auch ein abgeschnittenes Ende auf.
             # Eigene Datei statt SQLite, weil _log_audit oft innerhalb einer offenen Schreib-Transaktion laeuft.
             anker_tmp = self._anker_pfad.with_suffix(".tmp")
             anker_tmp.write_text(
-                json.dumps({"letzter_hash": eintrag["entry_hash"], "anzahl": len(zeilen_vorher) + 1}),
+                json.dumps({"letzter_hash": eintrag["entry_hash"], "anzahl": anzahl_vorher + 1}),
                 encoding="utf-8",
             )
             anker_tmp.replace(self._anker_pfad)
@@ -287,17 +295,26 @@ class FreigabeGate:
                 return ergebnis
             if not self._anker_pfad.exists():
                 return ergebnis
-            anker = json.loads(self._anker_pfad.read_text(encoding="utf-8"))
+            # Kaputter Anker darf die Prüfung nicht abstürzen lassen (Senior-Review W7)
+            try:
+                anker = json.loads(self._anker_pfad.read_text(encoding="utf-8"))
+                anker_anzahl, anker_hash = int(anker["anzahl"]), str(anker["letzter_hash"])
+            except (OSError, ValueError, KeyError, TypeError):
+                return {"gueltig": False, "eintraege": ergebnis.get("eintraege", 0), "fehler": "Anker-Datei ist unlesbar oder beschädigt."}
             zeilen = []
             if self.audit_pfad.exists():
                 zeilen = [z for z in self.audit_pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
-            letzter = json.loads(zeilen[-1]).get("entry_hash") if zeilen else None
-            if len(zeilen) != int(anker["anzahl"]) or letzter != anker["letzter_hash"]:
-                return {
-                    "gueltig": False,
-                    "eintraege": len(zeilen),
-                    "fehler": f"Ende der Kette fehlt: Anker erwartet {anker['anzahl']} Einträge, Log hat {len(zeilen)}.",
-                }
+            hashes = [json.loads(z).get("entry_hash") for z in zeilen]
+            if len(zeilen) == anker_anzahl and (hashes[-1] if hashes else None) == anker_hash:
+                return ergebnis
+            if len(zeilen) == anker_anzahl + 1 and len(hashes) >= 2 and hashes[-2] == anker_hash:
+                # Absturz zwischen Log-Zeile und Anker: Kette ist ganz, nur der Anker hinkt um einen Eintrag nach
+                return {**ergebnis, "hinweis": "Anker hinkt um einen Eintrag nach (Schreiben unterbrochen). Kette selbst ist vollständig."}
+            return {
+                "gueltig": False,
+                "eintraege": len(zeilen),
+                "fehler": f"Ende der Kette fehlt: Anker erwartet {anker_anzahl} Einträge, Log hat {len(zeilen)}.",
+            }
             return ergebnis
 
     def lese_audit_log(self) -> list[dict[str, Any]]:
@@ -761,6 +778,7 @@ class FreigabeGate:
             # Proposal-Frist pruefen (Fail-Closed -> 410 GONE)
             if now > int(prop["proposal_expires_at"]):
                 conn.execute("UPDATE proposals SET status = 'EXPIRED' WHERE proposal_id = ?", (proposal_id,))
+                conn.commit()  # Senior-Review k2: erst committen, dann protokollieren
                 self._log_audit(
                     event="decision.proposal_expired",
                     status_code=410,
@@ -805,6 +823,7 @@ class FreigabeGate:
                     "INSERT OR REPLACE INTO blocked_hashes (payload_hash, vorschlag_id, grund, blocked_at) VALUES (?, ?, ?, ?)",
                     (rejected_hash, prop["vorschlag_id"], notiz or "Abgelehnt durch Reviewer.", now),
                 )
+                conn.commit()  # Senior-Review k2: erst committen, dann protokollieren
                 self._log_audit(
                     event="decision.rejected",
                     status_code=200,
@@ -1133,25 +1152,34 @@ class FreigabeGate:
                     "grund": "Freigabe-Ticket wurde bereits einmalig verbraucht (Replay geblockt).",
                 }
 
+            # Fester Dispatcher je Werkzeug (Senior-Review W4): nur echte simulierte Ziele werden geschrieben
             neuer_zustand = dict(aktueller_zustand)
+            schreibe_ziel = True
             if tool_name == "google_ads.set_budget":
                 neuer_zustand["daily_budget_eur"] = int(args["daily_budget_eur"])
                 neuer_zustand["last_budget_change_at"] = now
                 if neuer_zustand.get("campaign_status") == "NEW":
                     neuer_zustand["campaign_status"] = "PAUSED"
-            key = f"{mandant_id}:{campaign_id}"
-            conn.execute(
-                """
-                INSERT INTO target_state (resource_key, mandant_id, state_json, updated_at)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(resource_key) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at
-                """,
-                (key, mandant_id, json.dumps(neuer_zustand), now),
-            )
+            elif tool_name == "google_ads.pause_campaign":
+                neuer_zustand["campaign_status"] = "PAUSED"
+            else:
+                schreibe_ziel = False
+                neuer_zustand = {"simuliert": False, "hinweis": "Für dieses Werkzeug gibt es kein simuliertes Zielsystem. Nur protokolliert."}
+            if schreibe_ziel:
+                key = f"{mandant_id}:{campaign_id}"
+                conn.execute(
+                    """
+                    INSERT INTO target_state (resource_key, mandant_id, state_json, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(resource_key) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at
+                    """,
+                    (key, mandant_id, json.dumps(neuer_zustand), now),
+                )
             conn.execute("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?", (proposal_id,))
             conn.execute("COMMIT")
         except Exception:
-            conn.execute("ROLLBACK")
+            if conn.in_transaction:  # Senior-Review k1: ROLLBACK ohne Transaktion verdeckt sonst den echten Fehler
+                conn.execute("ROLLBACK")
             raise
         finally:
             conn.close()

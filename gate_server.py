@@ -5,18 +5,17 @@ Start lokal ohne pip install:
 
 Endpunkte:
     GET  /health
-    GET  /live                                  (lokale Live-Freigabe-Ansicht, ohne Token im HTML, V5)
-    GET  /v1/live/overview                      (nur REVIEWER_TOKEN: offene Vorschläge, Zielzustand, Audit, V5)
-    POST /v1/live/decide                        (nur REVIEWER_TOKEN: Entscheidung + 1x Auto-Worker /v1/execute, V5)
+    GET  /live                                  (lokale Live-Freigabe-Ansicht, ohne Token im HTML)
+    GET  /v1/live/overview                      (nur REVIEWER_TOKEN: offene Vorschläge, Zielzustand, Audit)
+    POST /v1/live/decide                        (nur REVIEWER_TOKEN: Entscheidung + 1x Auto-Worker /v1/execute)
     GET  /v1/audit                              (nur REVIEWER_TOKEN)
-    GET  /v1/proposals                          (nur REVIEWER_TOKEN: offene Vorschläge, V5)
-    GET  /v1/proposals/<proposal_id>/status     (AGENT_TOKEN oder REVIEWER_TOKEN, nie ein Ticket, V5)
+    GET  /v1/proposals                          (nur REVIEWER_TOKEN: offene Vorschläge)
+    GET  /v1/proposals/<proposal_id>/status     (AGENT_TOKEN oder REVIEWER_TOKEN, nie ein Ticket)
     POST /v1/proposals
     POST /v1/proposals/<proposal_id>/decide
     POST /v1/execute
 
-Die V5-Lese-Routen öffnen SQLite nur im Lesemodus (mode=ro) und ändern weder
-Prüf- noch Schreiblogik des FreigabeGate (gate_core.py bleibt unverändert).
+Die Lese-Routen öffnen SQLite nur im Lesemodus (mode=ro).
 """
 
 from __future__ import annotations
@@ -57,7 +56,7 @@ MAX_OFFENE_PROPOSALS = 50
 
 
 # ---------------------------------------------------------------------------
-# V5: reine Lese-Hilfen (SQLite im Lesemodus, keine Pruef- oder Schreiblogik)
+# Reine Lese-Hilfen (SQLite im Lesemodus, keine Pruef- oder Schreiblogik)
 # ---------------------------------------------------------------------------
 
 @contextmanager
@@ -70,6 +69,41 @@ def _lese_verbindung(gate: FreigabeGate) -> Iterator[sqlite3.Connection]:
         yield conn
     finally:
         conn.close()
+
+
+def liste_haengende_freigaben(gate: FreigabeGate) -> list[dict[str, Any]]:
+    """Freigegeben, aber nie ausgeführt (z. B. Worker-Ausfall). Ohne Ticket, nur zur Anzeige (Senior-Review W5)."""
+    with _lese_verbindung(gate) as conn:
+        rows = conn.execute(
+            """
+            SELECT p.proposal_id, p.mandant_id, p.tool_name, a.final_args_json, a.decided_at
+            FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id
+            WHERE p.status = 'APPROVED' AND a.status = 'APPROVED'
+            ORDER BY a.decided_at DESC
+            """
+        ).fetchall()
+    return [
+        {
+            "proposal_id": r["proposal_id"],
+            "mandant_id": r["mandant_id"],
+            "tool_name": r["tool_name"],
+            "args": json.loads(r["final_args_json"] or "{}"),
+            "freigegeben_um": r["decided_at"],
+        }
+        for r in rows
+    ]
+
+
+def lese_freigabe_ticket(gate: FreigabeGate, proposal_id: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """Liest Ticket und finale Argumente einer hängenden Freigabe (nur serverintern, nie an den Browser)."""
+    with _lese_verbindung(gate) as conn:
+        row = conn.execute(
+            "SELECT ticket_json, final_args_json FROM approvals WHERE proposal_id = ? AND status = 'APPROVED'",
+            (proposal_id,),
+        ).fetchone()
+    if not row or not row["ticket_json"]:
+        return None
+    return json.loads(row["ticket_json"]), json.loads(row["final_args_json"] or "{}")
 
 
 def _anzeige_status(gespeichert: str, proposal_expires_at: int, jetzt: int) -> str:
@@ -212,7 +246,7 @@ def liste_letzte_entscheidungen(gate: FreigabeGate, *, limit: int = 8, jetzt_ts:
 
 
 # ---------------------------------------------------------------------------
-# V5: Fester Python-Auto-Worker (0 KI nach dem Freigabe-Klick)
+# Fester Python-Auto-Worker (0 KI nach dem Freigabe-Klick)
 # ---------------------------------------------------------------------------
 
 def worker_fuehre_ticket_aus(
@@ -705,7 +739,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             return daten, None
 
         def _rolle_oder_abweisen(self, *, event_prefix: str, pfad: str, erlaubte_rollen: tuple[str, ...], grund: str) -> tuple[str, str] | None:
-            """V5: 401 ohne/mit ungültigem Token, 403 bei falscher Rolle; beides landet im Audit-Log."""
+            """401 ohne/mit ungültigem Token, 403 bei falscher Rolle; beides landet im Audit-Log."""
             akteur = gate.identifiziere_akteur(self.headers.get("X-Api-Token"))
             if akteur and akteur[0] in erlaubte_rollen:
                 return akteur
@@ -749,6 +783,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                         "proposals": liste_offene_proposals(gate),
                         "ziel_zustaende": liste_ziel_zustaende(gate),
                         "letzte": liste_letzte_entscheidungen(gate),
+                        "haengend": liste_haengende_freigaben(gate),
                         "kette": gate.pruefe_audit_kette(),
                     },
                 )
@@ -780,27 +815,57 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     return
                 self._sende_json(200, status)
                 return
-            if self.path == "/health":
-                self._sende_json(200, {"status": "ok", "service": "freigabe-cockpit-gate-v3"})
+            if pfad == "/health":
+                self._sende_json(200, {"status": "ok", "service": "freigabe-gate"})
                 return
-            if self.path == "/v1/audit":
-                token = self.headers.get("X-Api-Token")
-                akteur = gate.identifiziere_akteur(token)
-                if not akteur or akteur[0] != "reviewer":
-                    gate._log_audit(
-                        event="audit.unauthorized",
-                        status_code=401,
-                        akteur_rolle=akteur[0] if akteur else "unbekannt",
-                        akteur_id=akteur[1] if akteur else "unbekannt",
-                        details={"pfad": "/v1/audit", "grund": "Audit-Log erfordert ein gültiges Reviewer-Token."},
-                    )
-                    self._sende_json(401, {"error": "unauthorized", "grund": "Audit-Log erfordert ein gültiges Reviewer-Token."})
+            if pfad == "/v1/audit":
+                # Senior-Review k3: gleiche Rollenprüfung wie überall (Agent bekommt 403, nicht 401)
+                if not self._rolle_oder_abweisen(
+                    event_prefix="audit",
+                    pfad=pfad,
+                    erlaubte_rollen=("reviewer",),
+                    grund="Audit-Log erfordert ein gültiges Reviewer-Token.",
+                ):
                     return
                 self._sende_json(200, {"eintraege": gate.lese_audit_log(), "kette": gate.pruefe_audit_kette()})
                 return
             self._sende_json(404, {"error": "not_found"})
 
+        def _herkunft_ok(self) -> bool:
+            """Senior-Review W8: nur JSON, nur Loopback-Host, kein fremder Browser-Origin (CSRF, DNS-Rebinding)."""
+            port = self.server.server_address[1]
+            erlaubt = {f"127.0.0.1:{port}", f"localhost:{port}"}
+            if (self.headers.get("Host") or "").lower() not in erlaubt:
+                self._sende_json(403, {"error": "host_not_allowed", "grund": "Nur lokale Aufrufe über 127.0.0.1 oder localhost."})
+                return False
+            origin = self.headers.get("Origin")
+            if origin and origin.lower() not in {f"http://{h}" for h in erlaubt}:
+                self._sende_json(403, {"error": "origin_not_allowed", "grund": "Fremde Webseiten dürfen das Gate nicht aufrufen."})
+                return False
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                self._sende_json(415, {"error": "unsupported_media_type", "grund": "Nur Content-Type application/json."})
+                return False
+            return True
+
         def do_POST(self) -> None:  # noqa: N802
+            try:
+                self._do_post()
+            except Exception as err:  # noqa: BLE001  Senior-Review k1: immer eine Antwort, immer ein Audit-Eintrag
+                try:
+                    gate._log_audit(
+                        event="http.internal_error",
+                        status_code=500,
+                        akteur_rolle="unbekannt",
+                        akteur_id="unbekannt",
+                        details={"pfad": urlsplit(self.path).path, "grund": type(err).__name__},
+                    )
+                finally:
+                    self._sende_json(500, {"error": "internal_error", "grund": "Interner Fehler. Nichts wurde ausgeführt."})
+
+        def _do_post(self) -> None:
+            pfad = urlsplit(self.path).path
+            if not self._herkunft_ok():
+                return
             token = self.headers.get("X-Api-Token")
             daten, fehler = self._lese_json_body()
             if fehler or daten is None:
@@ -810,16 +875,45 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     status_code=400,
                     akteur_rolle=akteur[0] if akteur else "unbekannt",
                     akteur_id=akteur[1] if akteur else "unbekannt",
-                    details={"pfad": self.path, "grund": fehler or "Ungültiger Request-Body."},
+                    details={"pfad": pfad, "grund": fehler or "Ungültiger Request-Body."},
                 )
                 self._sende_json(400, {"error": "invalid_json", "grund": fehler})
                 return
 
-            if self.path == "/v1/live/decide":
+            if pfad == "/v1/live/retry":
+                # Senior-Review W5: hängende Freigabe erneut ausführen (Ticket bleibt serverseitig)
+                live_akteur = self._rolle_oder_abweisen(
+                    event_prefix="live.retry",
+                    pfad=pfad,
+                    erlaubte_rollen=("reviewer",),
+                    grund="Erneutes Ausführen erfordert ein gültiges Reviewer-Token.",
+                )
+                if not live_akteur:
+                    return
+                proposal_id = str(daten.get("proposal_id", "")).strip()
+                gefunden = lese_freigabe_ticket(gate, proposal_id) if re.match(r"^[a-zA-Z0-9_-]{1,64}$", proposal_id) else None
+                if not gefunden:
+                    self._sende_json(409, {"error": "nothing_to_retry", "grund": "Keine hängende Freigabe mit dieser ID."})
+                    return
+                ticket, final_args = gefunden
+                exec_code, exec_res = worker_fuehre_ticket_aus(
+                    server_port=int(self.server.server_address[1]), token=token or "", ticket=ticket, final_args=final_args
+                )
+                gate._log_audit(
+                    event="live.retry",
+                    status_code=exec_code,
+                    akteur_rolle=live_akteur[0],
+                    akteur_id=live_akteur[1],
+                    details={"proposal_id": proposal_id, "pfad": pfad},
+                )
+                self._sende_json(exec_code, {"ausfuehrung": exec_res, "ausgefuehrt": exec_code == 200, "kette": gate.pruefe_audit_kette()})
+                return
+
+            if pfad == "/v1/live/decide":
                 # Erst Rolle pruefen (401/403 inkl. Audit), dann erst das Format der ID
                 live_akteur = self._rolle_oder_abweisen(
                     event_prefix="live.decide",
-                    pfad=self.path,
+                    pfad=pfad,
                     erlaubte_rollen=("reviewer",),
                     grund="Live-Freigabe erfordert ein gültiges Reviewer-Token.",
                 )
@@ -854,8 +948,14 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                         status_code=exec_code,
                         akteur_rolle=live_akteur[0],
                         akteur_id=live_akteur[1],
-                        details={"proposal_id": proposal_id, "pfad": self.path, "grund": exec_res.get("grund", "")},
+                        details={"proposal_id": proposal_id, "pfad": pfad, "grund": exec_res.get("grund", "")},
                     )
+                    # Status neu lesen: vielleicht hat execute trotz Timeout committet (Senior-Review W5)
+                    nachher = lese_proposal_status(gate, proposal_id) or {}
+                    if nachher.get("status") == "EXECUTED":
+                        exec_code, exec_res = 200, {"status": "EXECUTED", "proposal_id": proposal_id, "neuer_zustand": {"daily_budget_eur": (nachher.get("freigegebene_args") or {}).get("daily_budget_eur")}, "nachgelesen": True}
+                    else:
+                        exec_res["erneut_moeglich"] = True
                 self._sende_json(
                     exec_code,
                     {
@@ -871,19 +971,19 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 )
                 return
 
-            if self.path == "/v1/proposals":
+            if pfad == "/v1/proposals":
                 code, res = gate.erstelle_proposal(token, daten)
                 self._sende_json(code, res)
                 return
 
-            match = DECIDE_PATTERN.match(self.path)
+            match = DECIDE_PATTERN.match(pfad)
             if match:
                 proposal_id = match.group(1)
                 code, res = gate.entscheide_proposal(token, proposal_id, daten)
                 self._sende_json(code, res)
                 return
 
-            if self.path == "/v1/execute":
+            if pfad == "/v1/execute":
                 code, res = gate.fuehre_aus(token, daten)
                 self._sende_json(code, res)
                 return
