@@ -337,77 +337,70 @@ def _baue_live_html() -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Freigabe-Gate, live</title>
   <style>
-    @font-face { font-family: "Instrument Serif"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/instrument-serif-latin-400-normal.woff2) format("woff2"); }
-    @font-face { font-family: "Instrument Serif"; font-style: italic; font-weight: 400; font-display: swap; src: url(/fonts/instrument-serif-latin-400-italic.woff2) format("woff2"); }
     @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/inter-tight-latin-400-normal.woff2) format("woff2"); }
     @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 600 700; font-display: swap; src: url(/fonts/inter-tight-latin-600-normal.woff2) format("woff2"); }
-    :root { color-scheme: light; --bg:#F5F7FA; --card:#FFFFFF; --line:#D5DCE6; --ink:#141A24; --ink2:#46505F; --mute:#6B7685;
-      --link:#173456; --link-h:#0E3F67; --apricot:#8FB3E0; --tint:#CFD9E2;
-      --ok:#3F6B45; --ok-bg:#E7EDE1; --warn:#7A5A12; --warn-bg:#F1E7CF; --err:#9E2B25; --err-bg:#F6E3DE;
-      --sans:"Inter Tight", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; --serif:"Instrument Serif", Georgia, serif;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    /* Eine Schrift, ein Blau, viel Luft */
+    :root { color-scheme: light; --bg:#F7F8FA; --card:#FFFFFF; --line:#E3E7ED; --ink:#141A24; --ink2:#4A5463; --mute:#7A8494;
+      --blau:#173456; --blau-h:#0F2742; --tint:#EDF1F6;
+      --ok:#2F6B47; --err:#9E2B25; --err-bg:#FBEFED;
+      --sans:"Inter Tight", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: var(--sans); font-size: 16px; background: #fff linear-gradient(#F1F3F6 1px, transparent 1px) 0 0 / 100% 32px, linear-gradient(90deg, #F1F3F6 1px, transparent 1px) 0 0 / 32px 100%; background-color: #fff; color: var(--ink); line-height: 1.45; -webkit-font-smoothing: antialiased; }
-    main { max-width: 980px; margin: 0 auto; padding: 28px 16px 56px; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
-    h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(30px, 6vw, 42px); line-height: 1.05; margin: 0; letter-spacing: -0.01em; }
-    h1, h2 { color: var(--link); }
-    h1 .h-hell { color: #7085A4; }
-    h1 .h-mark { display: inline-block; margin-top: 4px; padding: 0 .14em; background: var(--tint); border-left: 2px solid var(--link); border-right: 2px solid var(--link); }
-    h1 em { font-style: italic; }
-    h2 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 28px 0 12px; }
-    .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin-bottom: 6px; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 12px; }
+    body { margin: 0; font-family: var(--sans); font-size: 15px; line-height: 1.5; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+    main { max-width: 880px; margin: 0 auto; padding: 32px 16px 56px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
+    h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; color: var(--ink); }
+    h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin: 32px 0 10px; }
+    .eyebrow { display: none; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 12px; }
+    .card h2 { margin-top: 0; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .between { justify-content: space-between; }
     input[type=password], textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; color: var(--ink); }
-    input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-    textarea { min-height: 64px; resize: vertical; margin-top: 6px; }
+    input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--blau); outline-offset: 2px; }
+    textarea { min-height: 72px; resize: vertical; margin-top: 6px; }
     textarea.fehlt { border-color: var(--err); animation: wackel .32s ease; }
-    button { min-height: 44px; border: 1px solid transparent; border-radius: 8px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; transition: background .15s, transform .08s; }
-    button:active:not(:disabled) { transform: translateY(1px); }
+    button { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; background: #fff; color: var(--ink2); transition: background .15s, border-color .15s, color .15s; }
+    button:hover:not(:disabled) { border-color: var(--ink2); }
     button:disabled { opacity: .5; cursor: progress; }
-    .btn-primary { background: var(--link); color: #fff; }
-    .btn-primary:hover { background: var(--link-h); }
-    .btn-approve { background: var(--link); color: #fff; }
-    .btn-approve:hover { background: var(--link-h); }
-    .btn-reject { background: transparent; color: var(--err); border-color: var(--line); }
-    .btn-ghost { background: transparent; color: var(--ink2); border-color: var(--line); }
-    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: .84rem; font-weight: 600; border: 1px solid transparent; white-space: nowrap; }
-    .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-    .pill-warn { background: var(--tint); color: var(--link); }
-    .pill-ok { background: var(--link); color: #fff; }
-    .pill-err { background: transparent; color: var(--err); border-color: currentColor; }
-    .pill-idle { background: transparent; color: var(--mute); border-color: var(--line); }
+    .btn-primary, .btn-approve { background: var(--tint); color: var(--blau); border-color: #C9D4E2; }
+    .btn-primary:hover:not(:disabled), .btn-approve:hover:not(:disabled) { background: var(--blau); color: #fff; border-color: var(--blau); }
+    .btn-reject { color: var(--err); }
+    .btn-ghost { }
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--tint); color: var(--blau); }
+    .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .pill-ok { color: var(--ok); background: #EEF5F0; }
+    .pill-err { color: var(--err); background: var(--err-bg); }
+    .pill-warn { }
+    .pill-idle { color: var(--mute); background: #F1F3F6; }
     .pill-warn.puls::before { animation: puls 1.4s ease-in-out infinite; }
-    .muted { color: var(--mute); font-size: .92rem; }
-    .mono { font-family: var(--mono); font-size: .86rem; }
+    .muted { color: var(--mute); font-size: 14px; }
+    .mono { font-variant-numeric: tabular-nums; color: var(--ink2); }
     .num { font-variant-numeric: tabular-nums; }
-    .diff { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; color: #fff; background: linear-gradient(180deg, #0E3F67, #28618C); border: 0; border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
-    .diff .mono, .diff .muted { color: #CFD9E2; }
-    .diff .alt { color: #CFD9E2; text-decoration: line-through; font-variant-numeric: tabular-nums; }
-    .diff .neu { font-family: var(--serif); font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
-    .banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-weight: 600; display: none; border: 1px solid transparent; }
-    .banner.ok { display: block; background: var(--ok-bg); color: var(--ok); border-color: #C9D6C2; animation: blitz .9s ease; }
-    .banner.err { display: block; background: var(--err-bg); color: var(--err); border-color: #E6C2BB; animation: blitz .9s ease; }
-    .banner.info { display: block; background: var(--card); color: var(--ink2); border-color: var(--line); }
+    .diff { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; padding: 16px 0; margin: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .diff .alt { color: var(--mute); text-decoration: line-through; font-variant-numeric: tabular-nums; }
+    .diff .neu { font-size: 28px; font-weight: 700; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-weight: 600; display: none; border: 1px solid var(--line); background: var(--card); }
+    .banner.ok { display: block; color: var(--ok); border-left: 4px solid var(--ok); animation: blitz .9s ease; }
+    .banner.err { display: block; color: var(--err); border-left: 4px solid var(--err); animation: blitz .9s ease; }
+    .banner.info { display: block; color: var(--ink2); border-left: 4px solid var(--mute); }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-    th { text-align: left; font-size: .78rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding: 6px 0; border-bottom: 1px solid var(--line); }
-    td { padding: 10px 0; border-bottom: 1px solid #E8ECF2; vertical-align: baseline; }
+    th { text-align: left; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding: 0 0 8px; border-bottom: 1px solid var(--line); }
+    td { padding: 12px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    tr:last-child td { border-bottom: 0; }
     td.r, th.r { text-align: right; }
-    td.wert { font-family: var(--serif); font-size: 24px; color: var(--link); }
-    td .tag { font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--link); }
-    footer { margin-top: 40px; font-weight: 700; font-size: .85rem; color: var(--link); }
+    td.wert { font-weight: 600; font-size: 15px !important; }
+    td .tag { font-weight: 600; }
+    footer { margin-top: 40px; font-size: 13px; color: var(--mute); }
     tr.frisch td { animation: frisch 2.4s ease; }
     .karte-neu { animation: rein .45s ease, frischkarte 2.4s ease; }
     .karte-weg { animation: raus .35s ease forwards; }
     .leer { text-align: center; padding: 28px 18px; }
-    .leer .gross { font-family: var(--serif); font-size: 26px; color: var(--ink2); }
+    .leer .gross { font-size: 17px; font-weight: 600; color: var(--ink); }
     @keyframes puls { 50% { opacity: .25; } }
-    @keyframes blitz { 0% { transform: scale(.985); filter: brightness(1.08); } 100% { transform: none; } }
+    @keyframes blitz { 0% { transform: scale(.985); } 100% { transform: none; } }
     @keyframes frisch { 0%,30% { background: var(--tint); } 100% { background: transparent; } }
-    @keyframes frischkarte { 0%,30% { box-shadow: 0 0 0 3px var(--apricot); } 100% { box-shadow: none; } }
+    @keyframes frischkarte { 0%,30% { box-shadow: 0 0 0 3px #C9D4E2; } 100% { box-shadow: none; } }
     @keyframes rein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
     @keyframes raus { to { opacity: 0; transform: translateY(-6px); } }
     @keyframes wackel { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
@@ -419,8 +412,8 @@ def _baue_live_html() -> str:
   <header>
     <div>
       <div class="eyebrow">Lokal auf 127.0.0.1</div>
-      <h1><span class="h-hell">Freigabe-Gate.</span><br><span class="h-mark">Jetzt <em>live</em>.</span></h1>
-      <div class="muted" style="margin-top:6px">Vorschläge prüfen, mit Notiz freigeben, einmal automatisch ausführen.</div>
+      <h1>Freigabe-Gate</h1>
+      <div class="muted">Lokal auf 127.0.0.1. Vorschläge prüfen, begründet freigeben, einmal ausführen.</div>
     </div>
     <div class="row">
       <span id="audit-pill" class="pill pill-idle" title="Prüfung der hash-verketteten Audit-Kette">Nicht verbunden</span>
@@ -443,13 +436,13 @@ def _baue_live_html() -> str:
   <div id="banner" class="banner" role="status" aria-live="polite"></div>
 
   <section id="live-area" style="display:none">
-    <h2>Offene Vorschläge <span class="muted num" id="open-count">0</span></h2>
+    <h2>Offene Vorschläge (<span class="num" id="open-count">0</span>)</h2>
     <div id="proposals-list"></div>
 
     <div class="grid">
-      <div class="card"><h2 style="margin-top:0">Zielsystem</h2>
+      <div class="card"><h2>Zielsystem</h2>
         <table><thead><tr><th>Kampagne</th><th class="r">Budget/Tag</th></tr></thead><tbody id="targets-list"></tbody></table></div>
-      <div class="card"><h2 style="margin-top:0">Letzte Entscheidungen</h2>
+      <div class="card"><h2>Letzte Entscheidungen</h2>
         <table><thead><tr><th>Status</th><th>Vorschlag</th><th class="r">Budget</th></tr></thead><tbody id="recent-list"></tbody></table></div>
     </div>
   </section>
@@ -567,7 +560,7 @@ def _baue_live_html() -> str:
       const k = r.proposal_id + ":" + r.status;
       const frisch = !ersterLauf && !bekannteEntscheidungen.has(k);
       bekannteEntscheidungen.add(k);
-      return `<tr class="${frisch ? "frisch" : ""}"><td><span class="pill ${cls}" title="${esc(r.status)}">${esc(STATUS_TEXT[r.status] || r.status)}</span></td><td class="mono">${esc(r.proposal_id)}</td><td class="r wert num" style="font-size:20px">${val}</td></tr>`;
+      return `<tr class="${frisch ? "frisch" : ""}"><td><span class="pill ${cls}" title="${esc(r.status)}">${esc(STATUS_TEXT[r.status] || r.status)}</span></td><td class="mono">${esc(r.proposal_id)}</td><td class="r wert num">${val}</td></tr>`;
     }).join("") || '<tr><td colspan="3" class="muted">Noch keine Entscheidungen.</td></tr>';
   }
 

@@ -114,3 +114,18 @@ Neue Testdatei `test_review_funde.py` (6 Prüfungen, auch in CI). Gegen 419ac58 
 Noch offen: W4 Werkzeug-Dispatcher (pause_campaign, Phantom-Zeilen), W5 Retry nach Worker-Ausfall, W6 Karte nach 409 entsperren, W7 kaputter Anker, W8 Content-Type/Host/Origin-Prüfung, kleine Funde k1 bis k10.
 
 Nachtrag (ganzer TikTok-Post v8): Überschriften zweizeilig, erste Zeile hell `#7085A4`, zweite dunkel auf Markierung. Status-Kapseln marineblau mit weißer Schrift (Ausgeführt), hell (Wartet), umrandet (Abgelehnt). Tabellen: Mandant in gesperrten Versalien, Betrag in Serif. Marke klein und fett unten links auf `/live`.
+
+## Design-Review `/live` (Oles Rückmeldung: zu viele Schriften, zu viele Blautöne, Hauptknopf zu hart)
+
+| Befund | Fix |
+|---|---|
+| Drei Schriften (Serif, Sans, Mono) | nur noch Inter Tight, IDs mit tabellarischen Ziffern statt Monospace |
+| Vier Blautöne (Überschrift hell, Markierung, Verlauf, Knopf) | ein Blau `#173456` plus eine Tönung `#EDF1F6`, Verlauf und Gitter entfernt |
+| Hauptknopf hart dunkel auf weiß | getönte Fläche mit blauer Schrift, wird erst beim Überfahren dunkel |
+| Zweizeilige Serif-Überschrift wirkt wie Plakat, nicht wie Werkzeug | einzeilig „Freigabe-Gate“, 22 px fett, Untertitel in einer Zeile |
+| Abschnittstitel in Serif konkurrieren mit Zahlen | kleine gesperrte Versalien in Grau, Zahl bleibt das Größte |
+| Vorschlags-Wert in farbiger Box | ruhige Zeile zwischen zwei Linien, neuer Wert fett, alter durchgestrichen |
+| Erfolgs- und Fehlerbalken vollflächig farbig | weiße Karte mit farbigem Rand links |
+| Status-Kapseln mal gefüllt, mal umrandet | alle gleich gebaut, nur Farbe unterscheidet: Grün ausgeführt, Rot abgelehnt, Blau wartet |
+
+Die Klick-Demo `index.html` (Freigabe-Cockpit) bleibt, Ole ist damit zufrieden.
