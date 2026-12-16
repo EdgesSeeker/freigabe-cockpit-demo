@@ -124,6 +124,7 @@ class FreigabeGate:
         self.erlaubte_mandanten = erlaubte_mandanten
         self._audit_lock = threading.Lock()
         self._audit_stand: tuple[str, int] | None = None
+        self._fehlversuche: dict[str, tuple[int | None, int]] = {}
         self._init_db()
 
     @contextmanager
@@ -244,6 +245,16 @@ class FreigabeGate:
     ) -> None:
         """Hängt einen hash-verketteten Audit-Eintrag als JSONL-Zeile an."""
         with self._audit_lock:
+            # Senior-Review W8: Fehlversuche ohne gültiges Token je Ereignis höchstens einmal pro Minute schreiben, Rest zählen
+            if event.endswith(".unauthorized"):
+                jetzt = int(time.time() if jetzt_ts is None else jetzt_ts)
+                letzter, unterdrueckt = self._fehlversuche.get(event, (None, 0))
+                if letzter is not None and jetzt - letzter < 60:
+                    self._fehlversuche[event] = (letzter, unterdrueckt + 1)
+                    return
+                if unterdrueckt:
+                    details = {**details, "zusammengefasst_vorher": unterdrueckt}
+                self._fehlversuche[event] = (jetzt, 0)
             # Letzter Hash und Anzahl im Speicher (Senior-Review k10): nur beim ersten Eintrag einmal lesen
             if self._audit_stand is None:
                 prev_hash, anzahl = "GENESIS", 0

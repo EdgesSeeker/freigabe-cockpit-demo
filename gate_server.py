@@ -438,6 +438,7 @@ def _baue_live_html() -> str:
   <section id="live-area" style="display:none">
     <h2>Offene Vorschläge (<span class="num" id="open-count">0</span>)</h2>
     <div id="proposals-list"></div>
+    <div id="haengend-list"></div>
 
     <div class="grid">
       <div class="card"><h2>Zielsystem</h2>
@@ -506,7 +507,7 @@ def _baue_live_html() -> str:
       </div>
       <div class="diff">${diffHtml}</div>
       <div class="muted">Vorschlag <span class="mono">${esc(p.proposal_id)}</span>, Agent <span class="mono">${esc(p.agent_id)}</span>, gültig bis ${esc(formatZeit(p.proposal_expires_at))} Uhr</div>
-      <label class="muted" for="notiz-${esc(p.proposal_id)}" style="display:block;margin-top:12px">Begründung (Pflicht bei Stufe 3)</label>
+      <label class="muted" for="notiz-${esc(p.proposal_id)}" style="display:block;margin-top:12px">${Number(p.stufe) >= 3 ? "Begründung (Pflicht bei Stufe 3)" : "Begründung (optional)"}</label>
       <textarea id="notiz-${esc(p.proposal_id)}" placeholder="Warum ist das in Ordnung?"></textarea>
       <div class="row" style="margin-top:12px">
         <button type="button" class="btn-approve" data-act="approve">Freigeben und ausführen</button>
@@ -564,6 +565,28 @@ def _baue_live_html() -> str:
     }).join("") || '<tr><td colspan="3" class="muted">Noch keine Entscheidungen.</td></tr>';
   }
 
+  function renderHaengend(items) {
+    const list = $("haengend-list");
+    list.innerHTML = "";
+    items.forEach((h) => {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.style.borderLeft = "4px solid var(--err)";
+      card.innerHTML = `<div class="row between"><div><strong>${esc(h.mandant_id)}</strong> <span class="muted">freigegeben, aber nicht ausgeführt</span></div><span class="pill pill-err">Hängt</span></div>
+        <div class="muted" style="margin:8px 0 12px">Vorschlag ${esc(h.proposal_id)}. Der Worker hat das Ziel nicht erreicht.</div>
+        <button type="button" class="btn-approve">Erneut ausführen</button>`;
+      const b = card.querySelector("button");
+      b.addEventListener("click", async () => {
+        b.disabled = true; b.textContent = "Wird ausgeführt …";
+        const { status, daten } = await api("/v1/live/retry", { method: "POST", body: JSON.stringify({ proposal_id: h.proposal_id }) });
+        if (status === 200 && daten.ausgefuehrt) zeigeBanner("Ausgeführt im zweiten Anlauf.", true);
+        else { zeigeBanner(`Nicht ausgeführt: ${daten.ausfuehrung?.grund || daten.grund || "HTTP " + status}`, false); b.disabled = false; b.textContent = "Erneut ausführen"; }
+        await ladeAlles();
+      });
+      list.appendChild(card);
+    });
+  }
+
   async function ladeAlles() {
     if (!token) return;
     const { status, daten } = await api("/v1/live/overview");
@@ -586,6 +609,7 @@ def _baue_live_html() -> str:
     renderOffene(daten.proposals || []);
     renderZiele(daten.ziel_zustaende || []);
     renderLetzte(daten.letzte || []);
+    renderHaengend(daten.haengend || []);
     ersterLauf = false;
   }
 
@@ -623,7 +647,8 @@ def _baue_live_html() -> str:
       } else {
         const grund = daten.entscheidung?.grund || daten.ausfuehrung?.grund || daten.grund || `HTTP ${status}`;
         zeigeBanner(`Nicht ausgeführt: ${grund}`, false);
-        if (status < 409) buttons.forEach((b) => { b.disabled = false; });
+        // Senior-Review W6: Karte bleibt bedienbar, solange der Vorschlag noch offen gelistet ist
+        buttons.forEach((b) => { b.disabled = false; });
         btn.textContent = alterText;
       }
       await ladeAlles();
@@ -1000,6 +1025,8 @@ def main() -> None:
         reviewer_token=os.environ.get("GATE_REVIEWER_TOKEN", DEMO_REVIEWER_TOKEN),
         hmac_secret=os.environ.get("GATE_HMAC_SECRET", DEMO_HMAC_SECRET),
     )
+    if not all(os.environ.get(k) for k in ("GATE_AGENT_TOKEN", "GATE_REVIEWER_TOKEN", "GATE_HMAC_SECRET")):
+        print("Hinweis: öffentliche Demo-Tokens aktiv. Für echten Betrieb GATE_AGENT_TOKEN, GATE_REVIEWER_TOKEN und GATE_HMAC_SECRET setzen.", file=sys.stderr)
     port = int(os.environ.get("GATE_PORT", "8787"))
     server = erstelle_server(gate, host="127.0.0.1", port=port)
     server.ereignis_log = True

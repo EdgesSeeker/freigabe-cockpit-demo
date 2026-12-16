@@ -1190,7 +1190,7 @@ def laufe_evals() -> int:
             bestanden += 1
 
     print(f"\nErgebnis: {bestanden}/{len(faelle)} Prüffälle bestanden.")
-    return 0 if bestanden == len(faelle) else 1
+    return 0 if bestanden == len(faelle) == 49 else 1  # Senior-Review k7: Fallzahl gepinnt
 
 
 if __name__ == "__main__":

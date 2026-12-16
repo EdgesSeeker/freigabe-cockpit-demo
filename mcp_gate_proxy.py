@@ -190,6 +190,9 @@ class GateClient:
                 "ausgefuehrt": False,
             }
         try:
+            if not body and status >= 400:
+                # Senior-Review k9: leerer Fehler-Body wird zu einem klaren Fehlerobjekt statt {}
+                return status, {"error": "gate_error", "grund": f"Freigabe-Gate antwortete mit HTTP {status} ohne Inhalt.", "ausgefuehrt": False}
             antwort = json.loads(body.decode("utf-8")) if body else {}
         except (UnicodeDecodeError, json.JSONDecodeError):
             log.warning("Gate lieferte kein JSON (HTTP %s).", status)
@@ -400,6 +403,8 @@ def main() -> int:
         os.environ.get("GATE_URL", STANDARD_GATE_URL),
         os.environ.get("GATE_AGENT_TOKEN", DEMO_AGENT_TOKEN),
     )
+    if not os.environ.get("GATE_AGENT_TOKEN"):
+        log.warning("Öffentliches Demo-Agent-Token aktiv. Für echten Betrieb GATE_AGENT_TOKEN setzen.")
     if gate.konfig_fehler:
         log.error(gate.konfig_fehler)
     log.info("Bereit. Gate unter %s, nur Agent-Rolle.", gate.basis_url)

@@ -426,7 +426,7 @@ def laufe_connector_durchlauf() -> int:
 
         bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
         print(f"\nErgebnis (HTTP-Gate + Connector): {bestanden}/{len(ergebnisse)} Szenarien bestanden.")
-        return 0 if bestanden == len(ergebnisse) else 1
+        return 0 if bestanden == len(ergebnisse) == 14 else 1  # Senior-Review k7: Fallzahl gepinnt
 
 
 if __name__ == "__main__":

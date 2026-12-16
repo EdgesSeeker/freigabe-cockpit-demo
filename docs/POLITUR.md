@@ -100,20 +100,32 @@ Papierton gefiel nicht. Jetzt weiß nach dem TikTok-Post „Every week, in revie
 
 ## Review-Funde (Senior-Review 419ac58)
 
-Neue Testdatei `test_review_funde.py` (6 Prüfungen, auch in CI). Gegen 419ac58 gelaufen: 0/6, Exit 1 (rot). Nach den Fixes: 6/6, Exit 0 (grün).
+Ole: „Jeder einzelne Fund geht komplett rein.“ Alle Funde sind drin. Prüfung in `test_review_funde.py` (16 Prüfungen, in CI). Gegen 419ac58: 1/16, Exit 1. Jetzt: 16/16, Exit 0. W2 ist ein Wettlauf zweier Threads und war gegen den alten Stand im ersten Lauf rot, im zweiten zufällig grün.
 
-| Fund | Fix | Test |
-|---|---|---|
-| **K1** Ablehnungs-Sperre mit Zusatzfeld oder Leerzeichen umgehbar | festes Argument-Schema je Google-Ads-Werkzeug in `rules.py` (`WERKZEUG_ARG_SCHEMA`), Zusatzfelder 400, Texte vor dem Hash getrimmt, gilt auch für `edited_args` | K1a, K1b |
-| **K2** fehlende `campaign_id` schrieb still auf `skiurlaub-tirol` | `campaign_id` ist für `google_ads.*` Pflicht (400) | K2 |
-| **W1** Tokens und Ticket gingen an `HTTP_PROXY` | Worker in `gate_server.py` und `mcp_gate_proxy.py` öffnen ohne Proxy | W1 (Fallen-Proxy sieht nichts) |
-| **W2** paralleles decide endete mit IntegrityError | `UPDATE … WHERE status = 'PENDING_APPROVAL'` mit Zeilenprüfung, zweiter Klick bekommt 409 plus Audit | W2 (zwei Threads: 200 und 409) |
-| **W3** Signatur mit Umlaut brach Execute ab | `compare_digest` auf Bytes (Signatur, Payload-Hash, Witness) | W3 (403 statt Absturz) |
-| **W5 (Teil)** Worker-Timeout kürzer als SQLite-Lock | 5 s auf 15 s | ohne eigenen Test |
+| Fund | Status | Commit | Fix | Test |
+|---|---|---|---|---|
+| K1 Ablehnungs-Sperre umgehbar | erledigt | 5157a8e | Schema je Google-Ads-Werkzeug, Texte getrimmt, auch für `edited_args` | K1a, K1b |
+| K2 stiller Rückfall auf `skiurlaub-tirol` | erledigt | 5157a8e | `campaign_id` Pflicht | K2 |
+| W1 Token an `HTTP_PROXY` | erledigt | 5157a8e | Verbindungen ohne Proxy | W1 |
+| W2 paralleles decide | erledigt | 5157a8e | `UPDATE … WHERE status = 'PENDING_APPROVAL'`, sonst 409 plus Audit | W2 |
+| W3 Nicht-ASCII-Signatur | erledigt | 5157a8e | Vergleich als Bytes | W3 |
+| W4 Werkzeuge ohne Wirkung, Phantom-Kampagnen | erledigt | b1748fd | Dispatcher: set_budget, pause_campaign, sonst kein Ziel-Schreiben | W4 |
+| W5 hängende Freigabe | erledigt | b1748fd, dieser Commit | Timeout 15 s, Status nach Fehler neu lesen, Route `POST /v1/live/retry`, Karte „Erneut ausführen“ auf `/live` | W5 |
+| W6 Karte nach 409 gesperrt | erledigt | dieser Commit | Knöpfe wieder aktiv, Karte verschwindet nur, wenn der Vorschlag nicht mehr offen ist | W6/k8 |
+| W7 kaputter Anker | erledigt | b1748fd | try/except, nachhinkender Anker als Hinweis, `fsync` | W7 |
+| W8 Audit-Flut von fremden Webseiten | erledigt | b1748fd, dieser Commit | POST nur JSON (415), Host nur Loopback, fremder Origin 403, Fehlversuche je Minute gebündelt | W8 |
+| k1 ROLLBACK ohne Transaktion | erledigt | b1748fd | `if conn.in_transaction`, POST-Handler antwortet immer mit 500-JSON plus Audit | nicht automatisch: braucht einen 10-s-SQLite-Lock, am Code geprüft |
+| k2 Audit vor Commit | erledigt | b1748fd | erst `commit()`, dann Audit bei Ablehnen und Ablauf | nicht automatisch: Reihenfolge innerhalb einer Funktion, am Code geprüft |
+| k3 `/v1/audit` 401 statt 403, `self.path` | erledigt | b1748fd | gemeinsame Rollenprüfung, überall `pfad` | k3 |
+| k4 Stufe 1 ohne Ausführungspfad | erledigt | dieser Commit | Satz in README | Text, kein Test |
+| k5 Versionen uneinheitlich | erledigt | b1748fd | V3/V4/V5 und Prozessnotiz entfernt | am Code geprüft |
+| k6 Demo-Tokens still aktiv | erledigt | dieser Commit | Warnung auf stderr in Gate und Proxy | k6 |
+| k7 Fallzahlen, CI | erledigt | dieser Commit | 49 und 14 gepinnt, CI-Namen ohne Zahlen, Actions per SHA, `permissions: read`, ruff für Syntaxfehler | k7 |
+| k8 „Pflicht-Notiz“ bei Stufe 2 | erledigt | dieser Commit | Text „Begründung (optional)“ unter Stufe 3 | W6/k8 |
+| k9 leerer 5xx-Body | erledigt | dieser Commit | klares Fehlerobjekt | k9 |
+| k10 Audit O(n) je Eintrag | erledigt | b1748fd | letzter Hash und Anzahl im Speicher | k10 |
 
-Noch offen: W4 Werkzeug-Dispatcher (pause_campaign, Phantom-Zeilen), W5 Retry nach Worker-Ausfall, W6 Karte nach 409 entsperren, W7 kaputter Anker, W8 Content-Type/Host/Origin-Prüfung, kleine Funde k1 bis k10.
-
-Nachtrag (ganzer TikTok-Post v8): Überschriften zweizeilig, erste Zeile hell `#7085A4`, zweite dunkel auf Markierung. Status-Kapseln marineblau mit weißer Schrift (Ausgeführt), hell (Wartet), umrandet (Abgelehnt). Tabellen: Mandant in gesperrten Versalien, Betrag in Serif. Marke klein und fett unten links auf `/live`.
+Teststand: `eval_check.py` 49/49, `demo_connector.py` 14/14, `test_mcp_proxy.py` 15/15, `test_review_funde.py` 16/16, alle Exit 0. `ruff check --select E9,F63,F7,F82` sauber.
 
 ## Design-Review `/live` (Oles Rückmeldung: zu viele Schriften, zu viele Blautöne, Hauptknopf zu hart)
 
