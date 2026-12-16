@@ -230,8 +230,18 @@ def worker_fuehre_ticket_aus(
         with urllib.request.urlopen(req, timeout=5.0) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as err:
-        raw = err.read().decode("utf-8")
-        return err.code, json.loads(raw) if raw else {"error": "execute_failed"}
+        # Fachliche Abweisung von /v1/execute (z. B. 409 replay_blocked): Code und Grund durchreichen
+        try:
+            raw = err.read().decode("utf-8")
+            return err.code, json.loads(raw) if raw else {"error": "execute_failed"}
+        except ValueError:
+            return err.code, {"error": "execute_failed", "grund": "Antwort von /v1/execute war kein gueltiges JSON."}
+    except (urllib.error.URLError, OSError, ValueError) as err:
+        # Verbindungsfehler, Timeout oder kaputte Antwort: Fail-Closed mit verstaendlichem JSON statt Absturz
+        return 502, {
+            "error": "worker_failed",
+            "grund": f"Auto-Worker konnte /v1/execute nicht sauber erreichen ({type(err).__name__}).",
+        }
 
 
 def _baue_live_html() -> str:
@@ -649,6 +659,15 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 return
 
             if self.path == "/v1/live/decide":
+                # Erst Rolle pruefen (401/403 inkl. Audit), dann erst das Format der ID
+                live_akteur = self._rolle_oder_abweisen(
+                    event_prefix="live.decide",
+                    pfad=self.path,
+                    erlaubte_rollen=("reviewer",),
+                    grund="Live-Freigabe erfordert ein gueltiges Reviewer-Token.",
+                )
+                if not live_akteur:
+                    return
                 proposal_id = str(daten.get("proposal_id", "")).strip()
                 if not re.match(r"^[a-zA-Z0-9_-]{1,64}$", proposal_id):
                     self._sende_json(400, {"error": "bad_request", "grund": "Ungueltige proposal_id."})
@@ -672,6 +691,14 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     ticket=decide_res["ticket"],
                     final_args=decide_res["final_args"],
                 )
+                if exec_res.get("error") == "worker_failed":
+                    gate._log_audit(
+                        event="live.worker_failed",
+                        status_code=exec_code,
+                        akteur_rolle=live_akteur[0],
+                        akteur_id=live_akteur[1],
+                        details={"proposal_id": proposal_id, "pfad": self.path, "grund": exec_res.get("grund", "")},
+                    )
                 self._sende_json(
                     exec_code,
                     {

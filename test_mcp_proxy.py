@@ -18,7 +18,8 @@ JSON-RPC 2.0 spricht. Geprueft wird (0 externe Pakete):
   M12 Audit-Kette gueltig und enthaelt Ausfuehrung + Replay-Block
   M13 Gate offline -> verstaendlicher JSON-Fehler (Fail-Closed), kein Absturz, nichts ausgefuehrt
   M14 stdout enthielt ausschliesslich JSON-RPC 2.0; Proxy kennt nur das Agent-Token; sauberes Ende
-  M15 /live HTML (ohne Tokens/Cookies), /v1/live/overview (nur Reviewer) und /v1/live/decide + Auto-Worker
+  M15 /live HTML (ohne Tokens/Cookies), /v1/live/overview + /v1/live/decide nur Reviewer (401/403 inkl. Audit,
+      Rolle vor ID-Format), Antwort ohne Ticket/HMAC, 1x Auto-Worker, Worker-Ausfall -> 502 Fail-Closed mit Audit
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -38,6 +40,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+import gate_server
 import mcp_gate_proxy
 from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 from gate_server import erstelle_server
@@ -166,6 +169,30 @@ VERBOTENE_SCHLUESSEL = ("ticket", "notiz", "decided_by", "signatur", "hmac")
 def _enthaelt_geheimes(text: str) -> bool:
     klein = text.lower()
     return any(f'"{s}' in klein for s in VERBOTENE_SCHLUESSEL) or DEMO_REVIEWER_TOKEN in text
+
+
+TICKET_SCHLUESSEL = frozenset({"ticket", "hmac_signature", "signatur_modus", "state_witness_hash", "idempotency_key"})
+
+
+def _ticket_schluessel(wert: Any) -> set[str]:
+    """Sammelt rekursiv alle Ticket-/HMAC-Schluessel in einer JSON-Antwort."""
+    gefunden: set[str] = set()
+    if isinstance(wert, dict):
+        for k, v in wert.items():
+            if k in TICKET_SCHLUESSEL:
+                gefunden.add(k)
+            gefunden |= _ticket_schluessel(v)
+    elif isinstance(wert, list):
+        for v in wert:
+            gefunden |= _ticket_schluessel(v)
+    return gefunden
+
+
+def _freier_port() -> int:
+    """Liefert einen lokalen Port, auf dem garantiert niemand lauscht (fuer den Worker-Ausfall)."""
+    with closing(socket.socket(socket.AF_INET, socket.SOCK_STREAM)) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
 
 
 # ---------------------------------------------------------------------------
@@ -419,6 +446,71 @@ def laufe_mcp_durchstich() -> int:
             c15_ok, r15_ok = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Live-Freigabe fuer E-Bike-Sommer"}, token=DEMO_REVIEWER_TOKEN)
             c15_dup, r15_dup = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Doppelklick"}, token=DEMO_REVIEWER_TOKEN)
             s15_st, err15_st, text15_st = _ergebnis(proxy.werkzeug("check_proposal_status", {"proposal_id": prop15_id}))
+
+            # Rolle vor ID-Format: Agent/ohne Token mit kaputter ID -> 403/401 (nicht 400), beides im Audit
+            c15_ag_bad, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": "../kaputt id", "decision": "approve", "notiz": "Agent mit kaputter ID"}, token=DEMO_AGENT_TOKEN)
+            c15_no_bad, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": "../kaputt id", "decision": "approve", "notiz": "Ohne Token"})
+            c15_rv_bad, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": "../kaputt id", "decision": "approve", "notiz": "Reviewer mit kaputter ID"}, token=DEMO_REVIEWER_TOKEN)
+            audit15 = gate.lese_audit_log()
+            ev15 = {(e.get("event"), e.get("status_code"), e.get("akteur_rolle"), e.get("pfad")) for e in audit15}
+            audit15_ok = {
+                ("live.overview.unauthorized", 401, "unbekannt", "/v1/live/overview"),
+                ("live.overview.forbidden_role", 403, "agent", "/v1/live/overview"),
+                ("live.decide.unauthorized", 401, "unbekannt", "/v1/live/decide"),
+                ("live.decide.forbidden_role", 403, "agent", "/v1/live/decide"),
+            }.issubset(ev15)
+
+            # Kein Ticket/HMAC in den Antworten von /v1/live/decide (das Ticket bleibt serverseitig beim Worker)
+            ticket_frei = not (_ticket_schluessel(r15_ok) | _ticket_schluessel(r15_dup))
+
+            # Worker-Fehlerpfad: (a) direkt gegen toten Port, (b) Ende-zu-Ende ueber /v1/live/decide
+            toter_port = _freier_port()
+            c15_wd, r15_wd = gate_server.worker_fuehre_ticket_aus(
+                server_port=toter_port,
+                token=DEMO_REVIEWER_TOKEN,
+                ticket={"mandant_id": "bergwerk-sport", "tool_name": "google_ads.set_budget"},
+                final_args={"campaign_id": "e-bike-herbst", "daily_budget_eur": 70},
+            )
+            s15_f, err15_f, _ = _ergebnis(
+                proxy.werkzeug(
+                    "propose_action",
+                    {
+                        "mandant_id": "bergwerk-sport",
+                        "tool_name": "google_ads.set_budget",
+                        "args": {"campaign_id": "e-bike-herbst", "daily_budget_eur": 70},
+                    },
+                )
+            )
+            prop15f_id = str(s15_f.get("proposal_id", ""))
+            original_worker = gate_server.worker_fuehre_ticket_aus
+
+            def _worker_mit_totem_port(**kwargs: Any) -> tuple[int, dict[str, Any]]:
+                return original_worker(**{**kwargs, "server_port": toter_port})
+
+            gate_server.worker_fuehre_ticket_aus = _worker_mit_totem_port
+            try:
+                c15_f, r15_f = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15f_id, "decision": "approve", "notiz": "Worker-Ausfall simulieren"}, token=DEMO_REVIEWER_TOKEN)
+            finally:
+                gate_server.worker_fuehre_ticket_aus = original_worker
+            s15_fst, err15_fst, _ = _ergebnis(proxy.werkzeug("check_proposal_status", {"proposal_id": prop15f_id}))
+            worker_fail_audit = any(
+                e.get("event") == "live.worker_failed" and e.get("status_code") == 502 and e.get("proposal_id") == prop15f_id
+                for e in gate.lese_audit_log()
+            )
+            worker_fehler_ok = (
+                c15_wd == 502
+                and r15_wd.get("error") == "worker_failed"
+                and not err15_f
+                and c15_f == 502
+                and r15_f.get("ausgefuehrt") is False
+                and r15_f.get("ausfuehrung", {}).get("error") == "worker_failed"
+                and not _ticket_schluessel(r15_f)
+                and not err15_fst
+                and s15_fst.get("status") != "EXECUTED"
+                and worker_fail_audit
+                and gate.pruefe_audit_kette().get("gueltig") is True
+            )
+
             live_ok = (
                 live_status == 200
                 and "text/html" in live_ct
@@ -442,11 +534,19 @@ def laufe_mcp_durchstich() -> int:
                 and s15_st.get("status") == "EXECUTED"
                 and s15_st.get("zielwert_daily_budget_eur") == 95
                 and not _enthaelt_geheimes(text15_st)
+                and c15_ag_bad == 403
+                and c15_no_bad == 401
+                and c15_rv_bad == 400
+                and audit15_ok
+                and ticket_frei
+                and worker_fehler_ok
             )
             check(
-                "M15 /live HTML (ohne Tokens/Cookies), Overview-Auth und Live-Freigabe mit 1x Auto-Worker",
+                "M15 /live HTML (ohne Tokens/Cookies), Overview-/Decide-Auth mit Audit, ticketfreie Antwort, 1x Auto-Worker, Worker-Ausfall Fail-Closed",
                 live_ok,
-                f"HTML={live_status}, Overview={c15_ov_no}/{c15_ov_ag}/{c15_ov_ok}, Decide={c15_ok} (95 EUR), Doppelklick={c15_dup}",
+                f"HTML={live_status}, Overview={c15_ov_no}/{c15_ov_ag}/{c15_ov_ok}, Decide={c15_ok} (95 EUR), Doppelklick={c15_dup}, "
+                f"kaputte ID agent/ohne/reviewer={c15_ag_bad}/{c15_no_bad}/{c15_rv_bad}, Audit-403={audit15_ok}, ticketfrei={ticket_frei}, "
+                f"Worker-Ausfall direkt/E2E={c15_wd}/{c15_f} (Status {s15_fst.get('status')}, Audit={worker_fail_audit})",
             )
 
             # M13 Gate offline -> Fail-Closed
