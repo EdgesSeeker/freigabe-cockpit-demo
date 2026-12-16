@@ -135,7 +135,7 @@ def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
         return {
             "stufe": 3,
             "modus": "klick_mit_notiz",
-            "label": "Stufe 3, Klick mit Pflicht-Notiz",
+            "label": "Stufe 3, Klick mit Begründung",
             "begruendung": (
                 f"Risikoangabe unvollständig ({', '.join(fehlende_felder)} fehlt). "
                 "Sicherheitshalber höchste Freigabestufe."
@@ -157,7 +157,7 @@ def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
         return {
             "stufe": 3,
             "modus": "klick_mit_notiz",
-            "label": "Stufe 3, Klick mit Pflicht-Notiz",
+            "label": "Stufe 3, Klick mit Begründung",
             "begruendung": text[0].upper() + text[1:] + ".",
         }
 

@@ -141,3 +141,19 @@ Teststand: `eval_check.py` 49/49, `demo_connector.py` 14/14, `test_mcp_proxy.py`
 | Status-Kapseln mal gefüllt, mal umrandet | alle gleich gebaut, nur Farbe unterscheidet: Grün ausgeführt, Rot abgelehnt, Blau wartet |
 
 Die Klick-Demo `index.html` (Freigabe-Cockpit) bleibt, Ole ist damit zufrieden.
+
+## Letzte Design-Runde Startseite (`index.html`)
+
+Leser: Agenturinhaber, Handy, 10 Sekunden. Danach ist das Design fest.
+
+- Überschrift einzeilig, fett, eine Farbe: „Der Agent schlägt vor. Du gibst frei.“ Das Argument mit dem Engpass steht im ersten Satz darunter. Höchstens zwei Sätze Fließtext.
+- Eine Schrift auf der ganzen Seite (Inter Tight), kein Serif, kein Monospace auf der Startseite.
+- Ein Blau `#173456`. Grün nur für den Status. Das Braun und Gelb der Kennzahlen und die farbigen Streifen links sind weg.
+- Eine linke Kante für alles. Karten ohne Rahmen, nur eine Linie oben. Abstände aus 8, 16, 24 und 48 px.
+- Fachwörter für Entwickler aus allem, was ein Agenturinhaber sieht: Diff, PR-Verlauf, Revert, Observe-Probefahrt, De-Indexierung, „Gate im 1. Anlauf grün“, `rules.py` und `handoff.py`. Sie stehen nur noch im Tab „Bauweg und Architektur“ und in der Fußzeile. „Pflicht-Notiz“ heißt überall „Begründung“. Ausgenommen sind die Namen der Prüffälle in `eval_check.py`, die nur Entwickler sehen.
+- Stufen als drei kurze Zeilen mit je einem Beispiel aus dem Agenturalltag. Kennzahlen mit Titel, Zahl und einem Satz. Den Hinweis „erfundene Demo-Daten“ gibt es einmal für den ganzen Block.
+- Zweiter Knopf heißt „So habe ich es gebaut“.
+
+Belege (Playwright, linke Kante der ersten Textzeile je Abschnitt):
+- 1440 px: alles bei 264 px (Logo, Reiter, Lagezeile, Eyebrow, Überschrift, Knopf, Stufen, Kachel, Kennzahlen, Kennzahl-Karte, Fußzeile). Überschrift eine Zeile. Schrift nur „Inter Tight“, kein Monospace.
+- 390 px: alles bei 16 px, Überschrift eine Zeile, kein waagrechtes Überlaufen.

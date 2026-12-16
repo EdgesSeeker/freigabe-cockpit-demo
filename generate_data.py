@@ -87,7 +87,7 @@ def baue_demo_daten() -> dict:
                 "zweitpruefer_zeit": "14.12., 08:04",
                 "zweitpruefer_urteil": "FREI",
                 "zweitpruefer_kurz": "Zahlen, Diff und Risikostufe 3 stimmen überein",
-                "zweitpruefer_details": "Unabhängiger Zweitprüfer vergleicht Roh-Diff (80 -> 140 EUR) mit Empfehlung und Risikofeldern (OWASP ASI09). Kein Widerspruch, Stufe 3 (Pflicht-Notiz) korrekt erzwungen.",
+                "zweitpruefer_details": "Unabhängiger Zweitprüfer vergleicht Änderung (80 -> 140 EUR) mit Empfehlung und Risikofeldern (OWASP ASI09). Kein Widerspruch, Stufe 3 (Begründung) korrekt erzwungen.",
                 "nachlauf_kurz": "7-Tage-Frühwarnung auf Spend-Ausreißer und CPA-Drift",
             },
             "nachpruefung_tage": 7,
@@ -97,7 +97,7 @@ def baue_demo_daten() -> dict:
                 "schritte": [
                     "08:02 Kampagne 'Skiurlaub Tirol' geladen (14 Tage, 80 EUR Tagesbudget).",
                     "08:03 Auslieferungs-Stopp an 11 von 14 Tagen vor 15:00 Uhr festgestellt, CPA stabil bei 29 EUR (Ziel <= 35 EUR).",
-                    "08:04 Durch rules.py geprüft: kostet_geld = true -> Stufe 3 (Klick mit Pflicht-Notiz) erzwungen.",
+                    "08:04 Regelprüfung: kostet Geld, also Stufe 3 (Klick mit Begründung).",
                 ],
                 "begruendung_lang": "Die Kampagne verliert nachmittags rund 35 % mögliche Suchanfragen mit stabiler Abschlussquote. Der Vorschlag begrenzt das Risiko über einen harten Deckel von 140 EUR pro Tag und plant automatisch nach 7 Tagen eine Nachprüfung ein.",
             },
@@ -170,7 +170,7 @@ def baue_demo_daten() -> dict:
                 "schritte": [
                     "07:40 Alle vier Datenquellen für Alpenblick Hotel abgerufen.",
                     "07:41 Lücke vom 18. bis 20.11. in Search Console erkannt (HTTP 503 / keine Zeilen). pruefe_messwert() setzt 'Daten fehlen' statt 0.",
-                    "07:42 Durch rules.py geprüft: oeffentlich_oder_kunde = true -> Stufe 2 (1 Klick vor Versand).",
+                    "07:42 Regelprüfung: geht an den Kunden, also Stufe 2 (ein Klick vor Versand).",
                 ],
                 "begruendung_lang": "Ohne den Fehlende-Daten-Schutz hätte der Bericht einen scheinbaren Klick-Einbruch von 42 % ausgewiesen und unnötige Rückfragen beim Kunden ausgelöst. Bereinigt um die 3 Ausfalltage liegt der Monat leicht im Plus (+4 %).",
             },
@@ -218,7 +218,7 @@ def baue_demo_daten() -> dict:
             "pruefungen": [
                 {"label": "evals (49/49)", "bestanden": True, "dauer_s": 0.1, "detail": "Alle 49 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"},
                 {"label": "HTML-Struktur", "bestanden": True, "dauer_s": 0.2, "detail": "Sauberes FAQ-Markup ohne Script- oder Inline-Style-Tags"},
-                {"label": "noindex-Schutz", "bestanden": True, "dauer_s": 0.1, "detail": "Keine De-Indexierung (robots.txt und meta robots unberührt)"},
+                {"label": "noindex-Schutz", "bestanden": True, "dauer_s": 0.1, "detail": "Seite bleibt in Google (robots.txt und meta robots unberührt)"},
                 {"label": "Allowlist", "bestanden": True, "dauer_s": 0.1, "detail": "Mandant Bergwerk Sport ist für diesen Agenten freigegeben"},
                 {"label": "Staging-Diff", "bestanden": True, "dauer_s": 0.3, "detail": "4-Zeilen-Diff erzeugt, kein Live-Schreibzugriff"},
             ],
@@ -244,7 +244,7 @@ def baue_demo_daten() -> dict:
                 "schritte": [
                     "06:12 Prompt 'Wann hat der Skiservice bei Bergwerk Sport offen?' gegen 4 KI-Systeme geprüft.",
                     "06:13 Drei Systeme nannten die alte Zeit (17 Uhr) aus einem älteren Verzeichnis-Eintrag; aktuelle Website hatte keinen HTML-Text dazu.",
-                    "06:14 Durch rules.py geprüft: oeffentlich_oder_kunde = true -> Stufe 2 (1 Klick zur Übergabe an Redaktion).",
+                    "06:14 Regelprüfung: öffentlich sichtbar, also Stufe 2 (ein Klick zur Übergabe an die Redaktion).",
                 ],
                 "begruendung_lang": "Ein kurzer, klar strukturierter FAQ-Abschnitt direkt im HTML der Service-Seite macht die aktuelle Uhrzeit für Suchmaschinen und KI-Antworten zuverlässig auffindbar. Nach 14 Tagen prüft der GEO-Lauf automatisch, ob die neue Zeit übernommen wurde.",
             },
@@ -1022,7 +1022,7 @@ def baue_demo_daten() -> dict:
                 "entscheidung_zeit": "24.11.2026, 10:20",
                 "entscheidung_notiz": "Passt nicht zur Marke, bitte nicht erneut vorschlagen.",
                 "nachlauf_zeit": "Dauerhaft gesperrt",
-                "nachlauf_kurz": "ID „demo-popups-blog-01“ in rules.py dauerhaft blockiert (derselbe Inhalt wird nicht erneut vorgelegt)",
+                "nachlauf_kurz": "ID „demo-popups-blog-01“ dauerhaft gesperrt (derselbe Inhalt wird nicht erneut vorgelegt)",
             },
         },
     ]
@@ -1130,7 +1130,7 @@ def baue_demo_daten() -> dict:
             },
             {
                 "name": "vorfaelle_evals",
-                "zweck": "Hält jeden echten Fehler, Revert oder jede Ablehnung dauerhaft als neuen automatischen Prüffall fest.",
+                "zweck": "Hält jeden echten Fehler, jede Rücknahme oder jede Ablehnung dauerhaft als neuen automatischen Prüffall fest.",
                 "felder": "vorfall_id, regel_id, ursache, erwartete_stufe, erstellt_am",
             },
         ],

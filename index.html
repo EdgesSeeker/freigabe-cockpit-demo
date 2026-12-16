@@ -2178,6 +2178,36 @@
       .inline-link { display: inline-block; padding: 10px 0; }
     }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+    /* Letzte Runde 16.12.: eine Schrift, ein Blau, eine linke Kante, Abstände 8/16/24/48 */
+    :root { --serif: var(--font); --warn: #173456; --warn-soft: #EDF1F6; }
+    .hero-card h1 { font-family: var(--font) !important; font-weight: 700; font-size: clamp(22px, 5.6vw, 40px); line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; color: var(--text-primary); margin: 0 0 16px; }
+    .tile-num, .brand-title, h2.card-title, h2.metrics-title { font-family: var(--font) !important; font-weight: 700; }
+    .tile-num { font-size: 32px; }
+    h2.card-title { font-size: 20px; }
+    h2.metrics-title { font-size: 20px; }
+    .brand-title { font-size: 18px; color: var(--text-primary); }
+    .hero-card, .lage-bar, .nav-tile, .kpi-tile, .tabs { background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+    .hero-card { padding-top: 0 !important; padding-bottom: 0 !important; margin: 48px 0 !important; }
+    .overview-grid, .metrics-section { margin: 48px 0 !important; }
+    .lage-bar { margin: 24px 0 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+    .nav-tile, .kpi-tile { border-top: 1px solid var(--border-default) !important; padding-top: 16px !important; text-align: left; }
+    .kpi-tile::before, .kpi-tile.warn::before { display: none !important; }
+    .tabs { gap: 24px; overflow-x: auto; }
+    .tab { padding-left: 0 !important; padding-right: 0 !important; background: transparent !important; box-shadow: none !important; border-radius: 0 !important; border-bottom: 2px solid transparent !important; }
+    .tab.active { color: var(--marine) !important; border-bottom-color: var(--marine) !important; }
+    .kpi-status.warn { background: var(--warn-soft); color: var(--marine); }
+    .metric-val { font-family: var(--font) !important; }
+    .stages-strip { margin-top: 24px; padding-top: 24px; }
+    .stage-pill { padding: 0 !important; }
+    .overview-grid, .metrics-grid { gap: 24px 48px !important; align-items: start; }
+    .nav-tile .tile-top { align-items: baseline; }
+    .tabs { justify-content: flex-start !important; margin-left: 0 !important; margin-right: 0 !important; }
+    .tab { flex: 0 0 auto !important; }
+    .lage-dot, .stage-dot { display: none !important; }
+    .lage-left { gap: 0 !important; padding: 0 !important; }
+    .stage-pill-head { gap: 0 !important; padding: 0 !important; }
+    .metrics-head, .metrics-head-left { padding-left: 0 !important; margin-left: 0 !important; }
+    footer code, .kpi-source { font-family: var(--font) !important; }
   </style>
 </head>
 <body>
@@ -2493,7 +2523,7 @@
           modus: "stufe_1_auto",
           auftrag_zeit: jetztString(),
           auftrag_kurz: `Regel „${karte.observe.regel_name}“ nach 20/20 Treffern auf Stufe 1 aktiviert`,
-          auftrag_details: "Observe-Probefahrt mit 100 % Übereinstimmung bestanden und vom Menschen scharfgeschaltet.",
+          auftrag_details: "Testlauf ohne Wirkung mit 100 % Übereinstimmung bestanden und vom Menschen scharfgeschaltet.",
           analyse_zeit: jetztString(),
           analyse_kurz: "Künftige Fälle laufen still im Sammelbericht ohne Klick-Unterbrechung",
           analyse_quelle: "Observe Mode (20 von 20 Treffern ohne Abweichung)",
@@ -2522,7 +2552,7 @@
         event_typ: "regel.scharfgeschaltet",
         mandant: karte.mandant,
         titel: `Regel auf Stufe 1 scharfgeschaltet: ${karte.observe.regel_name}`,
-        agent: "Regel-Motor (rules.py)",
+        agent: "Regel-Motor",
         empfehlung: "freigeben",
         entscheidung: "freigegeben",
         notiz: "Observe Mode bestanden (20 von 20 Übereinstimmungen). Läuft ab sofort automatisch im Sammelbericht.",
@@ -2560,7 +2590,7 @@
       state.warnKarten.unshift({
         id: warnId,
         ist_notbremse_warnung: true,
-        agent: "Outer-Loop-Wache (rules.py)",
+        agent: "Lern-Wache",
         mandant: item.mandant,
         paket: "Notbremse ausgelöst, Nachbar-Regeln laufen weiter",
         titel: `Sicherung gezogen: ${item.regel_name || item.titel}`,
@@ -2607,7 +2637,7 @@
         pruefungen: [
           { label: "Vorfall-Eval", bestanden: true, dauer_s: 0.2, detail: `Vorfall #${vorfallNr} als neuer Prüffall angelegt` },
           { label: "Nachbar-Isolierung", bestanden: true, dauer_s: 0.1, detail: "Alle übrigen Stufe-1-Regeln laufen ungestört weiter" },
-          { label: "Rücknahme-Diff", bestanden: true, dauer_s: 0.1, detail: "Rücknahme auf Stufe 2 im Diff dokumentiert" },
+          { label: "Rücknahme belegt", bestanden: true, dauer_s: 0.1, detail: "Rücknahme auf Stufe 2 dokumentiert" },
         ],
         verlauf: {
           auftrag_zeit: zeit,
@@ -2629,7 +2659,7 @@
           quelle: `Outer-Loop-Sammelbericht (${zeit})`,
           schritte: [
             `Fehler für Regel '${regelId}' gemeldet und Änderung zurückgerollt.`,
-            "loese_notbremse_aus() in rules.py sperrt gezielt nur diese eine Regel auf Stufe 2.",
+            "Die Notbremse setzt gezielt nur diese eine Regel zurück auf Stufe 2.",
             `Neuer Vorfall-Prüffall #${vorfallNr} in vorfaelle_evals vermerkt. Alle übrigen Stufe-1-Regeln bleiben aktiv.`,
           ],
           begruendung_lang: "Statt das ganze System anzuhalten, reagiert die gezielte Notbremse wie eine einzelne Küchen-Sicherung. Nur die betroffene Regel fällt zurück auf Stufe 2, während das übrige Cockpit normal weiterarbeitet.",
@@ -2642,7 +2672,7 @@
         event_typ: "notbremse.ausgeloest",
         mandant: item.mandant,
         titel: `Notbremse gezogen: ${item.regel_name || item.titel}`,
-        agent: "Outer-Loop-Wache (rules.py)",
+        agent: "Lern-Wache",
         empfehlung: "ablehnen",
         entscheidung: "pausiert_nach_fehler",
         notiz: `Regel ${regelId} von Stufe 1 auf Stufe 2 zurückgestuft. Nachbar-Regeln bleiben aktiv. Prüffall #${vorfallNr} angelegt.`,
@@ -2822,7 +2852,7 @@
       return `
         <details class="fact-details">
           <summary class="fact-summary">
-            <span class="fact-label">Diff</span>
+            <span class="fact-label">Änderung</span>
             <p class="fact-text"><span class="fact-inline-code">${escapeHtml(diff.datei)}</span><span class="fact-inline-stat"><span class="del">-${diff.entfernt.length}</span> / <span class="add">+${diff.hinzugefuegt.length}</span> Zeilen</span></p>
             ${CHEVRON_SVG}
           </summary>
@@ -3154,32 +3184,32 @@
         ${renderLageLeiste(offene)}
 
         <section class="hero-card">
-          <div class="hero-eyebrow">Arbeitsprobe von Ole Fiegenbaum, Demo mit erfundenen Mandanten</div>
-          <h1><span class="h-hell">Wenn KI-Agenten liefern,</span><br><span class="h-mark">wird das <em>Prüfen</em> zum Engpass.</span></h1>
+          <div class="hero-eyebrow">Arbeitsprobe von Ole Fiegenbaum</div>
+          <h1>Der Agent schlägt vor. Du gibst frei.</h1>
           <p class="hero-text">
-            Deshalb trennt dieses Cockpit sichere Routine von echten Risiken. Harmlose Aufgaben laufen allein durch und stehen gebündelt im Sammelbericht. Änderungen an Budget oder Kunden brauchen eine bewusste Freigabe. Die 4 Demo-Fälle lassen sich direkt durchklicken.
+            Wenn KI-Agenten liefern, wird das Prüfen zum Engpass. Dieses Cockpit lässt Routine allein durchlaufen und legt dir nur vor, was Geld oder Kunden betrifft.
           </p>
           <div class="hero-actions">
             <button class="btn-primary" type="button" data-goto="${offene.length > 0 ? "offen" : "protokoll"}">
               ${offenLabel}
             </button>
             <button class="btn-secondary" type="button" data-goto="architektur">
-              Wie ich das gebaut habe
+              So habe ich es gebaut
             </button>
           </div>
 
-          <div class="stages-strip" aria-label="Die drei Risikostufen auf einen Blick">
+          <div class="stages-strip" aria-label="Die drei Stufen auf einen Blick">
             <div class="stage-pill">
-              <div class="stage-pill-head"><span class="stage-dot s1"></span>Stufe 1 (Automatisch)</div>
-              <p>Umkehrbare Routine läuft allein durch und steht gebündelt im Sammelbericht. Ein Fehler stoppt nur diese Regel.</p>
+              <div class="stage-pill-head"><span class="stage-dot s1"></span>Stufe 1: Läuft allein</div>
+              <p>Zum Beispiel defekte Links im Entwurf markieren. Steht danach im Sammelbericht.</p>
             </div>
             <div class="stage-pill">
-              <div class="stage-pill-head"><span class="stage-dot s2"></span>Stufe 2 (Klick oder Auflage)</div>
-              <p>Änderungen mit Außenwirkung. Neue Regeln fahren hier 20 Fälle zur Probe mit.</p>
+              <div class="stage-pill-head"><span class="stage-dot s2"></span>Stufe 2: Ein Klick</div>
+              <p>Zum Beispiel den Monatsbericht an den Kunden schicken.</p>
             </div>
             <div class="stage-pill">
-              <div class="stage-pill-head"><span class="stage-dot s3"></span>Stufe 3 (Pflicht-Notiz)</div>
-              <p>Budget, unwiderruflich oder De-Indexierung. Freigabe erst nach kurzer Begründung.</p>
+              <div class="stage-pill-head"><span class="stage-dot s3"></span>Stufe 3: Klick mit Begründung</div>
+              <p>Zum Beispiel das Tagesbudget einer Google-Ads-Kampagne erhöhen.</p>
             </div>
           </div>
         </section>
@@ -3191,7 +3221,7 @@
               <span class="tile-arrow">Öffnen</span>
             </div>
             <div class="tile-title">Offene Freigaben</div>
-            <div class="tile-desc">Stufe 2 (Klick, Auflage oder Observe-Probefahrt) und Stufe 3 (Budget mit Pflicht-Notiz), inklusive Diff und PR-Verlauf.</div>
+            <div class="tile-desc">Was Geld oder Kunden betrifft. Mit Vorher-nachher-Vergleich und Verlauf.</div>
           </button>
 
           <button class="nav-tile" type="button" data-goto="nachpruefung">
@@ -3200,7 +3230,7 @@
               <span class="tile-arrow">Öffnen</span>
             </div>
             <div class="tile-title">Fällige Nachprüfung</div>
-            <div class="tile-desc">Schadens- und Anomalie-Frühwarnung nach 7 oder 14 Tagen (Vorher-Nachher-Check statt blindem Erfolgsbeweis).</div>
+            <div class="tile-desc">Nach 7 oder 14 Tagen prüfen, ob die Freigabe geschadet hat.</div>
           </button>
 
           <button class="nav-tile" type="button" data-goto="routine">
@@ -3209,7 +3239,7 @@
               <span class="tile-arrow">Öffnen</span>
             </div>
             <div class="tile-title">Automatisch erledigt</div>
-            <div class="tile-desc">Umkehrbare Routine (Stufe 1) läuft ohne Klick durch und steht gebündelt im Sammelbericht.</div>
+            <div class="tile-desc">Routine ohne Klick, gebündelt im Sammelbericht.</div>
           </button>
         </section>
 
@@ -3217,7 +3247,7 @@
           <div class="metrics-head">
             <div class="metrics-head-left">
               <h2 class="metrics-title">Cockpit-Kennzahlen</h2>
-              <span class="metrics-caption">${escapeHtml(kpi.zeitraum_hinweis)}</span>
+              <span class="metrics-caption">Letzte 30 Tage, erfundene Demo-Daten plus deine Klicks.</span>
             </div>
             <button class="inline-link" type="button" data-goto="protokoll">Alle ${alleProtokolle.length} Beispiel-Entscheidungen im Protokoll ansehen</button>
           </div>
@@ -3232,12 +3262,11 @@
                 </div>
                 ${renderKpiSparkline(trends.auto_pct, autoPct, 60, autoOk)}
               </div>
-              <p class="metric-sub">${autoZaehler} von ${autoGesamt} Läufen liefen still im Sammelbericht. Nur ${autoGesamt - autoZaehler} brauchten einen Menschen.</p>
-              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus eigene Klicks</div>
+              <p class="metric-sub">${autoZaehler} von ${autoGesamt} Aufgaben liefen ohne Klick durch.</p>
             </div>
 
             <div class="kpi-tile ${gateOk ? "" : "warn"}">
-              <div class="kpi-label-top">Gate im 1. Anlauf grün</div>
+              <div class="kpi-label-top">Vorprüfung bestanden</div>
               <div class="kpi-hero-row">
                 <div class="kpi-num-group">
                   <span class="metric-val">${gatePct} %</span>
@@ -3246,8 +3275,7 @@
                 </div>
                 ${renderKpiSparkline(trends.gate_pct, gatePct, 85, gateOk)}
               </div>
-              <p class="metric-sub">${kpi.gate_erster_lauf_gruen} von ${kpi.laeufe_gesamt} Vorschlägen bestanden vorab. ${kpi.gate_abgefangen} wurden abgefangen, bevor sie ein Mensch sah.</p>
-              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden)</div>
+              <p class="metric-sub">${kpi.gate_erster_lauf_gruen} von ${kpi.laeufe_gesamt} Vorschlägen bestanden die Vorprüfung, ${kpi.gate_abgefangen} wurden vorher abgefangen.</p>
             </div>
 
             <div class="kpi-tile ${direktOk ? "" : "warn"}">
@@ -3260,8 +3288,7 @@
                 </div>
                 ${renderKpiSparkline(trends.direkt_pct, direktPct, 80, direktOk)}
               </div>
-              <p class="metric-sub">${direktZaehler} von ${direktGesamt} vorgelegten Karten ohne Änderung freigegeben, ${geblockt} Wiederholung${geblockt === 1 ? "" : "en"} gestoppt.</p>
-              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus eigene Klicks</div>
+              <p class="metric-sub">${direktZaehler} von ${direktGesamt} Vorschlägen ohne Änderung freigegeben.</p>
             </div>
 
             <div class="kpi-tile ${schadenOk ? "" : "warn"}">
@@ -3270,12 +3297,11 @@
                 <div class="kpi-num-group">
                   <span class="metric-val">${schadenPct} %</span>
                   <span class="kpi-target">Ziel ≥ 90 %</span>
-                  <span class="kpi-status ${schadenOk ? "" : "warn"}">${schadenOk ? "im Ziel" : `${revertsGesamt} Revert${revertsGesamt === 1 ? "" : "s"}`}</span>
+                  <span class="kpi-status ${schadenOk ? "" : "warn"}">${schadenOk ? "im Ziel" : `${revertsGesamt} zurückgenommen`}</span>
                 </div>
                 ${renderKpiSparkline(trends.schadenfrei_pct, schadenPct, 90, schadenOk)}
               </div>
-              <p class="metric-sub">${schadenFrei} von ${schadenGesamt} nachgeprüften Freigaben ohne Ausreißer oder Datenlücke (${revertsGesamt} Revert${revertsGesamt === 1 ? "" : "s"}, Gegengewicht zu Stufe 1).</p>
-              <div class="kpi-source">Quelle: rules.py aus 30-Tage-Demo-Protokoll (erfunden) plus eigene Klicks</div>
+              <p class="metric-sub">${schadenFrei} von ${schadenGesamt} nachgeprüften Freigaben ohne Schaden, ${revertsGesamt} Änderung${revertsGesamt === 1 ? "" : "en"} zurückgenommen.</p>
             </div>
           </div>
         </section>
@@ -3370,7 +3396,7 @@
           const stufeKurz = isWarn
             ? "Stufe 2, Sicherung gezogen"
             : isS3
-            ? "Stufe 3, Pflicht-Notiz"
+            ? "Stufe 3, Begründung"
             : k.observe
             ? "Stufe 2, Observe (19/20)"
             : "Stufe 2, 1 Klick";
@@ -3737,7 +3763,7 @@
             payload_hash: `sha256:demo-${p.id.slice(0, 8)}`,
             state_witness_hash: `sha256:state-${p.id.slice(0, 6)}`,
             ticket_expires_at: "UTC+300s (Fail-Closed 410 GONE)",
-            signatur_modus: "hmac-sha256 (handoff.py)",
+            signatur_modus: "HMAC-SHA256",
             hmac_signature: ok ? `hmac-demo-${p.id.slice(0, 10)}` : null,
             ausfuehren_erlaubt: ok,
             gesperrt_gegen_wiederholung: Boolean(p.gesperrt),
@@ -3798,7 +3824,7 @@
           payload_hash: "sha256:demo-ads-budg",
           state_witness_hash: "sha256:state-80eur",
           ticket_expires_at: "UTC+300s (Fail-Closed 410 GONE)",
-          signatur_modus: "hmac-sha256 (handoff.py)",
+          signatur_modus: "HMAC-SHA256",
           hmac_signature: "hmac-demo-9f2c8b1a...",
           freigegeben_von: "account-team@agentur.example",
         },
@@ -3832,7 +3858,7 @@
                     <span>2. Regeln stufen ein</span>
                     <span class="loop-box-code">rules.py</span>
                   </div>
-                  <div class="loop-box-sub">Stufe 1 (Sammelbericht), Stufe 2 (Klick/Auflage) oder Stufe 3 (Pflicht-Notiz). Fehlt ein Feld, gilt Stufe 3.</div>
+                  <div class="loop-box-sub">Stufe 1 (Sammelbericht), Stufe 2 (Klick/Auflage) oder Stufe 3 (Begründung). Fehlt ein Feld, gilt Stufe 3.</div>
                 </div>
                 <div class="loop-down"></div>
                 <div class="loop-box" id="loop-step-3">
