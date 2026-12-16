@@ -24,3 +24,6 @@ jobs:
 
       - name: 14 lokale HTTP- und SQLite-Gate-Szenarien ausfuehren
         run: python demo_connector.py
+
+      - name: MCP-Durchstich (stdio-Proxy gegen HTTP-Gate) ausfuehren
+        run: python test_mcp_proxy.py
