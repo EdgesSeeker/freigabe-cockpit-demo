@@ -308,16 +308,17 @@ def _baue_live_html() -> str:
     @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/inter-tight-latin-400-normal.woff2) format("woff2"); }
     @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 600 700; font-display: swap; src: url(/fonts/inter-tight-latin-600-normal.woff2) format("woff2"); }
     :root { color-scheme: light; --bg:#F5F7FA; --card:#FFFFFF; --line:#D5DCE6; --ink:#141A24; --ink2:#46505F; --mute:#6B7685;
-      --link:#24426B; --link-h:#1C3557; --apricot:#8FB3E0; --tint:#E8EFF7;
+      --link:#173456; --link-h:#0E3F67; --apricot:#8FB3E0; --tint:#CFD9E2;
       --ok:#3F6B45; --ok-bg:#E7EDE1; --warn:#7A5A12; --warn-bg:#F1E7CF; --err:#9E2B25; --err-bg:#F6E3DE;
       --sans:"Inter Tight", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; --serif:"Instrument Serif", Georgia, serif;
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: var(--sans); font-size: 16px; background: var(--bg); color: var(--ink); line-height: 1.45; -webkit-font-smoothing: antialiased; }
+    body { margin: 0; font-family: var(--sans); font-size: 16px; background: #fff linear-gradient(#F1F3F6 1px, transparent 1px) 0 0 / 100% 32px, linear-gradient(90deg, #F1F3F6 1px, transparent 1px) 0 0 / 32px 100%; background-color: #fff; color: var(--ink); line-height: 1.45; -webkit-font-smoothing: antialiased; }
     main { max-width: 980px; margin: 0 auto; padding: 28px 16px 56px; }
     header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
     h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(30px, 6vw, 42px); line-height: 1.05; margin: 0; letter-spacing: -0.01em; }
-    h1 em { color: var(--link); }
+    h1, h2 { color: var(--link); }
+    h1 em { font-style: italic; background: var(--tint); padding: 0 .12em; border-left: 2px solid var(--link); border-right: 2px solid var(--link); }
     h2 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 28px 0 12px; }
     .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin-bottom: 6px; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 12px; }
@@ -346,8 +347,9 @@ def _baue_live_html() -> str:
     .muted { color: var(--mute); font-size: .92rem; }
     .mono { font-family: var(--mono); font-size: .86rem; }
     .num { font-variant-numeric: tabular-nums; }
-    .diff { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
-    .diff .alt { color: var(--mute); text-decoration: line-through; font-variant-numeric: tabular-nums; }
+    .diff { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; color: #fff; background: linear-gradient(180deg, #0E3F67, #28618C); border: 0; border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
+    .diff .mono, .diff .muted { color: #CFD9E2; }
+    .diff .alt { color: #CFD9E2; text-decoration: line-through; font-variant-numeric: tabular-nums; }
     .diff .neu { font-family: var(--serif); font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
     .banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-weight: 600; display: none; border: 1px solid transparent; }
     .banner.ok { display: block; background: var(--ok-bg); color: var(--ok); border-color: #C9D6C2; animation: blitz .9s ease; }

@@ -11,14 +11,14 @@
   <style>
     :root {
       /* Weiß mit Marineblau, ein Akzent */
-      --bg-canvas: #F5F7FA;
+      --bg-canvas: #FFFFFF;
       --bg-card: #FFFFFF;
       --bg-surface: #EEF2F7;
 
       /* Marineblau für alles Klickbare */
-      --marine: #24426B;
-      --marine-hover: #1C3557;
-      --marine-soft: #E8EFF7;
+      --marine: #173456;
+      --marine-hover: #0E3F67;
+      --marine-soft: #CFD9E2;
       --apricot: #8FB3E0;
 
       --text-primary: #141A24;
@@ -2159,7 +2159,9 @@
       font-family: var(--serif); font-weight: 400; letter-spacing: -0.01em;
     }
     .hero-card h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.05; }
-    .hero-card h1 em, .hero-card h1 i { font-style: italic; }
+    .hero-card h1, h2.card-title, h2.metrics-title, .brand-title { color: var(--marine); }
+    .hero-card h1 em, .hero-card h1 i { font-style: italic; background: var(--marine-soft); padding: 0 .12em; border-left: 2px solid var(--marine); border-right: 2px solid var(--marine); }
+    .shell { background-image: none; }
     .tile-num { font-size: 44px; line-height: 1; }
     h2.card-title { font-size: 26px; line-height: 1.15; }
     h2.metrics-title { font-size: 24px; text-transform: none; letter-spacing: 0; color: var(--text-primary); }

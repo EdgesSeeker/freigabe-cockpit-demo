@@ -96,7 +96,7 @@ Vier Funde, alle behoben: Pflicht-Begründung galt im Browser fälschlich auch f
 
 ## Farbwechsel nach Oles Rückmeldung
 
-Papierton gefiel nicht. Zurück zu Weiß mit Marineblau (`#24426B`) als einziger Akzentfarbe. Schriften (Instrument Serif, Inter Tight) bleiben. Orientierung am neuen TikTok-Post steht noch aus, Bild fehlt mir.
+Papierton gefiel nicht. Jetzt weiß nach dem TikTok-Post „Every week, in review.“: Marineblau `#173456` als einzige Akzentfarbe, Überschriften in Serif marineblau, kursives Wort mit blaugrauer Markierung `#CFD9E2` und dünnen Strichen links und rechts, Vorschlags-Wert auf Marineblau-Verlauf `#0E3F67` zu `#28618C`, auf `/live` ein Hauch Gitter. Schriften bleiben.
 
 ## Review-Funde (Senior-Review 419ac58)
 
