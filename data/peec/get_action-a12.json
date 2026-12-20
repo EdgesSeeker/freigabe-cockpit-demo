@@ -1,0 +1,22 @@
+{
+  "formerCall": {
+    "tool": "get_action",
+    "arguments": {
+      "action_id": "a12"
+    }
+  },
+  "quelle": "Peec AI, Testzeitraum 07.-13.11.2026, nur gelesen (list_actions, get_action, get_optimize_content, Brand-Report, Readiness). Test am 13.11. gekündigt. Für die Demo verdichtet, Projekt-IDs entfernt.",
+  "action_id": "a12",
+  "brief": {
+    "titel": "Apps for Combining Running and Strength Training",
+    "sprache": "de",
+    "wirkung": "HIGH",
+    "ziel_zitate": 29,
+    "hauptfrage": "Kann ich ChatGPT als Trainer für Laufen und Kraft nehmen, oder gibt es eine bessere App?",
+    "h1_optionen": [
+      "Kann ChatGPT Laufen und Krafttraining gemeinsam planen?",
+      "Welche App verbindet Lauftraining und Krafttraining?"
+    ],
+    "meta_titel": "Laufen und Krafttraining planen: App oder ChatGPT?"
+  }
+}

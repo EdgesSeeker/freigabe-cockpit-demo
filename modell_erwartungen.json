@@ -1,0 +1,8 @@
+{
+  "hinweis": "Jede Variante von modell_gate.py mit dem erwarteten Ergebnis. ok heißt: keine Regel verletzt, Exit 0. Sonst muss jede genannte Regel verletzt sein, Exit 1. Bleibt eine erwartete Verletzung aus, ist das Modell zu schwach geworden. pruefe_modell.py prüft das in der CI.",
+  "varianten": [
+    {"name": "heutiger Code", "aufruf": [], "erwartet": "ok"},
+    {"name": "Stand vor den Fixes", "aufruf": ["--alt"], "erwartet": ["I3a", "I3b", "I10", "I_UNKLAR"]},
+    {"name": "ohne Ticket-Verbrauch vor dem Aufruf", "aufruf": ["--ohne-verbrauch"], "erwartet": ["I_SENDEN"]}
+  ]
+}

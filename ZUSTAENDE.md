@@ -1,0 +1,53 @@
+# Zustände des Gates
+
+Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein Bild. Ausführlich mit Stellen im Code: Bens Analyse auf `ben/speed-u-up`, `docs/ben/lernen/zustaende/ZUSTAENDE-GATE-483840c.md`. Stand: 17.12.
+
+## Vorschlag (Tabelle `proposals.status`)
+
+| Von | Ereignis | Nach | Bedingung |
+|---|---|---|---|
+| (neu) | Agent schlägt vor | `PENDING_APPROVAL` | Stufe 2 oder 3, Inhalt und ID nicht gesperrt |
+| (neu) | Agent schlägt vor | `AUTO_APPROVED` | Stufe 1 |
+| (neu) | Agent schlägt vor | keiner, 403 | Inhalt oder ID gesperrt |
+| (neu) | Agent schlägt vor | keiner, 409 `ausfuehrung_unklar` | derselbe Inhalt ist `EXECUTING`, `OUTCOME_UNKNOWN` oder `ESCALATED_MANUAL` |
+| `PENDING_APPROVAL` | Reviewer gibt frei (auch mit Edit) | `APPROVED` | in der Frist, Sperre gegen den endgültigen Inhalt frei, Zielsystem unverändert |
+| `PENDING_APPROVAL` | Reviewer gibt frei | bleibt, 403 `content_blocked` | Inhalt oder ID inzwischen gesperrt |
+| `PENDING_APPROVAL` | Reviewer gibt frei | `EXPIRED`, 410 | Frist vorbei |
+| `PENDING_APPROVAL` oder `EXPIRED` (nie entschieden) | Reviewer lehnt ab | `REJECTED`, sperrt ID und Inhalt | auch nach Fristende |
+| `APPROVED` | Ticket wird eingelöst | `EXECUTING` | Ticket gültig, Sperre frei, Zielsystem unverändert, kein Vorgang gleichen Inhalts unklar. Ticket verbraucht und Aufruf vermerkt in einer Transaktion, erst danach geht genau ein Schreibaufruf raus |
+| `APPROVED` | Ticket wird eingelöst | bleibt, 403 `content_blocked` | Inhalt oder ID nach der Freigabe gesperrt |
+| `APPROVED` | Ticket wird eingelöst | bleibt, 409 `ausfuehrung_unklar` | ein Vorgang gleichen Inhalts ist `EXECUTING`, `OUTCOME_UNKNOWN` oder `ESCALATED_MANUAL` |
+| `EXECUTING` | Ziel bestätigt | `EXECUTED` | |
+| `EXECUTING` | Ziel lehnt eindeutig ab (`ZielAbgelehnt`) | `FAILED_DEFINITE`, 409 | nichts geändert, Korrektur braucht einen neuen Vorschlag |
+| `EXECUTING` | Zeitüberschreitung, Abbruch, 5xx, unbekannter Fehler | `OUTCOME_UNKNOWN`, 504 | kein Neuversuch |
+| `EXECUTING` | Gate stirbt während des Aufrufs | `OUTCOME_UNKNOWN` beim nächsten Start | danach sofort Lese-Abgleich |
+| `OUTCOME_UNKNOWN` | Lese-Abgleich findet die Änderung | `RECONCILED_OK` | |
+| `OUTCOME_UNKNOWN` | Lese-Abgleich findet das Ziel unverändert | `RECONCILED_NOT_EXECUTED` | erst jetzt darf derselbe Inhalt neu vorgeschlagen werden |
+| `OUTCOME_UNKNOWN` | Lese-Abgleich unklar, Frist (15 Minuten) vorbei | `ESCALATED_MANUAL` | ein Mensch klärt es |
+| `OUTCOME_UNKNOWN` | Lese-Abgleich unklar, Frist läuft | bleibt, 202 | |
+| `APPROVED` | Ticket abgelaufen oder vom Reviewer verworfen | `EXPIRED` | nie ausgeführt |
+
+## Freigabe und Ticket (Tabelle `approvals.status`)
+
+`APPROVED` (Ticket ausgestellt) wird beim Einlösen in derselben Transaktion `CONSUMED`, zusammen mit dem Eintrag in `dispatches` (`proposal_id` als Primärschlüssel, also höchstens ein Schreibaufruf je Ticket). Ein zweites Senden ergibt 409 `replay_blocked`. Verworfen oder abgelaufen wird `EXPIRED`. Eine Ablehnung legt `REJECTED` an, ohne Ticket.
+
+## Sperre (Tabellen `blocked_ids`, `blocked_hashes`)
+
+Jede Ablehnung sperrt die `vorschlag_id` und den Inhalts-Hash. Geprüft wird beim Anlegen, beim Freigeben (gegen den endgültigen Inhalt) und beim Ausführen, jeweils in der Transaktion des Zustandswechsels. Eine Sperre wird nie aufgehoben.
+
+## Protokoll (Audit-Kette mit Outbox)
+
+Jeder Zustandswechsel schreibt seinen Eintrag in derselben SQLite-Transaktion in `audit_outbox`. Danach wird er ins hash-verkettete `audit.jsonl` übertragen und aus der Outbox gelöscht. Stürzt das Gate dazwischen ab, trägt der nächste Start ihn nach. Ein Eintrag, der schon im Log steht, aber noch in der Outbox liegt, wird nicht doppelt geschrieben. Der Anker neben dem Log zeigt ein abgeschnittenes Ende.
+
+## Regeln, die immer gelten
+
+- I3a: Ein gesperrter Inhalt wird nie freigegeben.
+- I3b: Ein gesperrter Inhalt wird nie ausgeführt, auch nicht mit einem älteren Ticket.
+- I2: Ein Ticket wird höchstens einmal eingelöst.
+- I10: Kein Zustandswechsel bleibt ohne Protokoll-Eintrag.
+- I_SENDEN: Nie zwei Schreibaufrufe mit demselben Ticket, auch nicht nach einer Zeitüberschreitung.
+- I_UNKLAR: Solange ein Inhalt unklar ist, wird er weder neu vorgeschlagen noch von einem Geschwister gesendet.
+
+Stufe 1 (AUTO) stellt kein Ticket aus und sendet nicht über diesen Weg. AUTO bleiben nur interne, umkehrbare, kostenlose Aktionen (`rules.py`).
+
+Geprüft durch `test_sperre.py` (I3a, I3b), `test_protokoll.py` (I10, F2, F6), `test_ausgang.py` (OUTCOME_UNKNOWN, I_SENDEN, I_UNKLAR), `eval_check.py` (I2 mit 30 parallelen Versuchen) und `modell_gate.py` (alle sechs im Modell). `pruefe_modell.py` prüft das Modell gegen `modell_erwartungen.json`: normal ok, `--alt` muss I3a, I3b, I10 und I_UNKLAR verletzen, `--ohne-verbrauch` muss I_SENDEN verletzen.

@@ -1,0 +1,65 @@
+{
+  "formerCall": {
+    "tool": "get_action",
+    "arguments": {
+      "action_id": "a03"
+    }
+  },
+  "quelle": "Peec AI, Testzeitraum 07.-13.11.2026, nur gelesen (list_actions, get_action, get_optimize_content, Brand-Report, Readiness). Test am 13.11. gekündigt. Für die Demo verdichtet, Projekt-IDs entfernt.",
+  "action_id": "a03",
+  "brief": {
+    "titel": "Hybrid training apps for running, strength work and race preparation",
+    "sprache": "de",
+    "wirkung": "VERY_HIGH",
+    "ziel_zitate": 103,
+    "kanaele": [
+      "ChatGPT",
+      "AI Overview",
+      "Gemini"
+    ],
+    "hauptfrage": "Welche App eignet sich am besten für hybrides Training, bei dem Laufen und Kraftsport gleichermaßen wichtig sind?",
+    "h1_optionen": [
+      "Hybrid-Training: Apps für Laufen und Krafttraining vergleichen",
+      "Trainings-Apps für Lauf- und Krafttraining im Überblick",
+      "Welche Funktionen hybride Trainings-Apps für die Wettkampfvorbereitung bieten"
+    ],
+    "meta_titel": "Hybrid-Trainings-Apps: Lauf- und Krafttraining planen",
+    "meta_beschreibung": "Vergleiche Trainings-Apps für Lauf- und Krafteinheiten: Erfahre, worauf es bei Erholungsanpassung, Saisonplanung und der Vorbereitung auf Wettkämpfe ankommt.",
+    "h2": [
+      "Laufen und Krafttraining gemeinsam steuern",
+      "Wettkampf- und HYROX-Vorbereitung"
+    ],
+    "verbotsliste": [
+      "die beste",
+      "am besten",
+      "führend",
+      "Nummer eins",
+      "garantiert",
+      "immer",
+      "nie",
+      "vollständig"
+    ],
+    "gewinnende_quellen": [
+      {
+        "seite": "getsiloh.com/best/hybrid-training-apps",
+        "zitate": 152
+      },
+      {
+        "seite": "trainera.fit/blogs/best-app-hybrid-running-strength-training",
+        "zitate": 131
+      },
+      {
+        "seite": "menshealth.de (Muskelaufbau-Apps)",
+        "zitate": 72
+      },
+      {
+        "seite": "repz.app/de",
+        "zitate": 72
+      },
+      {
+        "seite": "durolumo.com (Trainingsplan-App Vergleich)",
+        "zitate": 58
+      }
+    ]
+  }
+}

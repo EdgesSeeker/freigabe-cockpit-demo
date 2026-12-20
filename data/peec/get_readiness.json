@@ -1,0 +1,24 @@
+{
+  "formerCall": {
+    "tool": "get_readiness",
+    "arguments": {
+      "domain": "loadcast.app"
+    }
+  },
+  "quelle": "Peec AI, Testzeitraum 07.-13.11.2026, nur gelesen (list_actions, get_action, get_optimize_content, Brand-Report, Readiness). Test am 13.11. gekündigt. Für die Demo verdichtet, Projekt-IDs entfernt.",
+  "stand": "2026-11-13T00:21Z",
+  "stufe": 2,
+  "name": "Findable",
+  "naechste": {
+    "stufe": 3,
+    "name": "Readable",
+    "bestanden": 2,
+    "von": 3,
+    "blockiert_durch": "page.render_without_javascript"
+  },
+  "decke": {
+    "stufe": 5,
+    "name": "Transactable"
+  },
+  "am_07_11": "drei Prüfungen fehlten, JSON-LD und Organization kamen am 08.11."
+}

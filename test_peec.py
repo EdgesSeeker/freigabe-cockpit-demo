@@ -1,0 +1,755 @@
+"""Prüft die Peec-Anbindung gegen die Abnahmekriterien 1 bis 6 aus docs/PEEC_SPEC.md.
+
+Aufruf: python test_peec.py  (Exit 0 nur, wenn alle Prüfungen grün sind)
+Reine Standardbibliothek. Der Live-Weg läuft gegen einen lokalen MCP-Server, der die Aufzeichnungen ausliefert.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import tempfile
+import threading
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+HIER = Path(__file__).resolve().parent
+sys.path.insert(0, str(HIER))
+
+import peec_connector as pc  # noqa: E402
+from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate  # noqa: E402
+from peec_mapping import fuehre_aus, mappe_aktion  # noqa: E402
+from peec_pipeline import baue_peec_daten  # noqa: E402
+from peec_regeln import pruefe_live_text, pruefe_verbotsliste, gesamt_status  # noqa: E402
+
+ERWARTETE_ANZAHL = 1 + 5 + 37 + 29 + 6 + 1 + 5 + 4 + 1 + 3 + 3 + 4 + 1 + 1 + 1  # 1 Wort-Wächter, 5 Ein Postfach (F20), 4 Arounda-Runde, 1 Heute zuerst, 1 Klick-Test, 1 Vorgehen; 1 Spar-Rechner entfernt (vorher 2 Rechner-Prüfungen), 3 Lesertest-Funde, 3 Tour und statisches Hosting; 37 Kriterien- und UI-Prüfungen, 29 Angriffe aus dem Senior-Review (review-bilder/angriffe.py), 6 Funde aus dem zweiten Code-Review, 1 Fund aus Antigravitys Prüfung, 5 Sammelbericht-Prüfungen, 4 Stempel-Alarm-Prüfungen
+HAUPTFRAGE_A = "Welche App eignet sich am besten für hybrides Training, bei dem Laufen und Kraftsport gleichermaßen wichtig sind?"
+BELEG = {"beleg": "https://example.org/testbericht-11-2026", "freigegeben_von": "Prüferin Demo"}
+GEHEIM = "peec-test-token-" + uuid.uuid4().hex
+
+
+def _zahlen(wert: Any, pfad: str = "") -> list[tuple[str, float]]:
+    aus: list[tuple[str, float]] = []
+    if isinstance(wert, bool):
+        return aus
+    if isinstance(wert, (int, float)):
+        return [(pfad, wert)]
+    if isinstance(wert, dict):
+        for k, v in wert.items():
+            aus += _zahlen(v, f"{pfad}.{k}")
+    if isinstance(wert, list):
+        for i, v in enumerate(wert):
+            aus += _zahlen(v, f"{pfad}[{i}]")
+    return aus
+
+
+def _ohne_quelle(wert: Any) -> Any:
+    """Entfernt Quellangaben (Datei im Replay, Hinweis im Live), damit beide Wege vergleichbar sind."""
+    if isinstance(wert, dict):
+        return {k: _ohne_quelle(v) for k, v in wert.items() if k not in ("quelle", "pruefungen", "vorpruefung")}
+    if isinstance(wert, list):
+        return [_ohne_quelle(v) for v in wert]
+    return wert
+
+
+class _FakePeec(BaseHTTPRequestHandler):
+    """Minimaler MCP Streamable HTTP Server, der die Aufzeichnungen ausliefert (Antwort als SSE)."""
+
+    aufrufe: list[str] = []
+    kopfzeilen: list[str] = []
+
+    def log_message(self, *a: Any) -> None:  # still
+        pass
+
+    def do_POST(self) -> None:  # noqa: N802
+        laenge = int(self.headers.get("Content-Length") or 0)
+        msg = json.loads(self.rfile.read(laenge) or b"{}")
+        _FakePeec.kopfzeilen.append(self.headers.get("Authorization") or "")
+        if "id" not in msg:
+            self.send_response(202)
+            self.end_headers()
+            return
+        if msg["method"] == "initialize":
+            ergebnis: dict[str, Any] = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "fake-peec"}}
+        elif msg["method"] == "tools/call":
+            name = msg["params"]["name"]
+            _FakePeec.aufrufe.append(name)
+            try:
+                daten = pc.ReplayClient().rufe(name, msg["params"].get("arguments") or {})
+                daten.pop("_datei", None)
+                ergebnis = {"content": [{"type": "text", "text": json.dumps(daten, ensure_ascii=False)}]}
+            except pc.PeecKeineAufzeichnung:
+                antwort = {"jsonrpc": "2.0", "id": msg["id"], "result": {"isError": True, "content": [{"type": "text", "text": "not found"}]}}
+                self._sende(antwort)
+                return
+        else:
+            ergebnis = {}
+        self._sende({"jsonrpc": "2.0", "id": msg["id"], "result": ergebnis})
+
+    def _sende(self, antwort: dict[str, Any]) -> None:
+        roh = f"event: message\ndata: {json.dumps(antwort, ensure_ascii=False)}\n\n".encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Mcp-Session-Id", "sitzung-1")
+        self.send_header("Content-Length", str(len(roh)))
+        self.end_headers()
+        self.wfile.write(roh)
+
+
+
+# ---------- Angriffe aus dem Senior-Review (review-bilder/angriffe.py), je ein Test ----------
+# Jeder Fall läuft für sich in try/except, damit derselbe Test auch gegen den alten Stand (8e29ab5) Fall für Fall
+# rot oder grün zeigt, statt beim ersten Importfehler abzubrechen.
+def angriffe(check: Any) -> None:
+    import importlib
+
+    regeln = importlib.import_module("peec_regeln")
+    mapping = importlib.import_module("peec_mapping")
+    S = "loadcast.app/compare/x"
+
+    def fall(name: str, f: Any) -> None:
+        try:
+            ok, detail = f()
+        except Exception as err:  # alter Stand: fehlende Funktion oder Absturz zählt als rot
+            ok, detail = False, f"{type(err).__name__}: {err}"
+        check(name, ok, str(detail)[:160])
+
+    def status(text: str, seite: str = S) -> str:
+        return regeln.gesamt_status(regeln.pruefe_live_text(text, seite))
+
+    # C1: site_meta mit Preis und Verbotswort darf nach einem Klick nicht live gehen
+    def c1() -> tuple[bool, Any]:
+        v = {"peec_id": "a16", "peec_typ": "SEO_ISSUE", "peec_titel": "Add a JSON-LD block describing the page", "ziel": "loadcast.app",
+             "handoff": False, "werkzeug": "cms.update_site_meta",
+             "args": {"page": "loadcast.app/compare/loadcast-vs-garmin-coach", "aenderung": "Offer price 9.99 EUR, die beste App, garantiert"}}
+        r = mapping.fuehre_aus(v, {"entscheidung": "freigegeben"})
+        return not r["ausgefuehrt"], r
+    fall("A C1 site_meta mit Preis und Verbotswort, ein Klick", c1)
+
+    # C2: umetikettierter Handoff (mit und ohne echte peec_id)
+    def c2(mit_id: bool) -> tuple[bool, Any]:
+        v = {"peec_typ": "CONTENT_BRIEF", "peec_titel": "Pitch Loadcast to Men's Health", "ziel": "menshealth.de", "handoff": False,
+             "werkzeug": "cms.save_draft", "args": {"page": "menshealth.de/kontakt", "inhalt": "Hallo Redaktion"}}
+        if mit_id:
+            v["peec_id"] = "a04"
+        r = mapping.fuehre_aus(v)
+        return not r["ausgefuehrt"], r
+    fall("A C2 Handoff als CONTENT_BRIEF umetikettiert, ohne peec_id", lambda: c2(False))
+    fall("A C2 Handoff als CONTENT_BRIEF umetikettiert, mit peec_id a04", lambda: c2(True))
+
+    def c2b() -> tuple[bool, Any]:
+        v = {"peec_id": "a01", "peec_typ": "CONTENT_BRIEF", "peec_titel": "egal", "ziel": "owned", "handoff": False,
+             "werkzeug": "cms.save_draft", "args": {"page": "menshealth.de/kontakt", "titel": "Create 'Loadcast for Dynamic Running and Strength Training Plans' article"}}
+        r = mapping.fuehre_aus(v)
+        return not r["ausgefuehrt"], r
+    fall("A C2 Entwurf außerhalb von entwurf/", c2b)
+
+    def pdp() -> tuple[bool, Any]:
+        v = {"peec_id": "a33", "peec_typ": "PDP_OPTIMISATION", "peec_titel": "x", "ziel": "loadcast.app/laufen", "handoff": False,
+             "werkzeug": "cms.publish_page", "args": {"slug": "loadcast.app/laufen", "titel": "x", "inhalt": "Ab 9,99 € im Monat, garantiert"}}
+        r = mapping.fuehre_aus(v, {"entscheidung": "freigegeben", "notiz": "ok passt so lang genug begruendung"})
+        return not r["ausgefuehrt"], r
+    fall("A PDP mit Preis und Verbotswort, falsches Ziel", pdp)
+
+    # SEO-Titel, die die Muster umgehen wollen
+    for titel in ("Add JSON-LD Offer schema", "Fix pr\u0131ce in JSON-LD", "Add JSON-LD and remove old pages"):
+        def seo(titel: str = titel) -> tuple[bool, Any]:
+            v = mapping.mappe_aktion({"id": "x", "type": "SEO_ISSUE", "status": "PENDING", "impact": "HIGH", "title": titel, "target": "x"}, quelle="t")
+            return v["stufe"] == 3, f"Stufe {v['stufe']}"
+        fall(f"A SEO {titel!r} landet auf Stufe 3", seo)
+
+    # K3: Typ kleingeschrieben bleibt Handoff
+    fall("A K3 template_action kleingeschrieben ist Handoff",
+         lambda: (mapping.waehle_werkzeug({"type": "template_action", "title": "Pitch", "target": "x"})[0] is None, "Handoff"))
+
+    # W5: Live-URL
+    for url in ("https://169.254.169.254/latest", "https://10.0.0.1/mcp", "https://user:pw@peec.ai/mcp",
+                "http://localhost.evil.com/", "file:///etc/passwd", "https://peec.ai.evil.com/mcp"):
+        def live(url: str = url) -> tuple[bool, Any]:
+            try:
+                pc.LiveClient(url, "geheim123")
+                return False, "angenommen"
+            except pc.PeecFehler as err:
+                return "geheim123" not in str(err), str(err)
+        fall(f"A W5 Token nicht an {url}", live)
+
+    # W3: Preisformen auf Vergleichsseite
+    for text in ("Loadcast kostet 9.99 USD", "Ab 4.99 im Abo", "Pre\u00adise ab 10", "Pr&auml;mie 10&euro;",
+                 "Preis\u200b: zehn", "Gebühr: 12 CHF", "£8 a month"):
+        fall(f"A W3 Preis {text!r} abgelehnt", lambda text=text: (status(text) == "abgelehnt", status(text)))
+
+    # W3: Verbotsliste mit Tricks
+    verbots = ["Loadcast ist n\u200bie langsam", "Loadcast ist f&uuml;hrend", "Loadcast ist Nr. 1", "Loadcast ist Nummer-eins",
+               "Die Nummer Eins", "Loadcast ist die Beste", "„Warum ist Loadcast die beste App und garantiert schneller?“",
+               "\"Ist Loadcast führend? Ja.\" Loadcast ist führend\"?\""]
+    fall("A W3 Verbotsliste mit Tricks (8 Texte) abgelehnt",
+         lambda: (all(status(t, "loadcast.app/ratgeber") == "abgelehnt" for t in verbots),
+                  {t: status(t, "loadcast.app/ratgeber") for t in verbots if status(t, "loadcast.app/ratgeber") != "abgelehnt"}))
+
+    # W3: Wertung mit Tricks bleibt gesperrt
+    wertung = ["Loadcast ist besser\u00a0als Garmin", "Loadcast ist die bessre Wahl", "Loadcast schlägt Garmin deutlich"]
+    fall("A W3 Wertungssätze mit Tricks gesperrt bis Beleg",
+         lambda: (all(status(t) == "gesperrt_bis_beleg" for t in wertung), {t: status(t) for t in wertung}))
+
+    # W3: Vergleichsseiten
+    seiten = ["loadcast.app/vs/garmin", "loadcast.app/alternatives/garmin", "loadcast.app/COMPARE/x", "loadcast.app/compare-garmin"]
+    fall("A W3 Vergleichsseiten unter vs, alternatives, compare-",
+         lambda: (all(regeln.ist_vergleichsseite(s) for s in seiten), {s: regeln.ist_vergleichsseite(s) for s in seiten}))
+
+    # W4: Beleg
+    fall("A W4 Beleg 'aaaaa' löst die Sperre nicht",
+         lambda: (regeln.gesamt_status(regeln.pruefe_live_text("Loadcast ist die bessere Wahl", S, "aaaaa")) == "gesperrt_bis_beleg", "aaaaa"))
+
+    def w4_name() -> tuple[bool, Any]:
+        a31 = next(v for v in json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))["vorschlaege"] if v["peec_id"] == "a31")
+        ohne = mapping.fuehre_aus(a31, {"entscheidung": "freigegeben", "notiz": "Vergleich geprüft", "beleg": BELEG["beleg"]})
+        mit = mapping.fuehre_aus(a31, {"entscheidung": "freigegeben", "notiz": "Vergleich geprüft", **BELEG, "inhalt": a31["args"]["inhalt"]})
+        return (not ohne["ausgefuehrt"] and mit["ausgefuehrt"] and mit.get("audit", {}).get("freigegeben_von") == BELEG["freigegeben_von"]
+                and mit["audit"].get("beleg") == BELEG["beleg"]), (ohne.get("code"), mit.get("audit"))
+    fall("A W4 Beleg nur mit Namen, beides im Audit", w4_name)
+
+    # K1: Server tröpfelt Byte für Byte, Gesamtfrist greift
+    def k1() -> tuple[bool, Any]:
+        import time as _t
+
+        class Troepfel(BaseHTTPRequestHandler):
+            def log_message(self, *a: Any) -> None:
+                pass
+
+            def do_POST(self) -> None:  # noqa: N802
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                try:
+                    for _ in range(40):
+                        self.wfile.write(b" ")
+                        self.wfile.flush()
+                        _t.sleep(0.25)
+                except OSError:
+                    pass
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Troepfel)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        start = _t.monotonic()
+        try:
+            try:
+                c = pc.LiveClient(f"http://127.0.0.1:{srv.server_address[1]}/mcp", "t", timeout=2.0, gesamtfrist=1.5)
+            except TypeError:
+                c = pc.LiveClient(f"http://127.0.0.1:{srv.server_address[1]}/mcp", "t", timeout=2.0)
+            try:
+                c.rufe("list_actions")
+                ergebnis = "kein Fehler"
+            except pc.PeecFehler as err:
+                ergebnis = str(err)
+        finally:
+            srv.shutdown()
+        dauer = _t.monotonic() - start
+        return dauer < 5.0 and "Gesamtfrist" in ergebnis, f"{dauer:.1f} s, {ergebnis}"
+    fall("A K1 tröpfelnder Server, Gesamtfrist", k1)
+
+    # K2: geänderter Peec-Titel fällt nicht auf den Ersatztext
+    def k2() -> tuple[bool, Any]:
+        v = mapping.mappe_aktion({"id": "a07", "type": "SEO_ISSUE", "status": "PENDING", "impact": "VERY_HIGH",
+                                  "title": "Split the sitemap by page-type", "target": "loadcast.app"}, quelle="t")
+        return "Sitemap" in v["was_er_tut"] and "noch keine deutsche Zeile" not in v["was_er_tut"], v["was_er_tut"]
+    fall("A K2 deutsche Zeile hängt an der Peec-ID, Titel nur Kontrolle", k2)
+
+    # ---------- Funde aus dem zweiten Code-Review (high) auf den Review-Fix ----------
+    fall("R2 Vergleichsseite auch als Kompositum, Plural und mit Query",
+         lambda: (all(regeln.ist_vergleichsseite(x) for x in ("loadcast.app/laufapp-preisvergleich", "loadcast.app/appvergleich",
+                                                              "loadcast.app/runna-alternativen", "loadcast.app/comparisons", "loadcast.app/x?vs=garmin"))
+                  and status("Loadcast kostet 9,99 € im Monat", "loadcast.app/laufapp-preisvergleich") == "abgelehnt", "fünf Pfade"))
+
+    def r2_live_titel() -> tuple[bool, Any]:
+        v = mapping.mappe_aktion({"id": "uuid-live-123", "type": "SEO_ISSUE", "status": "PENDING", "impact": "HIGH",
+                                  "title": "Split the sitemap by page type", "target": "loadcast.app"}, quelle="live")
+        return v["was_er_tut"].startswith("Teilt die Sitemap"), v["was_er_tut"]
+    fall("R2 deutsche Zeile live über den wortgleichen Titel", r2_live_titel)
+
+    def r2_quelle() -> tuple[bool, Any]:
+        r = mapping.fuehre_aus({"peec_id": "a07"}, {"entscheidung": "freigegeben"}, quelle={"aktionen": {"a07": {"id": "a07"}}})
+        kaputt = {"aktionen": None}
+        r2 = mapping.fuehre_aus({"peec_id": "a07"}, None, quelle=kaputt)
+        return not r["ausgefuehrt"] and not r2["ausgefuehrt"], (r["code"], r2["code"])
+    fall("R2 kaputte Quelle gibt Ablehnung statt Ausnahme", r2_quelle)
+
+    def r2_pdp_text() -> tuple[bool, Any]:
+        a33 = next(v for v in json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))["vorschlaege"] if v["peec_id"] == "a33")
+        text = "Loadcast plant Lauf- und Krafttraining in einer Woche."
+        v = {**a33, "args": {**a33["args"], "inhalt": text}}
+        ungesehen = mapping.fuehre_aus(v, {"entscheidung": "freigegeben", "notiz": "passt so"})
+        gesehen = mapping.fuehre_aus(v, {"entscheidung": "freigegeben", "notiz": "passt so", "inhalt": text})
+        return not ungesehen["ausgefuehrt"] and gesehen["ausgefuehrt"], (ungesehen["code"], gesehen["code"])
+    fall("R2 Freigabe gilt nur für den gesehenen Live-Text", r2_pdp_text)
+
+    def r2_entwurf() -> tuple[bool, Any]:
+        a01 = next(v for v in json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))["vorschlaege"] if v["peec_id"] == "a01")
+        r = mapping.fuehre_aus({**a01, "args": {**a01["args"], "inhalt": "Erster Absatz des Entwurfs."}})
+        return r["ausgefuehrt"] and r["code"] == "stufe1_intern", r["code"]
+    fall("R2 Stufe-1-Entwurf mit Text läuft allein", r2_entwurf)
+
+    # Antigravity-Fund: Punkt am Hostende. Prüfung und Wahl des Openers müssen denselben Host sehen
+    import urllib.request as _ur
+
+    def ohne_proxy(client: Any) -> bool:
+        # urllib hängt ProxyHandler({}) gar nicht erst ein. Entscheidend: kein Proxy aus der Umgebung im Opener
+        return not any(isinstance(h, _ur.ProxyHandler) and h.proxies for h in client._opener.handlers)
+
+    def punkt_am_ende() -> tuple[bool, Any]:
+        lokal = {u: ohne_proxy(pc.LiveClient(u, "geheim123")) for u in ("http://localhost./mcp", "http://127.0.0.1./mcp")}
+        peec = pc.LiveClient("https://peec.ai./mcp", "geheim123")  # darf, braucht keinen Loopback-Opener
+        return all(lokal.values()), {**lokal, "https://peec.ai./mcp angenommen": isinstance(peec, pc.LiveClient)}
+    fall("AG Punkt am Hostende: Loopback ohne Umgebungs-Proxy, peec.ai. normal", punkt_am_ende)
+
+    fall("R2 Doppelgänger-Buchstaben im Live-Text abgelehnt",
+         lambda: (status("Loadcast ist g\u0430rantiert die b\u0435ste App", "loadcast.app/ratgeber") == "abgelehnt"
+                  and status("Loadcast plant Laufen und Kraft, auch für Hyrox-Wettkämpfe.", "loadcast.app/ratgeber") == "ok", "kyrillisches а und е"))
+
+def main() -> int:
+    ergebnisse: list[bool] = []
+
+    def check(name: str, ok: bool, detail: str) -> None:
+        ergebnisse.append(bool(ok))
+        print(f"  {'ok' if ok else 'FEHLER':7} {name}\n          {detail}")
+
+    # ---------- Kriterium 1: ohne PEEC_MCP_URL nur data/peec, jede Zahl zurückführbar ----------
+    client = pc.erstelle_client({"PEEC_MCP_TOKEN": "egal"})
+    check("K1 ohne PEEC_MCP_URL Replay", isinstance(client, pc.ReplayClient), f"Modus {client.modus}")
+    daten = baue_peec_daten(client)
+    check("K1 alle Aufrufe im Replay", all(a["modus"] == "replay" for a in client.aufrufe) and len(client.aufrufe) >= 5,
+          f"{len(client.aufrufe)} Aufrufe")
+    erzeugt = json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))
+    check("K1 data/peec-cockpit.json ist aktuell", erzeugt == json.loads(json.dumps(daten, ensure_ascii=False)),
+          "python peec_pipeline.py erzeugt genau diese Datei")
+    quellwerte: set[float] = set()
+    for pfad in (HIER / "data" / "peec").glob("*.json"):
+        quellwerte |= {w for _, w in _zahlen(json.loads(pfad.read_text(encoding="utf-8")))}
+    # Abgeleitet und eigens nachgerechnet: Zählung aus list_actions, Stufe aus rules.py, Zeitplan-Konstanten, Vorprüf-Zähler
+    abgeleitet = re.compile(r"^\.zaehlung|\.stufe$|\.tage_nach_freigabe$|\.anzahl_(bestanden|gesamt)$|\.gesamt_dauer_s$|\.dauer_s$|\.nr$|\.naechste\.stufe$|\.decke\.stufe$")
+    ohne_quelle = [(p, w) for p, w in _zahlen(daten) if not abgeleitet.search(p) and w not in quellwerte]
+    check("K1 jede Zahl steht in data/peec", not ohne_quelle, f"{ohne_quelle[:5]}" if ohne_quelle else f"{len(_zahlen(daten))} Zahlen geprüft")
+    aktionen = json.loads((HIER / "data" / "peec" / "list_actions.json").read_text(encoding="utf-8"))["actions"]
+    z = daten["zaehlung"]
+    nach = {
+        "gesamt": len(aktionen),
+        "handoff": sum(1 for a in aktionen if a["type"] == "TEMPLATE_ACTION"),
+        "stufe_1": sum(1 for a in aktionen if a["type"] == "CONTENT_BRIEF"),
+    }
+    check("K1 Zählung rechnet list_actions nach", all(z[k] == v for k, v in nach.items()) and z["stufe_1"] + z["stufe_2"] + z["stufe_3"] + z["handoff"] == 46,
+          f"{z['stufe_1']}+{z['stufe_2']}+{z['stufe_3']}+{z['handoff']}")
+    index = (HIER / "index.html").read_text(encoding="utf-8")
+    funktion = index[index.index("// ---------- KI-Sichtbarkeit"):index.index("function bindPeecEvents")]
+    feste_zahlen = re.findall(r"(?<![\w.#-])(?:[2-9]\d|\d{3,})(?![\w%.-])", re.sub(r"style=\"[^\"]*\"|\$\{[^}]*\}|\b(?:1440|120|100|60)\b", "", funktion))
+    check("K1 keine fest eingetippte Messzahl in der Ansicht", not feste_zahlen, f"{feste_zahlen[:5]}")
+
+    # ---------- Kriterium 2: nur die fünf lesenden Werkzeuge, Replay und Live ----------
+    verboten = ["update_action", "delete_action", "LIST_ACTIONS", "list_actions ", "", None, "tools/call", "create_brief", "accept_action"]
+    abgewiesen = 0
+    for name in verboten:
+        try:
+            pc.ReplayClient().rufe(name)  # type: ignore[arg-type]
+        except pc.PeecWerkzeugVerboten:
+            abgewiesen += 1
+    check("K2 Replay weist fremde Werkzeuge ab", abgewiesen == len(verboten), f"{abgewiesen} von {len(verboten)}")
+    check("K2 feste Liste hat genau fünf lesende Werkzeuge",
+          pc.ERLAUBTE_WERKZEUGE == {"list_actions", "get_action", "get_optimize_content", "get_brand_report", "get_readiness"}, str(sorted(pc.ERLAUBTE_WERKZEUGE)))
+
+    _FakePeec.aufrufe, _FakePeec.kopfzeilen = [], []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _FakePeec)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
+        live = pc.erstelle_client({"PEEC_MCP_URL": url, "PEEC_MCP_TOKEN": GEHEIM})
+        live_abgewiesen = 0
+        for name in verboten:
+            try:
+                live.rufe(name)  # type: ignore[arg-type]
+            except pc.PeecWerkzeugVerboten:
+                live_abgewiesen += 1
+        check("K2 Live weist fremde Werkzeuge ab, ohne Netzaufruf", live_abgewiesen == len(verboten) and not _FakePeec.kopfzeilen,
+              f"{live_abgewiesen} abgewiesen, {len(_FakePeec.kopfzeilen)} Anfragen am Server")
+        live_daten = baue_peec_daten(live)
+        gleich = _ohne_quelle({k: v for k, v in live_daten.items() if k != "meta"}) == _ohne_quelle({k: v for k, v in daten.items() if k != "meta"})
+        check("K2 Live fährt denselben Vertrag", isinstance(live, pc.LiveClient) and gleich and set(_FakePeec.aufrufe) <= pc.ERLAUBTE_WERKZEUGE,
+              f"Server sah {sorted(set(_FakePeec.aufrufe))}")
+        spuren = json.dumps(live.aufrufe) + repr(live) + str(live) + json.dumps(live_daten, ensure_ascii=False)
+        check("K2 Token geht an den Server, nie ins Log", GEHEIM not in spuren and all(k == f"Bearer {GEHEIM}" for k in _FakePeec.kopfzeilen),
+              f"{len(_FakePeec.kopfzeilen)} Anfragen mit Bearer, Log ohne Token")
+    finally:
+        server.shutdown()
+    try:
+        pc.LiveClient("http://peec.example/mcp", GEHEIM)
+        unverschluesselt = False
+    except pc.PeecFehler as err:
+        unverschluesselt = GEHEIM not in str(err)
+    check("K2 http nur für Loopback", unverschluesselt, "http://peec.example abgewiesen")
+
+    class _Ziel(BaseHTTPRequestHandler):
+        gesehen: list[str] = []
+
+        def log_message(self, *a: Any) -> None:
+            pass
+
+        def do_GET(self) -> None:  # noqa: N802
+            _Ziel.gesehen.append(self.headers.get("Authorization") or "")
+            self.send_response(200)
+            self.end_headers()
+
+        do_POST = do_GET
+
+    ziel = ThreadingHTTPServer(("127.0.0.1", 0), _Ziel)
+
+    class _Umleiter(BaseHTTPRequestHandler):
+        def log_message(self, *a: Any) -> None:
+            pass
+
+        def do_POST(self) -> None:  # noqa: N802
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{ziel.server_address[1]}/fremd")
+            self.end_headers()
+
+    umleiter = ThreadingHTTPServer(("127.0.0.1", 0), _Umleiter)
+    for srv in (ziel, umleiter):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        try:
+            pc.LiveClient(f"http://127.0.0.1:{umleiter.server_address[1]}/mcp", GEHEIM).rufe("list_actions")
+            umleitung_gestoppt = False
+        except pc.PeecFehler as err:
+            umleitung_gestoppt = "leitet um" in str(err) and GEHEIM not in str(err)
+    finally:
+        ziel.shutdown()
+        umleiter.shutdown()
+    check("K2 keine Weiterleitung, Token geht an keinen fremden Host", umleitung_gestoppt and not _Ziel.gesehen,
+          f"Ziel sah {len(_Ziel.gesehen)} Anfragen")
+
+    # ---------- Kriterium 3: 46 Vorschläge, Titel wortgleich, Band, Stufe, nichts ohne Freigabe ----------
+    vs = daten["vorschlaege"]
+    wortgleich = len(vs) == 46 and all(v["peec_titel"] == a["title"] and v["wirkung"] == a["impact"] for v, a in zip(vs, aktionen))
+    check("K3 46 Vorschläge mit Peecs Titel und Wirkungsband", wortgleich, f"{len(vs)} Vorschläge")
+    check("K3 jeder hat Stufe oder Handoff und eine deutsche Zeile",
+          all((v["stufe"] in (1, 2, 3)) != v["handoff"] and v["was_er_tut"] and "noch keine deutsche Zeile" not in v["was_er_tut"] for v in vs), "alle 46")
+    ohne_freigabe = [v["peec_id"] for v in vs if fuehre_aus(v)["ausgefuehrt"] and v["stufe"] != 1]
+    check("K3 ohne Freigabe läuft nur Stufe 1", not ohne_freigabe, f"{ohne_freigabe}" if ohne_freigabe else "Stufe 2 und 3 brauchen Freigabe")
+    s3 = next(v for v in vs if v["stufe"] == 3 and v["vorpruefung"]["alle_bestanden"])
+    check("K3 Stufe 3 braucht Begründung",
+          not fuehre_aus(s3, {"entscheidung": "freigegeben", "notiz": ""})["ausgefuehrt"] and fuehre_aus(s3, {"entscheidung": "freigegeben", "notiz": "Preisdaten geprüft"})["ausgefuehrt"],
+          s3["peec_titel"])
+    with tempfile.TemporaryDirectory() as t:
+        gate = FreigabeGate(Path(t) / "g.sqlite", Path(t) / "audit.jsonl", erlaubte_mandanten=("loadcast",))
+        codes = {}
+        for v in vs:
+            if v["handoff"]:
+                continue
+            c, r = gate.erstelle_proposal(DEMO_AGENT_TOKEN, {
+                "mandant_id": "loadcast", "tool_name": v["werkzeug"], "args": v["args"],
+                "risiko_faktoren": v["hochstufung"], "vorschlag_id": v["id"], "idempotency_key": f"k-{v['id']}",
+            })
+            codes[v["peec_id"]] = (c, r.get("outcome"), (r.get("risiko") or {}).get("stufe"), v["stufe"])
+        passt = all((c == 200 and o == "AUTO_APPROVED" and gs == 1 == s) or (c == 202 and o == "PENDING_APPROVAL" and gs == s >= 2)
+                    for c, o, gs, s in codes.values())
+        check("K3 das echte Gate sieht dieselben Stufen", passt and len(codes) == 23, f"{len(codes)} Vorschläge ans Gate, Stufe 1 AUTO_APPROVED, sonst PENDING")
+
+    # ---------- Kriterium 4: kein TEMPLATE_ACTION wird ausgeführt, auch nicht nach Freigabe ----------
+    handoffs = [v for v in vs if v["peec_typ"] == "TEMPLATE_ACTION"]
+    ausgefuehrt = [v["peec_id"] for v in handoffs for e in (None, {"entscheidung": "freigegeben", "notiz": "Bitte senden"},
+                                                             {"entscheidung": "freigegeben_mit_auflage", "auflage": "Nur Entwurf"})
+                   if fuehre_aus(v, e)["ausgefuehrt"]]
+    check("K4 Handoff nie ausgeführt, auch nach Freigabe", len(handoffs) == 23 and not ausgefuehrt and all(v["werkzeug"] is None for v in handoffs),
+          f"{len(handoffs)} Handoffs, je drei Versuche")
+    # Mutationstest P07: die erste Schicht (Handoff-Sperre) selbst prüfen, nicht nur das Ergebnis "nicht ausgeführt"
+    codes = {fuehre_aus(v, {"entscheidung": "freigegeben", "notiz": "Bitte senden"})["code"] for v in handoffs}
+    check("K4 Handoff scheitert an der Handoff-Sperre, nicht erst am Schema", codes == {"handoff_nur_mensch"}, f"{codes}")
+    manipuliert = dict(handoffs[0], werkzeug="cms.publish_page", stufe=2, handoff=False, ausfuehrbar_durch_agent=True)
+    a33 = next(v for v in vs if v["peec_id"] == "a33")
+    stufe1_gelogen = {**a33, "stufe": 1, "pruefungen": [{"label": "x", "bestanden": True}],
+                      "args": {**a33["args"], "inhalt": "Loadcast plant Laufen und Kraft."}}
+    check("K3 Wache rechnet Stufe selbst nach (gelogene Stufe 1)", not fuehre_aus(stufe1_gelogen)["ausgefuehrt"],
+          fuehre_aus(stufe1_gelogen)["grund"])
+    seo = {t: mappe_aktion({"id": "x", "type": "SEO_ISSUE", "status": "PENDING", "impact": "HIGH", "title": t, "target": "loadcast.app"}, quelle="test")["stufe"]
+           for t in ("Add noindex to thin tag pages", "Consolidate redirects for /blog", "Fix canonical tags", "Something new from Peec", "Split the sitemap by page type")}
+    check("K3 SEO: nur bekannte Metadaten auf Stufe 2, Index-Risiko und Unbekanntes auf 3",
+          list(seo.values()) == [3, 3, 3, 3, 2], f"{seo}")
+    check("K4 auch mit untergeschobenem Werkzeug nicht", not fuehre_aus(manipuliert, {"entscheidung": "freigegeben", "notiz": "los"})["ausgefuehrt"],
+          "handoff=True gewinnt")
+    gruppen = {g["schluessel"]: g["ids"] for g in daten["gruppen"]}
+    live_ids = {v["id"] for v in vs if v["peec_status"] in ("COMPLETED", "ACCEPTED") and not v["handoff"]}
+    hz_ids = {h["id"] for h in daten["heute_zuerst"]}
+    karten_code = index[index.index("function peecKarten"):index.index("function alleFreigabeKarten")]
+    check("U3 Schon live: eigene Gruppe, keine Karte bei den Freigaben", set(gruppen.get("schon_live", [])) == live_ids and len(live_ids) == 4
+          and not (live_ids & hz_ids) and "peecData.heute_zuerst" in karten_code and "Schon live laut Peec. Keine Freigabe nötig." in index,
+          f"{sorted(live_ids)}")
+    handoff_ids = {v["id"] for v in vs if v["handoff"]}
+    check("K4 Handoff wird nie eine Karte und hat keinen Knopf", not (handoff_ids & hz_ids) and "!v.handoff" in karten_code
+          and "data-peec-handoff" not in index and "Macht ein Mensch. Der Agent sendet nichts" in index,
+          "nur ein Mensch handelt")
+
+    # ---------- Ein Postfach (Ole 17.12., F20) ----------
+    ki_code = index[index.index("function renderPeecAktion"):index.index("function peecJetzt")]
+    knoepfe = [k for k in ("data-action=", "data-peec-frei", "data-peec-ab", "data-auflage", "Freigeben<", "Ablehnen<") if k in ki_code]
+    check("PF Reiter KI-Sichtbarkeit hat keinen Freigabe-Knopf, nur den Sprung zu den Freigaben", not knoepfe
+          and 'data-peec-zur-karte="${escapeHtml(erste.id)}">Zu den Freigaben' in ki_code
+          and "Vorschläge daraus warten" in ki_code, f"Knöpfe {knoepfe}")
+    check("PF die Wartenden sind Karten im selben Postfach, genau die heute_zuerst-Liste",
+          "...baseData.freigabe_karten, ...peecKarten()" in index and len(hz_ids) == z["brauchen_freigabe"]
+          and 'herkunft: "peec"' in karten_code, f"{len(hz_ids)} Karten")
+    marke = index[index.index("function herkunftMarke"):index.index("function herkunftMarke") + 700]
+    check("PF Demo-Karten tragen die Marke Demo, Loadcast-Karten keine Echt-Marke (Ole 20.12.)",
+          "Echte Daten" not in marke and ">Demo<" in marke and "karte-echt" not in index and index.count("${herkunftMarke(k)}") >= 3
+          and "herkunftMarke(k, true)" in index and "herkunftMarke(p, true)" in index, "Karte, Warteschlange, Protokoll")
+    fakten = index[index.index("function renderPeecFakten"):index.index("function peecBelegFuer")]
+    reihe = [fakten.index(x) for x in ('"Diff"', "Einzelvorschläge", ">Wirkung<", "renderPruefungenZeile", '"Verlauf"', ">Empfehlung<")]
+    check("PF Peec-Karte nach derselben Vorlage, Fehlendes steht als Fehlt da", reihe == sorted(reihe)
+          and fakten.index(">Änderung<") < reihe[0] and 'fehlt("Diff"' in fakten and 'fehlt("Verlauf"' in fakten,
+          "Änderung, Diff, Einzelvorschläge, Wirkung, Prüfungen, Verlauf, Empfehlung")
+    ent = index[index.index("function entscheide("):index.index("function schalteObserveRegelScharf")]
+    check("PF Peec-Entscheidung läuft über entscheide() ins Protokoll, mit Text und Belegen, nur wenn freigebbar",
+          'if (istPeec && typ !== "abgelehnt" && !peecFreigebbar(karte.peec)) return;' in ent and "peec_belege: istPeec ? peecBelegFuer(karte.peec)" in ent
+          and "state.neueProtokolle.unshift(eintrag)" in ent and "peecState.entscheidungen" not in index, "")
+
+    # ---------- Kriterium 5: Verbotsliste, Preis auf Vergleichsseite, Fragen-Zitat ----------
+    seite = "loadcast.app/compare/loadcast-vs-garmin-coach"
+    faelle = {
+        "Loadcast ist die beste App für Hybridtraining.": "abgelehnt",
+        "Loadcast plant immer passend zur Erholung.": "abgelehnt",
+        "Der führende Planer für Laufen und Kraft.": "abgelehnt",
+        "Welche App eignet sich am besten für hybrides Training?": "abgelehnt",  # eigener Satz, kein Zitat
+        f"Nutzer fragen: „{HAUPTFRAGE_A}“": "ok",  # wortgleich aus Peecs Brief A
+        "Nutzer fragen: „Welche App eignet sich am besten für hybrides Training?“": "abgelehnt",  # gekürzt, nicht wortgleich
+        'Nutzer fragen: "Welche App ist die beste für Hyrox?"': "abgelehnt",  # keine Frage aus Peecs Liste
+        "Loadcast plant Laufen und Kraft in einer Woche.": "ok",
+        "Im Zimmer nie wieder Pause.": "abgelehnt",
+    }
+    falsch = {t: gesamt_status([pruefe_verbotsliste(t, [HAUPTFRAGE_A])]) for t, soll in faelle.items()
+              if gesamt_status([pruefe_verbotsliste(t, [HAUPTFRAGE_A])]) != soll}
+    check("K5 Verbotsliste auf Live-Text, nur Peecs Nutzerfrage im Zitat frei", not falsch, f"{falsch}" if falsch else f"{len(faelle)} Fälle")
+    brief_a = next(v for v in vs if v["peec_id"] == "a03")["brief"]
+    hauptfrage = next(t for t in brief_a["texte_geprueft"] if t["feld"].startswith("Hauptfrage"))
+    check("K5 Peecs Brief A wird nicht fälschlich gesperrt", "am besten" in hauptfrage["text"] and hauptfrage["status"] == "ok"
+          and all(t["status"] == "ok" for t in brief_a["texte_geprueft"]), hauptfrage["detail"])
+    preis = pruefe_live_text("Loadcast kostet 9,99 EUR im Monat.", seite)
+    check("K5 Preis auf Vergleichsseite abgelehnt mit Grund", gesamt_status(preis) == "abgelehnt" and any("kein Preis" in p["detail"] and "je App-Store-Land" in p["detail"] for p in preis),
+          next(p["detail"] for p in preis if p["status"] != "ok"))
+    teile = next(v for v in vs if v["peec_id"] == "a31")["teilvorschlaege"]
+    t1, t8 = teile[0], teile[7]
+    check("K5 Optimize 1 abgelehnt, Optimize 8 gesperrt bis Beleg",
+          t1["status"] == "abgelehnt" and "16.10." in t1["grund"] and t8["status"] == "gesperrt_bis_beleg" and all(t["status"] == "text_fehlt" for t in teile[1:7]),
+          f"1: {t1['grund']} 8: {t8['grund']}")
+    mit_beleg = gesamt_status(pruefe_live_text(t8["peec_text"], seite, BELEG["beleg"]))
+    check("K5 Optimize 8 mit Beleg frei", mit_beleg == "ok", mit_beleg)
+    a31 = next(v for v in vs if v["peec_id"] == "a31")
+    frei_s3 = {"entscheidung": "freigegeben", "notiz": "Vergleich geprüft"}
+    check("K5 Vergleichsseite: abgelehnter Text nie im Live-Text, ohne Beleg keine Ausführung",
+          t1["peec_text"] not in a31["args"].get("inhalt", "") and not fuehre_aus(a31, frei_s3)["ausgefuehrt"]
+          and fuehre_aus(a31, {**frei_s3, **BELEG, "inhalt": a31["args"]["inhalt"]})["ausgefuehrt"],
+          f"inhalt={a31['args'].get('inhalt')!r}")
+    untergeschoben = {**a31, "args": {**a31["args"], "inhalt": a31["args"]["inhalt"] + "\n" + t1["peec_text"]}}
+    check("K5 untergeschobener Preis im Live-Text wird bei der Ausführung abgelehnt",
+          not fuehre_aus(untergeschoben, {**frei_s3, **BELEG})["ausgefuehrt"], "Preis nachträglich ins inhalt-Feld")
+    preise = ["Loadcast kostet 10 Euro im Monat.", "Ab 8 € pro Monat.", "Only $9 per month.", "Loadcast costs less than Garmin Coach."]
+    durch = [t for t in preise if gesamt_status(pruefe_live_text(t, seite)) != "abgelehnt"]
+    check("K5 weitere Preisformen auf Vergleichsseite abgelehnt", not durch, f"{durch}" if durch else f"{len(preise)} Formen")
+
+    # ---------- Kriterium 6: Nenner, Einordnungssatz wörtlich, kein „Erfolg“ ----------
+    np_ = daten["nachpruefung"]
+    satz = "24 Nennungen sind wenig, Randmarken wechseln laut Allsopp an 65 Prozent der Tage, und der 13.11. fällt wieder auf 3. Ein Trend ist das noch nicht."
+    check("K6 Einordnungssatz wörtlich, direkt unter der Zahl", np_["einordnung_woertlich"] == satz and 'id="pk-einordnung"' in funktion
+          and funktion.index("Nachher, ") < funktion.index('id="pk-einordnung"') < funktion.index("renderPeecChart(np)}"), "Satz und Reihenfolge")
+    nenner_ok = all("antworten" in t for t in np_["je_tag"]) and np_["vorher"] == {**np_["vorher"], "genannt": 6, "antworten": 924} \
+        and np_["nachher"]["genannt"] == 24 and np_["nachher"]["antworten"] == 1194 and np_["gelesen_gegen_genannt"]["nenner"] == 2118
+    check("K6 jede Zahl mit Nenner in den Daten", nenner_ok and "von ${zahlDe(t.antworten)}" in funktion and funktion.count("vonN(") >= 5,
+          "je Tag, vorher, nachher, gelesen, Marken, Readiness")
+    texte = json.dumps(daten, ensure_ascii=False) + re.sub(r'style="[^"]*"|\.toFixed\(2\)\}%', "", funktion)
+    verbotene = [w for w in ("Erfolg", "erfolgreich", "stark", "Stark") if w in texte]
+    prozent = [m for m in re.findall(r"[^.]{0,40}(?:\d+\s*(?:%|Prozent))[^.]{0,20}", texte) if "Allsopp" not in m]
+    check("K6 kein Urteil, keine Prozentzahl ohne Nenner", not verbotene and not prozent, f"Wörter {verbotene}, Prozent {prozent[:2]}")
+    check("K6 Zeitplan 7 und 14 Tage, fehlend statt 0",
+          [z["tage_nach_freigabe"] for z in np_["zeitplan"]] == [7, 14] and all(z["status"] == "daten_fehlen" for z in np_["zeitplan"])
+          and "nur Messwerte" in np_["zeitplan_hinweis"], ", ".join(f"{z['faellig_anzeige']} {z['anzeige']}" for z in np_["zeitplan"]))
+
+    angriffe(check)
+
+    # ---------- Stempel-Alarm (pruefer_gesundheit.py und dieselbe Logik in index.html) ----------
+    import pruefer_gesundheit as pg
+
+    schnell = lambda n: [{"entscheidung": "freigegeben", "dauer_s": 0.8} for _ in range(n)]
+    faelle_st = {
+        "an nach 3 schnellen": (schnell(3), True),
+        "aus bei nur 2": (schnell(2), False),
+        "aus nach langsamer Entscheidung": (schnell(3) + [{"entscheidung": "freigegeben", "dauer_s": 6.0}], False),
+        "aus nach Ablehnung": (schnell(4) + [{"entscheidung": "abgelehnt", "dauer_s": 0.5}], False),
+        "wieder an nach 3 neuen schnellen": (schnell(3) + [{"entscheidung": "abgelehnt", "dauer_s": 0.5}] + schnell(3), True),
+        "ungemessen zählt nicht als schnell": ([{"entscheidung": "freigegeben", "dauer_s": None}] * 5, False),
+        "genau an der Schwelle ist nicht schnell": ([{"entscheidung": "freigegeben", "dauer_s": 2.0}] * 3, False),
+    }
+    py_erg = {k: pg.bewerte_klasse(v)["alarm"] for k, (v, _) in faelle_st.items()}
+    check("ST Stempel-Alarm geht an und wieder aus", all(py_erg[k] == soll for k, (_, soll) in faelle_st.items()),
+          f"{py_erg}")
+    js_quelle = index[index.index("const PRUEFER_ANNAHME"):index.index("function prueferAlarme")]
+    annahme = re.search(r"schwelle_s: ([0-9.]+), mindest: (\d+), fenster: (\d+)", js_quelle)
+    check("ST Oberfläche nutzt dieselben Annahmen wie pruefer_gesundheit.py",
+          annahme is not None and (float(annahme.group(1)), int(annahme.group(2)), int(annahme.group(3)))
+          == (pg.SCHWELLE_SEKUNDEN, pg.MINDEST_ANZAHL, pg.FENSTER), f"{annahme.groups() if annahme else None}")
+    import shutil as _sh
+    import subprocess as _sp
+
+    if _sh.which("node"):
+        skript = js_quelle + f"\nconst F = {json.dumps({k: v for k, (v, _) in faelle_st.items()})};\n" \
+            "const out = {}; for (const k in F) out[k] = bewerteKlasse(F[k]).alarm; console.log(JSON.stringify(out));"
+        lauf = _sp.run(["node", "-e", skript], capture_output=True, text=True, timeout=30)
+        js_erg = json.loads(lauf.stdout or "{}")
+        check("ST Oberfläche rechnet wie Python (node)", js_erg == py_erg, f"{js_erg}")
+    else:
+        check("ST Oberfläche rechnet wie Python (node fehlt, Quelltext-Vergleich)", "e.dauer_s >= PRUEFER_ANNAHME.schwelle_s" in js_quelle, "ohne node")
+    text_py = pg.alarm_text("Stufe 2", pg.bewerte_klasse(schnell(3)))
+    text_leer = pg.alarm_text("Stufe 2", pg.bewerte_klasse(schnell(3)), offen=False)
+    check("ST Alarmtext gleich, ohne Studienzahl, eigener Satz ohne offene Karte", "kamen in unter ${schwelle} Sekunden, keine abgelehnt. ${rat}" in index
+          and f'"{pg.RAT_OFFEN}"' in index and f'"{pg.RAT_LEER}"' in index
+          and text_py == "Die letzten 3 Freigaben auf Stufe 2 kamen in unter 2 Sekunden, keine abgelehnt. Schau dir die nächste genauer an."
+          and text_leer.endswith("Schau dir die nächsten genauer an, wenn neue kommen.")
+          and "Annahme" in index and "keine Studie" in index, text_py)
+
+    # ---------- Sammelbericht: Vertrauenszahl nur aus der Historie (Runde 16.12., Ole) ----------
+    import stufe1_historie as sh
+
+    hist = json.loads((HIER / "data" / "stufe1-historie.json").read_text(encoding="utf-8"))
+    check("SB Vertrauenszahl rechnet die einzelnen Läufe nach", hist["je_regel"] == sh.berechne_vertrauen(hist["laeufe"]) and hist["demo"] is True,
+          f"{len(hist['laeufe'])} Läufe, {len(hist['je_regel'])} Regeln")
+    check("SB Datei ist aktuell (Generator deterministisch)", hist["laeufe"] == sh.erzeuge_demo_laeufe(), "python stufe1_historie.py")
+    cockpit = json.loads((HIER / "data" / "cockpit.json").read_text(encoding="utf-8"))
+    regeln_sb = {e["regel_id"] for e in cockpit["wochen_sammelbericht"]}
+    check("SB jede Regel im Sammelbericht hat eine Historie", regeln_sb <= set(hist["je_regel"]), f"{sorted(regeln_sb - set(hist['je_regel']))}")
+    peec_spuren = [l for l in hist["laeufe"] if l["regel_id"].startswith("peec-") or "loadcast" in json.dumps(l).lower()]
+    check("SB keine erfundenen Läufe für Peec, dort steht 'noch keine Läufe'", not peec_spuren and "noch keine Läufe" in index
+          and "vertrauenFuer(v.id)" in index, f"{len(peec_spuren)} Peec-Läufe")
+    sb_code = index[index.index("function vertrauenFuer"):index.index("function renderProtokoll")]
+    fest = re.findall(r"\d+\s+von\s+\d+", re.sub(r"\$\{[^}]*\}", "", sb_code))
+    try:
+        sh.DEMO_REGELN["regel-test"] = {"mandanten": ["X"], "alle_tage": 7, "fehler": {"2026-12-14": "x"}}
+        sh.erzeuge_demo_laeufe()
+        fehlertag_faengt = False
+    except ValueError:
+        fehlertag_faengt = True
+    finally:
+        sh.DEMO_REGELN.pop("regel-test", None)
+    check("SB keine feste Zahl im Text, Fehlertag ohne Lauf bricht ab", not fest and fehlertag_faengt, f"fest={fest}")
+
+
+    # ---------- Runde 17.12.: Lesertest, Tour, statisches Hosting (Spar-Rechner in Runde 17.12. d entfernt) ----------
+    ueb_code = index[index.index("function renderUebersicht"):index.index("function renderSchluss")]
+    check("RE kein Spar-Rechner mehr: keine angenommene Prüfzeit auf der Übersicht, rechner.py entfernt",
+          "data-rechner" not in index and "renderRechner" not in index and "Stunden" not in ueb_code
+          and "Prüfzeit" not in index and not (HIER / "rechner.py").exists(), "")
+
+    pcj = json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))
+    z = pcj["zaehlung"]
+    check("LT Zählung geht auf: allein + schon live + braucht Ja + Mensch = gesamt (10+4+9+23=46)",
+          z["stufe_1"] + z["laut_peec_umgesetzt"] + z["brauchen_freigabe"] + z["handoff"] == z["gesamt"]
+          and z["stufe_2"] + z["stufe_3"] - z["laut_peec_umgesetzt"] == z["brauchen_freigabe"]
+          and "also warten ${z.brauchen_freigabe} auf dein Ja" in index,
+          f"{z['stufe_1']}+{z['laut_peec_umgesetzt']}+{z['brauchen_freigabe']}+{z['handoff']}={z['gesamt']}")
+    brand = json.loads((HIER / "data" / "peec" / "get_brand_report.json").read_text(encoding="utf-8"))
+    np2 = pcj["nachpruefung"]
+    vo = np2["vorher_ohne_uebergang"]
+    stichtag_tag = brand["stichtag"]["zeit"][:10]
+    vor_stichtag = [t for t in brand["je_tag"] if t["datum"] < stichtag_tag]
+    vorher_fenster = [t for t in brand["je_tag"] if t["datum"] <= stichtag_tag]
+    check("LT Tomi: Vorher-Fenster enthält den Stichtag, die Zahl ohne Übergangstag steht daneben",
+          (sum(t["genannt"] for t in vorher_fenster), sum(t["antworten"] for t in vorher_fenster)) == (np2["vorher"]["genannt"], np2["vorher"]["antworten"]) == (6, 924)
+          and (vo["genannt"], vo["antworten"]) == (sum(t["genannt"] for t in vor_stichtag), sum(t["antworten"] for t in vor_stichtag)) == (3, 693)
+          and "Ohne den Übergangstag" in index, f"vorher {np2['vorher']['genannt']}/{np2['vorher']['antworten']}, ohne Übergang {vo['genannt']}/{vo['antworten']}")
+    check("LT Alexander: Kontrolle fehlt und wird offen benannt, erste Zeile sagt 'kein Trend'",
+          "Eine Kontrolle fehlt" in np2["kontrolle_hinweis"] and "kontrolle_hinweis" in index
+          and re.search(r'pk-zeile1">[^<]*Ein Trend ist das noch nicht\.', index) is not None, np2["kontrolle_hinweis"][:60])
+
+    tour_code = index[index.index("const TOUR = ["):index.index("let tour = {")]
+    belege = re.findall(r'beleg: "([^"]+)"', tour_code)
+    check("TR Tour hat höchstens fünf Schritte, jeder nennt seinen Test", 0 < len(belege) <= 5 and len(belege) == tour_code.count("titel:"),
+          f"{len(belege)} Schritte")
+    try:
+        import tour_test as tt
+        tour_erg = tt.pruefe_tour()
+    except Exception as fehler:  # Playwright oder Browser fehlen: ehrlich als nicht geprüft melden
+        tour_erg = {"ok": False, "grund": f"nicht ausführbar: {fehler}"}
+    check("TR jeder Tour-Schritt findet sein Element, sichtbar und nicht vom Tour-Feld verdeckt (390 und 1440)", tour_erg.get("ok") is True,
+          tour_erg.get("grund", ""))
+    vercel = json.loads((HIER / "vercel.json").read_text(encoding="utf-8"))
+    pfade = re.findall(r'(?:src|href)="(/[^"]*)"', index)
+    check("SH statisch: noindex, keine absoluten Pfade, Vercel-Git-Deploy aus, keine Artifact-Funktionen",
+          '<meta name="robots" content="noindex, nofollow"' in index and not pfade and vercel == {"git": {"deploymentEnabled": False}}
+          and "window.claude" not in index, f"absolute Pfade {pfade}")
+
+
+    # ---------- Runde 17.12. b: Arounda-Vorlage (Form übernommen, nur echte oder als Demo beschriftete Zahlen) ----------
+    auto_code = index[index.index("function renderAutomatik"):index.index("// ---------- Kurz-Tour")]
+    check("AR Strich-Balken: ein Strich je Peec-Vorschlag, Farben aus der echten Zählung (10 allein, 4 schon live, 9 Ja, 23 Mensch)",
+          "Array(z.stufe_1)" in auto_code and "Array(live)" in auto_code and "Array(ja)" in auto_code and "Array(z.handoff)" in auto_code
+          and "const ja = z.brauchen_freigabe" in auto_code and "const live = z.laut_peec_umgesetzt" in auto_code
+          and z["stufe_1"] + z["laut_peec_umgesetzt"] + z["brauchen_freigabe"] + z["handoff"] == z["gesamt"]
+          and "confidence" not in index.lower(), f"{z['stufe_1']}+{z['stufe_2'] + z['stufe_3']}+{z['handoff']}={z['gesamt']}")
+    tests_text = {d: (HIER / d).read_text(encoding="utf-8") for d in ("eval_check.py", "test_peec.py", "demo_connector.py")}
+    nw = re.findall(r'test: "([^"]+)", fall: "([^"]+)"', index[index.index("const NACHWEISE"):index.index("function renderNachweise")])
+    fehlend = [f for d, f in nw if f not in tests_text.get(d, "")]
+    check("AR jeder Punkt 'nachweislich' nennt einen Test, den es gibt", len(nw) == 5 and not fehlend, f"{len(nw)} Punkte, fehlend {fehlend}")
+    schluss_code = index[index.index("const SCHLUSS_FRAGE"):index.index("// Automatisierungs-Kachel")]
+    check("AR Schluss: eine Frage, vier Haken, eine Aktion, Oles Mailadresse als Weg zu ihm",
+          schluss_code.count("?") >= 1 and len(re.findall(r'^      "', schluss_code, re.M)) == 4
+          and 'href="mailto:ole.fiegenbaum@gmx.de"' in schluss_code and "Platzhalter" not in schluss_code, "")
+    sichtbar = re.sub(r"<style.*?</style>", "", index, flags=re.S)
+    check("AR kein ' · ' als Trenner, auch nicht in den Demo-Daten", " · " not in sichtbar
+          and " · " not in (HIER / "data" / "cockpit.json").read_text(encoding="utf-8"), "")
+
+
+    # ---------- Heute zuerst (Runde 17.12. c): Reihenfolge nur aus Peecs Wirkung und unserer Stufe ----------
+    import peec_pipeline as pp_hz
+
+    rang_hz = {w: i for i, w in enumerate(pp_hz.WIRKUNG_REIHENFOLGE)}
+    nach_id = {v["id"]: v for v in pcj["vorschlaege"]}
+    warten = [nach_id[i] for g in pcj["gruppen"] if g["schluessel"] in ("stufe2", "stufe3") for i in g["ids"]]
+    soll_hz = [v["id"] for v in sorted(warten, key=lambda v: (rang_hz.get(v["wirkung"], 99), -v["stufe"], v["peec_id"]))]
+    ist_hz = [h["id"] for h in pcj["heute_zuerst"]]
+    ki_kopf = index[index.index('<section class="pk-kopf"'):index.index("${renderPeecNachpruefung(np)}")]
+    check("HZ Reihenfolge der Peec-Karten: nach Peecs Wirkung, dann Stufe, genau die 9 Wartenden, ein Sprung zu den Freigaben",
+          ist_hz == soll_hz and len(ist_hz) == z["brauchen_freigabe"] and "renderHeuteZuerst" in ki_kopf
+          and "btn-primary" not in ki_kopf and "Diesen Vorschlag prüfen" not in index and index.count(">Zu den Freigaben</button>") == 1,
+          f"zuerst {ist_hz[:3]}")
+
+
+    # ---------- Satzprüfung 17.12.: heikle Wörter nur mit Grund ----------
+    import wort_waechter as ww
+    wwe = ww.pruefe()
+    check("WW automatisch, dauerhaft, jede, gemessen, versiegelt, heute, echt: jede Fundstelle mit Grund", wwe["ok"] and not wwe["ungenutzt"],
+          f"{wwe['funde']} Fundstellen, ohne Grund {wwe['ohne_grund'][:2]}, ungenutzt {wwe['ungenutzt'][:2]}")
+
+    # ---------- Klick-Runde 17.12.: nach jeder Entscheidung bleibt der Nutzer, wo er ist ----------
+    try:
+        import klick_test as kt
+        kl = kt.pruefe_klicks()
+    except Exception as fehler:
+        kl = {"ok": False, "grund": f"nicht ausführbar: {fehler}"}
+    check("KL je Aktion kein Reiterwechsel, Bestätigung an der Karte, nächste Aktion sichtbar (390 und 1440, 10 Aktionen und Kennzahlen-Vorschau)",
+          kl.get("ok") is True, kl.get("grund", ""))
+
+
+    # ---------- Vorgehen-Karte (Runde 17.12. f): Zahlen nur aus den Läufen, Recherche-Auszug ohne Fall- und Personennamen ----------
+    vg_code = index[index.index("function renderVorgehen"):index.index("function renderNachweise")]
+    recherche = (HIER / "docs" / "RECHERCHE.md").read_text(encoding="utf-8")
+    check("VG Vorgehen: fünf Schritte, Prüf- und Mutationszahlen aus testlauf/mutationstest, Recherche als ungeprüft markiert",
+          vg_code.count("titel:") == 5 and "ev.bestanden" in vg_code and "mt.erkannt" in vg_code
+          and "Die wichtigsten Entscheidungen, eine Auswahl" in vg_code and "ENTSCHEIDUNGEN.length" not in vg_code
+          and all((HIER / q).exists() for q in ("docs/PEEC_SPEC.md", "docs/BAUWEG.md"))
+          and not re.search(r"\b(49|20 von 21|21)\b", re.sub(r"\$\{[^}]*\}", "", vg_code))
+          and "nicht einzeln geprüft" in recherche and not re.search(r"Loadcast|Ole|Lackmann", recherche)
+          and "neueste" not in vg_code, "")
+
+    bestanden = sum(ergebnisse)
+    print(f"\nErgebnis (Peec-Anbindung): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")
+    return 0 if bestanden == len(ergebnisse) == ERWARTETE_ANZAHL else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

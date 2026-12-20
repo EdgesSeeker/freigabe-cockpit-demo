@@ -1,21 +1,21 @@
 """Echter Ende-zu-Ende-Durchlauf (Google-Ads-Mini-Connector gegen lokales HTTP-Gate).
 
 Startet gate_server.py lokal auf einem freien Port mit frischer SQLite-DB + audit.jsonl
-und beweist alle 14 Sicherheits-Szenarien live ueber echte HTTP-Aufrufe (0 externe Pakete):
+und beweist alle 14 Sicherheits-Szenarien live über echte HTTP-Aufrufe (0 externe Pakete):
   1. Direkter Schreibversuch ohne Siegel -> 403 FORBIDDEN (und ohne Token -> 401)
   2. Google-Ads-Budget-Proposal inkl. validate_only-Diff -> 202 PENDING_APPROVAL
   3. Doppelter idempotency_key -> 202 selbe proposal_id (dedupliziert)
   4. Selbstfreigabe-Versuch mit AGENT_TOKEN -> 403 FORBIDDEN
   5. Stufe-3-Freigabe mit zu kurzer Notiz ('ok') -> 400 BAD REQUEST
-  6. Reviewer-Freigabe mit Edit (140 -> 120 EUR) + 1x Ausfuehrung -> 200 OK
-  7. Replay desselben gueltigen Tickets -> 409 CONFLICT
+  6. Reviewer-Freigabe mit Edit (140 -> 120 EUR) + 1x Ausführung -> 200 OK
+  7. Replay desselben gültigen Tickets -> 409 CONFLICT
   8. TOCTOU-Manipulation nach Klick (130 -> 1300 EUR) -> 403 FORBIDDEN
   9. Abgelaufenes Ticket (ticket_expires_at vorbei) -> 410 GONE
- 10. Geaenderter Zielzustand (State-Witness) -> 409 CONFLICT + Inhalts-Reject-Sperre -> 403 DENY
+ 10. Geänderter Zielzustand (State-Witness) -> 409 CONFLICT + Inhalts-Reject-Sperre -> 403 DENY
  11. Cross-Mandant-Angriff (nicht in Allowlist) -> 403 DENY
  12. 12-Stunden-Google-Ads-Cooldown (inkl. Case-Normalisierung) -> 409 DENY
- 13. 30 gleichzeitige HTTP-Ausfuehrungen auf dasselbe Ticket -> exakt 1x 200, 29x 409
- 14. Hash-verkettetes Audit-Log (401 ohne Token, 200 mit Reviewer-Token, Integritaetspruefung gruen)
+ 13. 30 gleichzeitige HTTP-Ausführungen auf dasselbe Ticket -> exakt 1x 200, 29x 409
+ 14. Hash-verkettetes Audit-Log (401 ohne Token, 200 mit Reviewer-Token, Integritätsprüfung grün)
 """
 
 from __future__ import annotations
@@ -74,8 +74,8 @@ def laufe_connector_durchlauf() -> int:
 
         def check(name: str, ok: bool, detail: str) -> None:
             ergebnisse.append((name, ok, detail))
-            label = "OK" if ok else "FEHLER"
-            print(f"[{label:6}] {name} -> {detail}")
+            label = "ok" if ok else "FEHLER"
+            print(f"  {label:7} {name}\n          {detail}")
 
         try:
             # 1. Direkter Schreibversuch ohne Freigabe-Siegel -> 403
@@ -141,7 +141,7 @@ def laufe_connector_durchlauf() -> int:
                 f"{base}/v1/proposals/{prop_id}/decide",
                 {
                     "decision": "edit",
-                    "notiz": "Freigabe mit engerem Deckel auf 120 EUR fuer 7 Tage",
+                    "notiz": "Freigabe mit engerem Deckel auf 120 EUR für 7 Tage",
                     "edited_args": {"daily_budget_eur": 120},
                 },
                 token=DEMO_REVIEWER_TOKEN,
@@ -158,7 +158,7 @@ def laufe_connector_durchlauf() -> int:
                 token=DEMO_AGENT_TOKEN,
             )
             check(
-                "S6 Freigabe mit Edit (120 EUR) + 1x Ausfuehrung",
+                "S6 Freigabe mit Edit (120 EUR) + 1x Ausführung",
                 c6a == 200 and c6b == 200 and r6b.get("neuer_zustand", {}).get("daily_budget_eur") == 120,
                 f"HTTP {c6b}, neues Budget={r6b.get('neuer_zustand', {}).get('daily_budget_eur')} EUR",
             )
@@ -223,7 +223,7 @@ def laufe_connector_durchlauf() -> int:
             _, d9 = gate.entscheide_proposal(
                 DEMO_REVIEWER_TOKEN,
                 p9["proposal_id"],
-                {"decision": "approve", "notiz": "Test fuer abgelaufene Frist", "ticket_ttl_seconds": 60},
+                {"decision": "approve", "notiz": "Test für abgelaufene Frist", "ticket_ttl_seconds": 60},
                 jetzt_ts=vergangen,
             )
             c9, r9 = _http_post(
@@ -356,7 +356,7 @@ def laufe_connector_durchlauf() -> int:
             )
             c13_d, d13 = _http_post(
                 f"{base}/v1/proposals/{p13['proposal_id']}/decide",
-                {"decision": "approve", "notiz": "Freigabe fuer 30-fach Parallelitaetstest"},
+                {"decision": "approve", "notiz": "Freigabe für 30-fach Parallelitätstest"},
                 token=DEMO_REVIEWER_TOKEN,
             )
             barriere = threading.Barrier(30)
@@ -416,9 +416,9 @@ def laufe_connector_durchlauf() -> int:
                 and erwartete_events.issubset(events)
             )
             check(
-                "S14 Audit-Log geschuetzt (401 ohne Token), hash-verkettet & vollstaendig",
+                "S14 Audit-Log geschützt (401 ohne Token), hash-verkettet & vollständig",
                 audit_ok,
-                f"unauth=HTTP {c_aud_unauth}, {len(r_aud.get('eintraege', []))} Eintraege, Kette gueltig={kette.get('gueltig')}",
+                f"unauth=HTTP {c_aud_unauth}, {len(r_aud.get('eintraege', []))} Einträge, Kette gültig={kette.get('gueltig')}",
             )
         finally:
             server.shutdown()
@@ -426,7 +426,7 @@ def laufe_connector_durchlauf() -> int:
 
         bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
         print(f"\nErgebnis (HTTP-Gate + Connector): {bestanden}/{len(ergebnisse)} Szenarien bestanden.")
-        return 0 if bestanden == len(ergebnisse) else 1
+        return 0 if bestanden == len(ergebnisse) == 14 else 1  # Senior-Review k7: Fallzahl gepinnt
 
 
 if __name__ == "__main__":

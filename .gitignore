@@ -2,3 +2,9 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+
+# Laufzeitdaten von python gate_server.py (lokal, nie einchecken)
+data/gate_demo.sqlite
+data/audit.jsonl
+data/audit.jsonl.anker.json
+data/*.tmp

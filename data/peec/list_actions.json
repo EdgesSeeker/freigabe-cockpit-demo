@@ -1,0 +1,377 @@
+{
+  "formerCall": {
+    "tool": "list_actions",
+    "arguments": {}
+  },
+  "quelle": "Peec AI, Testzeitraum 07.-13.11.2026, nur gelesen (list_actions, get_action, get_optimize_content, Brand-Report, Readiness). Test am 13.11. gekündigt. Für die Demo verdichtet, Projekt-IDs entfernt.",
+  "actions": [
+    {
+      "id": "a01",
+      "type": "CONTENT_BRIEF",
+      "status": "PENDING",
+      "impact": "VERY_HIGH",
+      "title": "Create 'Loadcast for Dynamic Running and Strength Training Plans' article",
+      "target": "owned"
+    },
+    {
+      "id": "a02",
+      "type": "CONTENT_BRIEF",
+      "status": "PENDING",
+      "impact": "VERY_HIGH",
+      "title": "Create 'Planning Running and Strength Training Together in One Week' article",
+      "target": "owned"
+    },
+    {
+      "id": "a03",
+      "type": "CONTENT_BRIEF",
+      "status": "PENDING",
+      "impact": "VERY_HIGH",
+      "title": "Create 'Hybrid training apps for running, strength work and race preparation' article (DE)",
+      "target": "owned"
+    },
+    {
+      "id": "a04",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_HIGH",
+      "title": "Pitch adaptive hybrid training to Men's Health",
+      "target": "menshealth.de"
+    },
+    {
+      "id": "a05",
+      "type": "CONTENT_BRIEF",
+      "status": "PENDING",
+      "impact": "VERY_HIGH",
+      "title": "Create 'Training app guidance for athletes combining running and strength' article",
+      "target": "owned"
+    },
+    {
+      "id": "a06",
+      "type": "CONTENT_BRIEF",
+      "status": "PENDING",
+      "impact": "VERY_HIGH",
+      "title": "Create 'How Loadcast plans running and strength training for hybrid athletes' article",
+      "target": "owned"
+    },
+    {
+      "id": "a07",
+      "type": "SEO_ISSUE",
+      "status": "PENDING",
+      "impact": "VERY_HIGH",
+      "title": "Split the sitemap by page type",
+      "target": "loadcast.app"
+    },
+    {
+      "id": "a08",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_HIGH",
+      "title": "Pitch Loadcast, affiliate inclusion in Garage Gym Reviews workout app list",
+      "target": "garagegymreviews.com/best-workout-apps"
+    },
+    {
+      "id": "a09",
+      "type": "SEO_ISSUE",
+      "status": "COMPLETED",
+      "impact": "VERY_HIGH",
+      "title": "Fix your llms.txt format",
+      "target": "loadcast.app"
+    },
+    {
+      "id": "a10",
+      "type": "SEO_ISSUE",
+      "status": "PENDING",
+      "impact": "HIGH",
+      "title": "Publish a Universal Commerce Protocol profile",
+      "target": "loadcast.app"
+    },
+    {
+      "id": "a11",
+      "type": "SEO_ISSUE",
+      "status": "PENDING",
+      "impact": "HIGH",
+      "title": "Add AI content-use preferences to robots.txt",
+      "target": "loadcast.app"
+    },
+    {
+      "id": "a12",
+      "type": "CONTENT_BRIEF",
+      "status": "PENDING",
+      "impact": "HIGH",
+      "title": "Create 'Apps for Combining Running and Strength Training' article",
+      "target": "owned"
+    },
+    {
+      "id": "a13",
+      "type": "CONTENT_BRIEF",
+      "status": "PENDING",
+      "impact": "HIGH",
+      "title": "Create 'Apps for Planning and Tracking Hybrid Running and Strength Training' article",
+      "target": "owned"
+    },
+    {
+      "id": "a14",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "HIGH",
+      "title": "Ask iTechGuides editor to consider Loadcast for race-training app guide",
+      "target": "itechguides.com/the-best-training-apps-for-running-your-next-race"
+    },
+    {
+      "id": "a15",
+      "type": "CONTENT_BRIEF",
+      "status": "PENDING",
+      "impact": "HIGH",
+      "title": "Create 'Planning Strength Training and Running Around Recovery' article",
+      "target": "owned"
+    },
+    {
+      "id": "a16",
+      "type": "SEO_ISSUE",
+      "status": "ACCEPTED",
+      "impact": "HIGH",
+      "title": "Add a JSON-LD block describing the page",
+      "target": "loadcast.app"
+    },
+    {
+      "id": "a17",
+      "type": "CONTENT_BRIEF",
+      "status": "PENDING",
+      "impact": "HIGH",
+      "title": "Create 'Choosing a Training App for Hybrid Athletes' article",
+      "target": "owned"
+    },
+    {
+      "id": "a18",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "HIGH",
+      "title": "Pitch Loadcast for iOSapps.de iPhone fitness-app comparison",
+      "target": "iosapps.de/fitness-apps-iphone"
+    },
+    {
+      "id": "a19",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "HIGH",
+      "title": "Pitch running-and-strength scheduling explainer to kiratgeber.com Fitbod article",
+      "target": "kiratgeber.com/fitbod-ki"
+    },
+    {
+      "id": "a20",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "MEDIUM",
+      "title": "Ask Ales Susnik to compare Loadcast in Medium RoxFit article",
+      "target": "medium.com (the-hybrid-athlete/roxfit-app-...)"
+    },
+    {
+      "id": "a21",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "MEDIUM",
+      "title": "Pitch Prakhar Rathi adaptive-training follow-up to ChatGPT running article",
+      "target": "medium.com"
+    },
+    {
+      "id": "a22",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "MEDIUM",
+      "title": "Ask SPORTS INSIDER to include Loadcast in beginner app comparison",
+      "target": "sports-insider.de"
+    },
+    {
+      "id": "a23",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "MEDIUM",
+      "title": "Ask YouTube creator for Loadcast follow-up comparing running and strength apps",
+      "target": "youtube.com/watch?v=IRkRtDETI0Q"
+    },
+    {
+      "id": "a24",
+      "type": "SEO_ISSUE",
+      "status": "PENDING",
+      "impact": "MEDIUM",
+      "title": "Serve Markdown versions of pages to agents",
+      "target": "loadcast.app"
+    },
+    {
+      "id": "a25",
+      "type": "SEO_ISSUE",
+      "status": "COMPLETED",
+      "impact": "MEDIUM",
+      "title": "Link Organization schema to official profiles",
+      "target": "loadcast.app"
+    },
+    {
+      "id": "a26",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "MEDIUM",
+      "title": "Confirm t3n submission route, pitch for fitness-app comparison",
+      "target": "t3n.de"
+    },
+    {
+      "id": "a27",
+      "type": "SEO_ISSUE",
+      "status": "COMPLETED",
+      "impact": "MEDIUM",
+      "title": "Add Organization schema to your pages",
+      "target": "loadcast.app"
+    },
+    {
+      "id": "a28",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "LOW",
+      "title": "Answer Quora question on running and weight-lifting",
+      "target": "quora.com"
+    },
+    {
+      "id": "a29",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "LOW",
+      "title": "Answer Runna training question in Facebook group",
+      "target": "facebook.com"
+    },
+    {
+      "id": "a30",
+      "type": "SEO_ISSUE",
+      "status": "PENDING",
+      "impact": "LOW",
+      "title": "Fix the dates in your price and software schema",
+      "target": "loadcast.app"
+    },
+    {
+      "id": "a31",
+      "type": "CONTENT_OPTIMISATION",
+      "status": "PENDING",
+      "impact": "LOW",
+      "title": "Add running and hybrid training guidance to the comparison page",
+      "target": "loadcast.app/compare/loadcast-vs-garmin-coach"
+    },
+    {
+      "id": "a32",
+      "type": "SEO_ISSUE",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Render page content in the initial HTML",
+      "target": "loadcast.app"
+    },
+    {
+      "id": "a33",
+      "type": "PDP_OPTIMISATION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Product structured data and training details on /laufen-und-krafttraining",
+      "target": "loadcast.app/laufen-und-krafttraining"
+    },
+    {
+      "id": "a34",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Create Instagram Reel on balancing running and strength for marathon prep",
+      "target": "instagram.com"
+    },
+    {
+      "id": "a35",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Ask movingmaxx for Loadcast comparison follow-up",
+      "target": "youtube.com"
+    },
+    {
+      "id": "a36",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Ask the5krunner for Instagram follow-up on workout scheduling",
+      "target": "instagram.com"
+    },
+    {
+      "id": "a37",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Answer runner-app question in Facebook group",
+      "target": "facebook.com"
+    },
+    {
+      "id": "a38",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Ask Wellsignal to include Loadcast in workout planner app comparison",
+      "target": "wellsignal.org"
+    },
+    {
+      "id": "a39",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Monitor Wikipedia HRV-guided training section",
+      "target": "de.wikipedia.org"
+    },
+    {
+      "id": "a40",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Pitch documented recovery-led training example to The Runner Beans",
+      "target": "therunnerbeans.com"
+    },
+    {
+      "id": "a41",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Ask TechRadar to consider Loadcast for Coopah app review",
+      "target": "techradar.com"
+    },
+    {
+      "id": "a42",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Post Facebook reply to Runna-versus-coach question",
+      "target": "facebook.com"
+    },
+    {
+      "id": "a43",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Pitch workout offer to ACHILLES RUNNING deals page",
+      "target": "achilles-running.de/gutscheine"
+    },
+    {
+      "id": "a44",
+      "type": "TEMPLATE_ACTION",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Offer ReEndure a recovery-aware training comment",
+      "target": "reendure.com"
+    },
+    {
+      "id": "a45",
+      "type": "CONTENT_BRIEF",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Create 'Loadcast customer reviews on privacy, platforms and connections' reviews page",
+      "target": "owned"
+    },
+    {
+      "id": "a46",
+      "type": "SEO_ISSUE",
+      "status": "PENDING",
+      "impact": "VERY_LOW",
+      "title": "Add Open Graph tags to pages",
+      "target": "loadcast.app"
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+{
+  "formerCall": {
+    "tool": "get_brand_report",
+    "arguments": {
+      "brand": "Loadcast",
+      "von": "2026-11-07",
+      "bis": "2026-11-13"
+    }
+  },
+  "quelle": "Peec AI, Testzeitraum 07.-13.11.2026, nur gelesen (list_actions, get_action, get_optimize_content, Brand-Report, Readiness). Test am 13.11. gekündigt. Für die Demo verdichtet, Projekt-IDs entfernt.",
+  "was_eine_zeile_ist": "Eine Antwort eines Kanals (ChatGPT-Oberfläche, Google AI Overview, Gemini) auf eine Frage an einem Tag. 07.11. lief jede Frage je Kanal dreimal, ab 08.11. einmal. Fragen mit 'Loadcast' im Text sind herausgefiltert.",
+  "stichtag": {
+    "zeit": "2026-11-08T13:41",
+    "zeitzone": "Europe/Berlin",
+    "was": "Peec-Vorschläge live: JSON-LD, Organization-Schema, llms.txt-Format. 09.11. abends JSON-LD je Ratgeber- und Vergleichsseite plus kurze Antwort auf fünf Seiten. 10.11. Hyrox-Vergleich mit Tabelle."
+  },
+  "je_tag": [
+    {
+      "tag": "07.11.",
+      "datum": "2026-11-07",
+      "genannt": 3,
+      "antworten": 693,
+      "vergleichsseite_gelesen": 49
+    },
+    {
+      "tag": "08.11.",
+      "datum": "2026-11-08",
+      "genannt": 3,
+      "antworten": 231,
+      "vergleichsseite_gelesen": 11
+    },
+    {
+      "tag": "09.11.",
+      "datum": "2026-11-09",
+      "genannt": 2,
+      "antworten": 247,
+      "vergleichsseite_gelesen": 14
+    },
+    {
+      "tag": "10.11.",
+      "datum": "2026-11-10",
+      "genannt": 6,
+      "antworten": 237,
+      "vergleichsseite_gelesen": 16
+    },
+    {
+      "tag": "11.11.",
+      "datum": "2026-11-11",
+      "genannt": 7,
+      "antworten": 236,
+      "vergleichsseite_gelesen": 20
+    },
+    {
+      "tag": "12.11.",
+      "datum": "2026-11-12",
+      "genannt": 6,
+      "antworten": 237,
+      "vergleichsseite_gelesen": 25
+    },
+    {
+      "tag": "13.11.",
+      "datum": "2026-11-13",
+      "genannt": 3,
+      "antworten": 237,
+      "vergleichsseite_gelesen": 20
+    }
+  ],
+  "vorher_nachher": {
+    "vorher": {
+      "tage": "07.-08.11.",
+      "genannt": 6,
+      "antworten": 924
+    },
+    "nachher": {
+      "tage": "09.-13.11.",
+      "genannt": 24,
+      "antworten": 1194
+    },
+    "einordnung_woertlich": "24 Nennungen sind wenig, Randmarken wechseln laut Allsopp an 65 Prozent der Tage, und der 13.11. fällt wieder auf 3. Ein Trend ist das noch nicht."
+  },
+  "marken_anteil": [
+    {
+      "marke": "Runna",
+      "genannt": 842
+    },
+    {
+      "marke": "Strava",
+      "genannt": 706
+    },
+    {
+      "marke": "TrainingPeaks",
+      "genannt": 449
+    },
+    {
+      "marke": "Fitbod",
+      "genannt": 377
+    },
+    {
+      "marke": "Edge",
+      "genannt": 372
+    },
+    {
+      "marke": "Hybrid Training Plan",
+      "genannt": 238
+    },
+    {
+      "marke": "Garmin Coach",
+      "genannt": 222
+    },
+    {
+      "marke": "Loadcast",
+      "genannt": 30
+    }
+  ],
+  "marken_nenner": 2118,
+  "mit_namen_in_der_frage": {
+    "genannt": 134,
+    "antworten": 135
+  },
+  "gelesen_aber_nicht_genannt": {
+    "loadcast_app_gelesen_in_antworten": 192,
+    "loadcast_genannt": 30,
+    "nenner": 2118,
+    "satz": "In mindestens 162 Antworten hat die KI unsere Seite gelesen und andere Apps genannt.",
+    "mindestens_gelesen_nicht_genannt": 162
+  },
+  "unsere20_chatgpt": {
+    "antworten": 180,
+    "genannt": 5,
+    "gelesen": 68,
+    "zitiert": 12
+  },
+  "top_gelesen_spalten": [
+    "seite",
+    "gelesen",
+    "zitate"
+  ],
+  "top_gelesen": [
+    {
+      "seite": "getsiloh.com/best/hybrid-training-apps",
+      "gelesen": 282,
+      "zitate": 285
+    },
+    {
+      "seite": "loadcast.app Vergleichsseite",
+      "gelesen": 155,
+      "zitate": 56
+    },
+    {
+      "seite": "durolumo.com",
+      "gelesen": 192,
+      "zitate": 223
+    },
+    {
+      "seite": "trainera.fit",
+      "gelesen": 152,
+      "zitate": 227
+    },
+    {
+      "seite": "menshealth.de",
+      "gelesen": 141,
+      "zitate": 177
+    }
+  ]
+}

@@ -44,7 +44,7 @@ Wie verhindert das System, dass ein Agent am Cockpit vorbei direkt live ändert?
 
 Was ersetzt im Betrieb die JSON-Datei und was passiert bei einem Doppelklick? Im Betrieb ersetzen vier PostgreSQL-Tabellen (`regeln`, `vorgaenge`, `nachpruefungen`, `vorfaelle_evals`) die lokale JSON-Datei. Jede Freigabe trägt eine eindeutige Vorgangs-ID, damit ein doppelter Klick oder ein wiederholter Webhook dieselbe Budget-Änderung nie zweimal ausführt.
 
-Wie wächst Stufe 1 sicher und was passiert bei einem echten Fehler? Jede neue Automatik-Regel fährt zuerst im Observe Mode mit und wird erst nach 20 von 20 Treffern ohne Abweichung für Stufe 1 vorgeschlagen. Tritt später ein echter Fehler auf, stuft die Notbremse wie eine einzelne Sicherung genau diese eine Regel zurück auf Stufe 2 und speichert den Fund als neuen Prüffall, während alle übrigen Stufe-1-Regeln weiterlaufen.
+Wie wächst Stufe 1 sicher und was passiert bei einem echten Fehler? Jede neue Automatik-Regel fährt zuerst im Observe Mode mit und wird erst nach 20 von 20 Treffern ohne Abweichung für Stufe 1 vorgeschlagen. Tritt später ein echter Fehler auf, stuft die Notbremse genau diese eine Regel zurück auf Stufe 2 und speichert den Fund als neuen Prüffall, während alle übrigen Stufe-1-Regeln weiterlaufen.
 
 Warum ist die 7- oder 14-Tage-Nachprüfung eine Frühwarnung und kein automatischer Erfolgs-Optimizer? Kurzfristige 7-Tage-Zahlen beweisen bei Ads, SEO oder GEO noch keinen kausalen Erfolg, zeigen aber sofort akute Schäden wie Tracking-Ausfälle, Indexierungsverlust oder Budget-Ausreißer. Deshalb schreibt kein Sprachmodell blind `rules.py` um, sondern echte Fehler wandern als Positiv- und Negativ-Prüffall über einen Pull Request in `eval_check.py`.
 

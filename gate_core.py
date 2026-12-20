@@ -3,10 +3,10 @@
 Reine Python-3.12-Standardbibliothek (sqlite3, json, hmac, hashlib, threading, time, uuid).
 Wird vom HTTP-Server (gate_server.py) aufgerufen und erzwingt:
 - Serverseitige Rollen-Trennung (AGENT_TOKEN vs. REVIEWER_TOKEN gegen Selbstfreigabe)
-- Idempotenz bei /v1/proposals ueber idempotency_key
+- Idempotenz bei /v1/proposals über idempotency_key
 - Serverseitige Risikoklassen aus rules.py (inkl. Stufe-3-Pflichtnotiz & Inhalts-Hash-Sperre)
 - Atomarer Einmal-Verbrauch in SQLite gegen Replay (UPDATE ... WHERE status='APPROVED')
-- Hash-verkettetes audit.jsonl mit Integritaetspruefung (erlaubt, editiert, abgelehnt, abgewiesen)
+- Hash-verkettetes audit.jsonl mit Integritätsprüfung (erlaubt, editiert, abgelehnt, abgewiesen)
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from contextlib import contextmanager
 import hashlib
 import hmac
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -24,6 +25,7 @@ from typing import Any, Iterator
 
 from handoff import erzeuge_payload_hash, erzeuge_state_witness, kanonisches_json, pruefe_ticket, signiere_ticket
 from rules import (
+    pruefe_werkzeug_args,
     bestimme_server_risikofaktoren,
     bewerte_risiko,
     darf_inhalt_vorgeschlagen_werden,
@@ -40,10 +42,21 @@ DEMO_HMAC_SECRET = "demo-server-only-hmac-secret-key-2026"
 DEFAULT_ERLAUBTE_MANDANTEN = ("alpenblick-hotel", "bergwerk-sport")
 MIN_TTL_SEKUNDEN = 60
 MAX_TTL_SEKUNDEN = 86_400
+# OUTCOME_UNKNOWN (17.12.): so lange darf ein Vorgang ohne klares Ergebnis stehen. Danach geht er an einen Menschen.
+# 15 Minuten, weil ein Lese-Abgleich bei Google Ads Sekunden braucht und ein Budget, dessen Stand niemand kennt, nicht stundenlang offen sein soll.
+UNKNOWN_FRIST_SEK = 900
+
+
+class ZielAbgelehnt(Exception):
+    """Das Zielsystem hat eindeutig abgelehnt, bevor es etwas geändert hat (zum Beispiel 400 oder 422)."""
+
+
+class ZielUnklar(Exception):
+    """Zeitüberschreitung, Verbindungsabbruch oder 5xx: ob die Änderung angekommen ist, ist offen."""
 
 
 def _pruefe_ttl_sekunden(daten: dict[str, Any], feldname: str, default: int) -> tuple[int | None, str | None]:
-    """Prueft eine TTL-Angabe strikt als Ganzzahl zwischen 60 und 86400 Sekunden (kein bool)."""
+    """Prüft eine TTL-Angabe strikt als Ganzzahl zwischen 60 und 86400 Sekunden (kein bool)."""
     if feldname not in daten:
         return default, None
     wert = daten[feldname]
@@ -66,7 +79,7 @@ def _berechne_audit_entry_hash(eintrag_ohne_hash: dict[str, Any]) -> str:
 
 
 def pruefe_audit_kette(audit_pfad: str | Path) -> dict[str, Any]:
-    """Prueft die Hash-Kette von audit.jsonl auf nachtraegliche Aenderungen oder Loeschungen."""
+    """Prüft die Hash-Kette von audit.jsonl auf nachträgliche Aenderungen oder Löschungen."""
     pfad = Path(audit_pfad)
     if not pfad.exists():
         return {"gueltig": True, "eintraege": 0, "fehler": None}
@@ -77,14 +90,14 @@ def pruefe_audit_kette(audit_pfad: str | Path) -> dict[str, Any]:
         try:
             obj = json.loads(zeile)
         except json.JSONDecodeError as err:
-            return {"gueltig": False, "eintraege": idx - 1, "fehler": f"Zeile {idx}: ungueltiges JSON ({err})."}
+            return {"gueltig": False, "eintraege": idx - 1, "fehler": f"Zeile {idx}: ungültiges JSON ({err})."}
         if not isinstance(obj, dict):
             return {"gueltig": False, "eintraege": idx - 1, "fehler": f"Zeile {idx}: kein JSON-Objekt."}
         if obj.get("prev_hash") != erwarteter_prev:
             return {
                 "gueltig": False,
                 "eintraege": idx - 1,
-                "fehler": f"Zeile {idx}: prev_hash stimmt nicht (Kette unterbrochen oder Zeile geloescht).",
+                "fehler": f"Zeile {idx}: prev_hash stimmt nicht (Kette unterbrochen oder Zeile gelöscht).",
             }
         gespeicherter_hash = obj.get("entry_hash")
         ohne_hash = {k: v for k, v in obj.items() if k != "entry_hash"}
@@ -121,7 +134,16 @@ class FreigabeGate:
         self.hmac_secret = hmac_secret
         self.erlaubte_mandanten = erlaubte_mandanten
         self._audit_lock = threading.Lock()
+        self._audit_stand: tuple[str, int] | None = None
+        # Zähler für gebündelte Fehlversuche: global je Ereignisname, nur im Speicher, nach Neustart leer (Senior-Review n5)
+        self._fehlversuche: dict[str, tuple[int | None, int]] = {}
+        self._audit_datei_kennung: tuple[int, int] | None = None
+        self._outbox_lock = threading.Lock()
+        # Der Schreibaufruf ans Zielsystem. Austauschbar für Tests (Zeitüberschreitung, Ablehnung, Absturz).
+        self.ziel_schreiben = self._schreibe_simuliertes_ziel
         self._init_db()
+        self._leere_outbox()  # Abgleich beim Start: was nach einem Absturz in der Outbox liegt, kommt jetzt ins Log
+        self._raeume_nach_neustart()  # ein Aufruf, der beim Absturz lief, ist OUTCOME_UNKNOWN, dann Lese-Abgleich
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -190,6 +212,24 @@ class FreigabeGate:
                     grund TEXT NOT NULL,
                     blocked_at INTEGER NOT NULL
                 );
+
+                -- Fund F4 (17.12.): Outbox für Protokoll-Einträge von Zustandswechseln. Der Eintrag entsteht in derselben
+                -- SQLite-Transaktion wie der Wechsel und wird erst danach ins Audit-Log übertragen. Ein Absturz dazwischen
+                -- lässt ihn hier liegen, der nächste Start (oder der nächste Aufruf) trägt ihn nach.
+                -- OUTCOME_UNKNOWN (17.12.): je Ticket höchstens ein Schreibaufruf ans Zielsystem (PRIMARY KEY).
+                -- Der Eintrag entsteht in der Transaktion, die das Ticket verbraucht, also vor dem Aufruf.
+                CREATE TABLE IF NOT EXISTS dispatches (
+                    proposal_id TEXT PRIMARY KEY,
+                    gesendet_at INTEGER NOT NULL,
+                    zustand_vorher_json TEXT NOT NULL,
+                    final_args_json TEXT NOT NULL,
+                    unklar_seit INTEGER
+                );
+
+                CREATE TABLE IF NOT EXISTS audit_outbox (
+                    outbox_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    eintrag_json TEXT NOT NULL
+                );
                 """
             )
 
@@ -239,18 +279,39 @@ class FreigabeGate:
         details: dict[str, Any],
         jetzt_ts: float | None = None,
     ) -> None:
-        """Haengt einen hash-verketteten Audit-Eintrag als JSONL-Zeile an."""
+        """Hängt einen hash-verketteten Audit-Eintrag als JSONL-Zeile an."""
         with self._audit_lock:
-            prev_hash = "GENESIS"
-            zeilen_vorher: list[str] = []
-            if self.audit_pfad.exists():
-                zeilen = [z for z in self.audit_pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
-                zeilen_vorher = zeilen
-                if zeilen:
-                    try:
-                        prev_hash = str(json.loads(zeilen[-1]).get("entry_hash", "GENESIS"))
-                    except json.JSONDecodeError:
-                        prev_hash = "BROKEN"
+            # Senior-Review W8: Fehlversuche ohne gültiges Token je Ereignis höchstens einmal pro Minute schreiben, Rest zählen
+            if event.endswith(".unauthorized"):
+                jetzt = int(time.time() if jetzt_ts is None else jetzt_ts)
+                letzter, unterdrueckt = self._fehlversuche.get(event, (None, 0))
+                if letzter is not None and jetzt - letzter < 60:
+                    self._fehlversuche[event] = (letzter, unterdrueckt + 1)
+                    return
+                if unterdrueckt:
+                    details = {**details, "zusammengefasst_vorher": unterdrueckt}
+                self._fehlversuche[event] = (jetzt, 0)
+            # Letzter Hash und Anzahl im Speicher (Senior-Review k10): nur beim ersten Eintrag einmal lesen
+            # Senior-Review n2: hat ein anderer Schreiber die Datei verändert, Stand neu einlesen
+            try:
+                st = self.audit_pfad.stat()
+                datei_kennung: tuple[int, int] | None = (st.st_size, st.st_mtime_ns)
+            except FileNotFoundError:
+                datei_kennung = None
+            if self._audit_stand is not None and datei_kennung != self._audit_datei_kennung:
+                self._audit_stand = None
+            if self._audit_stand is None:
+                prev_hash, anzahl = "GENESIS", 0
+                if self.audit_pfad.exists():
+                    zeilen = [z for z in self.audit_pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
+                    anzahl = len(zeilen)
+                    if zeilen:
+                        try:
+                            prev_hash = str(json.loads(zeilen[-1]).get("entry_hash", "GENESIS"))
+                        except json.JSONDecodeError:
+                            prev_hash = "BROKEN"
+                self._audit_stand = (prev_hash, anzahl)
+            prev_hash, anzahl_vorher = self._audit_stand
 
             eintrag = {
                 "ts": int(time.time() if jetzt_ts is None else jetzt_ts),
@@ -264,21 +325,26 @@ class FreigabeGate:
             eintrag["entry_hash"] = _berechne_audit_entry_hash(eintrag)
             with self.audit_pfad.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            self._audit_stand = (eintrag["entry_hash"], anzahl_vorher + 1)
+            st = self.audit_pfad.stat()
+            self._audit_datei_kennung = (st.st_size, st.st_mtime_ns)
             # Anker getrennt vom Log: so faellt auch ein abgeschnittenes Ende auf.
             # Eigene Datei statt SQLite, weil _log_audit oft innerhalb einer offenen Schreib-Transaktion laeuft.
             anker_tmp = self._anker_pfad.with_suffix(".tmp")
             anker_tmp.write_text(
-                json.dumps({"letzter_hash": eintrag["entry_hash"], "anzahl": len(zeilen_vorher) + 1}),
+                json.dumps({"letzter_hash": eintrag["entry_hash"], "anzahl": anzahl_vorher + 1}),
                 encoding="utf-8",
             )
             anker_tmp.replace(self._anker_pfad)
 
     def pruefe_audit_kette(self) -> dict[str, Any]:
-        """Prueft die Hash-Kette des eigenen Audit-Logs und vergleicht ihr Ende mit dem Anker.
+        """Prüft die Hash-Kette des eigenen Audit-Logs und vergleicht ihr Ende mit dem Anker.
 
-        Die Kette allein erkennt geaenderte und geloeschte Zeilen, aber kein abgeschnittenes Ende.
-        Der Anker (eigene Datei neben dem Log) zaehlt mit. Grenze: wer Log und Anker aendern kann, faelscht beides;
-        dagegen hilft nur ein Anker ausserhalb des Servers.
+        Die Kette allein erkennt geänderte und gelöschte Zeilen, aber kein abgeschnittenes Ende.
+        Der Anker (eigene Datei neben dem Log) zählt mit. Grenze: wer Log und Anker ändern kann, fälscht beides;
+        dagegen hilft nur ein Anker außerhalb des Servers.
         """
         with self._audit_lock:
             ergebnis = pruefe_audit_kette(self.audit_pfad)
@@ -286,17 +352,26 @@ class FreigabeGate:
                 return ergebnis
             if not self._anker_pfad.exists():
                 return ergebnis
-            anker = json.loads(self._anker_pfad.read_text(encoding="utf-8"))
+            # Kaputter Anker darf die Prüfung nicht abstürzen lassen (Senior-Review W7)
+            try:
+                anker = json.loads(self._anker_pfad.read_text(encoding="utf-8"))
+                anker_anzahl, anker_hash = int(anker["anzahl"]), str(anker["letzter_hash"])
+            except (OSError, ValueError, KeyError, TypeError):
+                return {"gueltig": False, "eintraege": ergebnis.get("eintraege", 0), "fehler": "Anker-Datei ist unlesbar oder beschädigt."}
             zeilen = []
             if self.audit_pfad.exists():
                 zeilen = [z for z in self.audit_pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
-            letzter = json.loads(zeilen[-1]).get("entry_hash") if zeilen else None
-            if len(zeilen) != int(anker["anzahl"]) or letzter != anker["letzter_hash"]:
-                return {
-                    "gueltig": False,
-                    "eintraege": len(zeilen),
-                    "fehler": f"Ende der Kette fehlt: Anker erwartet {anker['anzahl']} Eintraege, Log hat {len(zeilen)}.",
-                }
+            hashes = [json.loads(z).get("entry_hash") for z in zeilen]
+            if len(zeilen) == anker_anzahl and (hashes[-1] if hashes else None) == anker_hash:
+                return ergebnis
+            if len(zeilen) == anker_anzahl + 1 and len(hashes) >= 2 and hashes[-2] == anker_hash:
+                # Absturz zwischen Log-Zeile und Anker: Kette ist ganz, nur der Anker hinkt um einen Eintrag nach
+                return {**ergebnis, "hinweis": "Anker hinkt um einen Eintrag nach (Schreiben unterbrochen). Kette selbst ist vollständig."}
+            return {
+                "gueltig": False,
+                "eintraege": len(zeilen),
+                "fehler": f"Ende der Kette fehlt: Anker erwartet {anker_anzahl} Einträge, Log hat {len(zeilen)}.",
+            }
             return ergebnis
 
     def lese_audit_log(self) -> list[dict[str, Any]]:
@@ -323,6 +398,8 @@ class FreigabeGate:
         """Liest den aktuellen simulierten Zustand einer Google-Ads-Kampagne aus SQLite."""
         m_id = mandant_id.strip().lower()
         c_id = campaign_id.strip().lower()
+        if not c_id:
+            return {"ziel": None}  # Senior-Review R2
         key = f"{m_id}:{c_id}"
         with self._connect() as conn:
             row = conn.execute(
@@ -343,6 +420,8 @@ class FreigabeGate:
     def _lese_ziel_zustand_in_conn(self, conn: sqlite3.Connection, mandant_id: str, campaign_id: str) -> dict[str, Any]:
         m_id = mandant_id.strip().lower()
         c_id = campaign_id.strip().lower()
+        if not c_id:
+            return {"ziel": None}  # Senior-Review R2: Werkzeug ohne Kampagne hat kein simuliertes Ziel
         row = conn.execute(
             "SELECT state_json FROM target_state WHERE resource_key = ?",
             (f"{m_id}:{c_id}",),
@@ -359,7 +438,7 @@ class FreigabeGate:
         }
 
     def simuliere_externe_aenderung(self, mandant_id: str, campaign_id: str, neues_budget_eur: int) -> dict[str, Any]:
-        """Simuliert einen Kollegen, der ausserhalb des Cockpits direkt in Google Ads aendert (State-Witness-Test)."""
+        """Simuliert einen Kollegen, der außerhalb des Cockpits direkt in Google Ads ändert (State-Witness-Test)."""
         m_id = mandant_id.strip().lower()
         c_id = campaign_id.strip().lower()
         zustand = self.lese_ziel_zustand(m_id, c_id)
@@ -377,7 +456,7 @@ class FreigabeGate:
         return zustand
 
     def _google_ads_validate_only(self, ziel_zustand: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
-        """Simuliert den Google-Ads-Trockenlauf (validate_only=true) inkl. PAUSED-Standard fuer neue Kampagnen."""
+        """Simuliert den Google-Ads-Trockenlauf (validate_only=true) inkl. PAUSED-Standard für neue Kampagnen."""
         alt_budget = int(ziel_zustand.get("daily_budget_eur", 0))
         neu_budget = args.get("daily_budget_eur")
         if not isinstance(neu_budget, int) or isinstance(neu_budget, bool) or neu_budget <= 0:
@@ -396,8 +475,63 @@ class FreigabeGate:
             "neu_budget_eur": neu_budget,
             "aenderung_pct": delta_pct,
             "erzwungener_status": ziel_status,
-            "hinweis": "Neue Kampagnen werden standardmaessig PAUSED angelegt." if ist_neu else "Trockenlauf ohne Regelverstoss bestanden.",
+            "hinweis": "Neue Kampagnen werden standardmäßig PAUSED angelegt." if ist_neu else "Trockenlauf ohne Regelverstoß bestanden.",
         }
+
+    def _vormerken(self, conn: sqlite3.Connection, **eintrag: Any) -> None:
+        """Merkt einen Protokoll-Eintrag in derselben Transaktion wie den Zustandswechsel vor (Fund F4)."""
+        if eintrag.get("jetzt_ts") is None:
+            eintrag["jetzt_ts"] = int(time.time())
+        conn.execute("INSERT INTO audit_outbox (eintrag_json) VALUES (?)", (json.dumps(eintrag, ensure_ascii=False),))
+
+    def _letzte_outbox_id_im_log(self) -> int | None:
+        """outbox_id des letzten Log-Eintrags. Nur der letzte kann nach einem Absturz doppelt sein (schreiben vor löschen)."""
+        if not self.audit_pfad.exists():
+            return None
+        with self.audit_pfad.open("rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 65536))
+            zeilen = [z for z in f.read().decode("utf-8", errors="replace").splitlines() if z.strip()]
+        if not zeilen:
+            return None
+        try:
+            wert = json.loads(zeilen[-1]).get("outbox_id")
+        except json.JSONDecodeError:
+            return None
+        return int(wert) if isinstance(wert, int) else None
+
+    def _leere_outbox(self) -> int:
+        """Überträgt vorgemerkte Einträge in Reihenfolge ins Audit-Log und löscht sie danach. Gibt die Anzahl zurück."""
+        with self._outbox_lock:
+            conn = sqlite3.connect(self.db_pfad, timeout=10.0)
+            conn.row_factory = sqlite3.Row
+            try:
+                zeilen = conn.execute("SELECT outbox_id, eintrag_json FROM audit_outbox ORDER BY outbox_id").fetchall()
+                schon_im_log = self._letzte_outbox_id_im_log() if zeilen else None
+                for z in zeilen:
+                    oid = int(z["outbox_id"])
+                    if oid != schon_im_log:
+                        e = json.loads(z["eintrag_json"])
+                        self._log_audit(
+                            event=e["event"], status_code=e["status_code"], akteur_rolle=e["akteur_rolle"],
+                            akteur_id=e["akteur_id"], details={**e["details"], "outbox_id": oid}, jetzt_ts=e["jetzt_ts"],
+                        )
+                    conn.execute("DELETE FROM audit_outbox WHERE outbox_id = ?", (oid,))
+                    conn.commit()
+                return len(zeilen)
+            finally:
+                conn.close()
+
+    @staticmethod
+    def _sperrgrund_in_conn(conn: sqlite3.Connection, vorschlag_id: str, payload_hash: str) -> str | None:
+        """Eine Ablehnung gilt immer (Ole 17.12.): beim Anlegen, beim Freigeben (auch mit Edit, auf den endgültigen Inhalt)
+        und beim Ausführen, auch gegen eine frühere Freigabe desselben Inhalts. Liefert den Grund oder None.
+        Wird innerhalb der Transaktion des Zustandswechsels aufgerufen, damit zwischen Prüfung und Schreiben keine Ablehnung durchrutscht."""
+        if conn.execute("SELECT 1 FROM blocked_ids WHERE vorschlag_id = ?", (vorschlag_id,)).fetchone():
+            return f"Vorschlag '{vorschlag_id}' wurde abgelehnt und ist dauerhaft gesperrt."
+        if conn.execute("SELECT 1 FROM blocked_hashes WHERE payload_hash = ?", (payload_hash,)).fetchone():
+            return "Ein Vorschlag mit genau diesem Inhalt wurde abgelehnt. Die Ablehnung gilt auch hier."
+        return None
 
     def erstelle_proposal(
         self,
@@ -406,7 +540,7 @@ class FreigabeGate:
         *,
         jetzt_ts: float | None = None,
     ) -> tuple[int, dict[str, Any]]:
-        """POST /v1/proposals — Prueft Sperre, Server-Risiko und Dry-Run, liefert DENY / AUTO_APPROVED / PENDING_APPROVAL."""
+        """POST /v1/proposals — Prüft Sperre, Server-Risiko und Dry-Run, liefert DENY / AUTO_APPROVED / PENDING_APPROVAL."""
         akteur = self.identifiziere_akteur(token)
         if not akteur:
             self._log_audit(
@@ -414,10 +548,10 @@ class FreigabeGate:
                 status_code=401,
                 akteur_rolle="unbekannt",
                 akteur_id="unbekannt",
-                details={"grund": "Ungueltiges oder fehlendes API-Token."},
+                details={"grund": "Ungültiges oder fehlendes API-Token."},
                 jetzt_ts=jetzt_ts,
             )
-            return 401, {"error": "unauthorized", "grund": "Gueltiges API-Token erforderlich."}
+            return 401, {"error": "unauthorized", "grund": "Gültiges API-Token erforderlich."}
 
         rolle, akteur_id = akteur
         now = int(time.time() if jetzt_ts is None else jetzt_ts)
@@ -427,10 +561,10 @@ class FreigabeGate:
                 status_code=403,
                 akteur_rolle=rolle,
                 akteur_id=akteur_id,
-                details={"grund": "Nur Agenten duerfen Vorschlaege einreichen."},
+                details={"grund": "Nur Agenten dürfen Vorschläge einreichen."},
                 jetzt_ts=now,
             )
-            return 403, {"error": "forbidden", "grund": "Nur Agenten duerfen Vorschlaege einreichen."}
+            return 403, {"error": "forbidden", "grund": "Nur Agenten dürfen Vorschläge einreichen."}
 
         mandant_id = str(daten.get("mandant_id", "")).strip().lower()
         tool_name = str(daten.get("tool_name", "")).strip().lower()
@@ -440,7 +574,7 @@ class FreigabeGate:
         risiko_faktoren = daten.get("risiko_faktoren")
         frist_sek, ttl_fehler = _pruefe_ttl_sekunden(daten, "proposal_ttl_seconds", 3600)
         if ttl_fehler or frist_sek is None:
-            grund = ttl_fehler or "Ungueltige proposal_ttl_seconds."
+            grund = ttl_fehler or "Ungültige proposal_ttl_seconds."
             self._log_audit(
                 event="proposal.rejected_bad_request",
                 status_code=400,
@@ -463,14 +597,23 @@ class FreigabeGate:
             )
             return 400, {"error": "bad_request", "grund": grund}
 
-        args = dict(raw_args)
-        if "campaign_id" in args and isinstance(args["campaign_id"], str):
-            args["campaign_id"] = args["campaign_id"].strip().lower()
+        args, schema_fehler = pruefe_werkzeug_args(tool_name, raw_args)
+        if schema_fehler or args is None:
+            grund = f"Ungültige Argumente: {schema_fehler}"
+            self._log_audit(
+                event="proposal.rejected_bad_request",
+                status_code=400,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"vorschlag_id": vorschlag_id, "grund": grund},
+                jetzt_ts=now,
+            )
+            return 400, {"error": "bad_request", "grund": grund}
 
         try:
             inhalt_hash = erzeuge_payload_hash(mandant_id, tool_name, args)
         except ValueError as err:
-            grund = f"Ungueltige Argumente: {err}"
+            grund = f"Ungültige Argumente: {err}"
             self._log_audit(
                 event="proposal.rejected_bad_request",
                 status_code=400,
@@ -507,7 +650,7 @@ class FreigabeGate:
                     json.loads(vorhanden["args_json"]),
                 )
                 if not hmac.compare_digest(vorhanden_hash, inhalt_hash):
-                    grund_konflikt = "idempotency_key wurde bereits fuer einen inhaltlich anderen Vorschlag verwendet."
+                    grund_konflikt = "idempotency_key wurde bereits für einen inhaltlich anderen Vorschlag verwendet."
                     self._log_audit(
                         event="proposal.idempotency_conflict",
                         status_code=409,
@@ -559,6 +702,24 @@ class FreigabeGate:
                     "grund": grund_text,
                 }
 
+            # OUTCOME_UNKNOWN (17.12.): solange derselbe Inhalt unklar ist, läuft oder bei einem Menschen liegt,
+            # kommt kein neuer Vorschlag. Erst RECONCILED_NOT_EXECUTED gibt den Weg für ein neues Ticket frei.
+            for r in conn.execute(
+                "SELECT proposal_id, args_json FROM proposals WHERE status IN ('EXECUTING', 'OUTCOME_UNKNOWN', 'ESCALATED_MANUAL') "
+                "AND mandant_id = ? AND tool_name = ?", (mandant_id, tool_name),
+            ).fetchall():
+                if erzeuge_payload_hash(mandant_id, tool_name, json.loads(r["args_json"])) == inhalt_hash:
+                    self._log_audit(
+                        event="proposal.denied_outcome_unknown",
+                        status_code=409,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={"vorschlag_id": vorschlag_id, "offen": r["proposal_id"], "grund": "Gleicher Inhalt mit unklarem Ergebnis."},
+                        jetzt_ts=now,
+                    )
+                    return 409, {"outcome": "DENY", "code": "ausfuehrung_unklar",
+                                 "grund": f"Derselbe Inhalt ({r['proposal_id']}) hat ein unklares Ergebnis. Erst nach dem Abgleich kommt ein neuer Vorschlag."}
+
         # 3. Risiko serverseitig aus Werkzeugnamen ableiten (Agent darf nur hochstufen, nie herunterstufen!)
         server_faktoren = bestimme_server_risikofaktoren(
             tool_name,
@@ -567,7 +728,7 @@ class FreigabeGate:
         risiko = bewerte_risiko(server_faktoren)
 
         # 4. Ausgangszustand lesen, 12h-Google-Ads-Cooldown & Dry-Run (validate_only) pruefen
-        campaign_id = str(args.get("campaign_id", "skiurlaub-tirol"))
+        campaign_id = str(args.get("campaign_id", ""))
         ziel_zustand = self.lese_ziel_zustand(mandant_id, campaign_id)
 
         if tool_name == "google_ads.set_budget":
@@ -610,26 +771,26 @@ class FreigabeGate:
             self._speichere_proposal(
                 proposal_id, idempotency_key, vorschlag_id, mandant_id, akteur_id, tool_name,
                 args, risiko, dry_run, witness_hash, outcome, now, proposal_expires_at,
+                protokoll={
+                    "event": "proposal.created",
+                    "status_code": 200 if outcome == "AUTO_APPROVED" else 202,
+                    "akteur_rolle": rolle,
+                    "akteur_id": akteur_id,
+                    "details": {
+                        "proposal_id": proposal_id,
+                        "mandant_id": mandant_id,
+                        "tool_name": tool_name,
+                        "stufe": risiko["stufe"],
+                        "outcome": outcome,
+                    },
+                    "jetzt_ts": now,
+                },
             )
         except sqlite3.IntegrityError:
             # Ein paralleler Aufruf mit demselben idempotency_key war schneller.
             # Erneut einreichen: jetzt greift der Idempotenz-Check oben (dedupliziert oder 409).
             return self.erstelle_proposal(token, daten, jetzt_ts=jetzt_ts)
-
-        self._log_audit(
-            event="proposal.created",
-            status_code=200 if outcome == "AUTO_APPROVED" else 202,
-            akteur_rolle=rolle,
-            akteur_id=akteur_id,
-            details={
-                "proposal_id": proposal_id,
-                "mandant_id": mandant_id,
-                "tool_name": tool_name,
-                "stufe": risiko["stufe"],
-                "outcome": outcome,
-            },
-            jetzt_ts=now,
-        )
+        self._leere_outbox()
 
         return (200 if outcome == "AUTO_APPROVED" else 202), {
             "outcome": outcome,
@@ -656,6 +817,7 @@ class FreigabeGate:
         outcome: str,
         now: int,
         proposal_expires_at: int,
+        protokoll: dict[str, Any] | None = None,
     ) -> None:
         """Schreibt einen neuen Vorschlag. UNIQUE(idempotency_key) wirft bei parallelem Doppel IntegrityError."""
         with self._connect() as conn:
@@ -684,6 +846,8 @@ class FreigabeGate:
                     proposal_expires_at,
                 ),
             )
+            if protokoll:
+                self._vormerken(conn, **protokoll)
 
     def entscheide_proposal(
         self,
@@ -702,10 +866,10 @@ class FreigabeGate:
                 status_code=401,
                 akteur_rolle="unbekannt",
                 akteur_id="unbekannt",
-                details={"proposal_id": proposal_id, "grund": "Ungueltiges oder fehlendes Reviewer-Token."},
+                details={"proposal_id": proposal_id, "grund": "Ungültiges oder fehlendes Reviewer-Token."},
                 jetzt_ts=now,
             )
-            return 401, {"error": "unauthorized", "grund": "Gueltiges Reviewer-Token erforderlich."}
+            return 401, {"error": "unauthorized", "grund": "Gültiges Reviewer-Token erforderlich."}
 
         rolle, akteur_id = akteur
 
@@ -716,12 +880,12 @@ class FreigabeGate:
                 status_code=403,
                 akteur_rolle=rolle,
                 akteur_id=akteur_id,
-                details={"proposal_id": proposal_id, "grund": "Agent darf eigene Vorschlaege nicht freigeben."},
+                details={"proposal_id": proposal_id, "grund": "Agent darf eigene Vorschläge nicht freigeben."},
                 jetzt_ts=now,
             )
             return 403, {
                 "error": "self_approval_forbidden",
-                "grund": "Selbstfreigabe verboten. Nur authentifizierte Reviewer duerfen entscheiden.",
+                "grund": "Selbstfreigabe verboten. Nur authentifizierte Reviewer dürfen entscheiden.",
             }
 
         with self._connect() as conn:
@@ -737,7 +901,13 @@ class FreigabeGate:
                 )
                 return 404, {"error": "not_found", "grund": f"Proposal '{proposal_id}' nicht gefunden."}
 
-            if prop["status"] != "PENDING_APPROVAL":
+            entscheidung = str(daten.get("decision", "")).strip().lower()
+            # Fund F6 (17.12.): eine Ablehnung zählt auch nach Fristende und sperrt den Inhalt. Freigeben bleibt dann 410.
+            # Abgelaufen heißt hier: Frist vorbei, noch nie entschieden (kein Eintrag in approvals).
+            ablehnen_nach_frist = entscheidung == "reject" and (
+                now > int(prop["proposal_expires_at"]) or prop["status"] == "EXPIRED"
+            ) and not conn.execute("SELECT 1 FROM approvals WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            if prop["status"] != "PENDING_APPROVAL" and not (ablehnen_nach_frist and prop["status"] == "EXPIRED"):
                 self._log_audit(
                     event="decision.already_decided",
                     status_code=409,
@@ -748,10 +918,11 @@ class FreigabeGate:
                 )
                 return 409, {"error": "already_decided", "grund": f"Proposal steht bereits auf Status '{prop['status']}'."}
 
-            # Proposal-Frist pruefen (Fail-Closed -> 410 GONE)
-            if now > int(prop["proposal_expires_at"]):
+            # Proposal-Frist pruefen (Fail-Closed -> 410 GONE), außer für eine Ablehnung (F6)
+            if now > int(prop["proposal_expires_at"]) and not ablehnen_nach_frist:
                 conn.execute("UPDATE proposals SET status = 'EXPIRED' WHERE proposal_id = ?", (proposal_id,))
-                self._log_audit(
+                self._vormerken(  # F4: Eintrag in derselben Transaktion wie der Wechsel
+                    conn,
                     event="decision.proposal_expired",
                     status_code=410,
                     akteur_rolle=rolle,
@@ -759,14 +930,27 @@ class FreigabeGate:
                     details={"proposal_id": proposal_id, "grund": "Proposal-Frist abgelaufen."},
                     jetzt_ts=now,
                 )
+                conn.commit()
+                self._leere_outbox()
                 return 410, {"error": "proposal_expired", "grund": "Proposal ist abgelaufen (Fail-Closed)."}
 
-            entscheidung = str(daten.get("decision", "")).strip().lower()
             notiz = str(daten.get("notiz", "")).strip()
             original_args = json.loads(prop["args_json"])
 
             if entscheidung == "reject":
-                conn.execute("UPDATE proposals SET status = 'REJECTED' WHERE proposal_id = ?", (proposal_id,))
+                if conn.execute(
+                    "UPDATE proposals SET status = 'REJECTED' WHERE proposal_id = ? AND status IN ('PENDING_APPROVAL', 'EXPIRED')", (proposal_id,)
+                ).rowcount != 1:
+                    # Zweiter paralleler Klick (zwei Tabs): sauber 409 mit Audit statt IntegrityError (Senior-Review W2)
+                    self._log_audit(
+                        event="decision.already_decided",
+                        status_code=409,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={"proposal_id": proposal_id, "grund": "Parallel bereits entschieden."},
+                        jetzt_ts=now,
+                    )
+                    return 409, {"error": "already_decided", "grund": "Vorschlag wurde gerade parallel entschieden."}
                 conn.execute(
                     """
                     INSERT INTO approvals (proposal_id, status, entscheidung, notiz, final_args_json, ticket_json, decided_by, decided_at)
@@ -783,7 +967,8 @@ class FreigabeGate:
                     "INSERT OR REPLACE INTO blocked_hashes (payload_hash, vorschlag_id, grund, blocked_at) VALUES (?, ?, ?, ?)",
                     (rejected_hash, prop["vorschlag_id"], notiz or "Abgelehnt durch Reviewer.", now),
                 )
-                self._log_audit(
+                self._vormerken(  # F4: Eintrag in derselben Transaktion wie Ablehnung und Sperre
+                    conn,
                     event="decision.rejected",
                     status_code=200,
                     akteur_rolle=rolle,
@@ -796,6 +981,8 @@ class FreigabeGate:
                     },
                     jetzt_ts=now,
                 )
+                conn.commit()
+                self._leere_outbox()
                 return 200, {
                     "status": "REJECTED",
                     "proposal_id": proposal_id,
@@ -844,12 +1031,14 @@ class FreigabeGate:
                     )
                     return 400, {"error": "bad_request", "grund": grund}
                 final_args.update(edited_args)
-                if "campaign_id" in final_args and isinstance(final_args["campaign_id"], str):
-                    final_args["campaign_id"] = final_args["campaign_id"].strip().lower()
                 try:
+                    geprueft, schema_fehler = pruefe_werkzeug_args(prop["tool_name"], final_args)
+                    if schema_fehler or geprueft is None:
+                        raise ValueError(schema_fehler)
+                    final_args = geprueft
                     erzeuge_payload_hash(prop["mandant_id"], prop["tool_name"], final_args)
                 except ValueError as err:
-                    grund = f"Ungueltige edited_args: {err}"
+                    grund = f"Ungültige edited_args: {err}"
                     self._log_audit(
                         event="decision.rejected_bad_request",
                         status_code=400,
@@ -861,11 +1050,11 @@ class FreigabeGate:
                     return 400, {"error": "bad_request", "grund": grund}
                 wurde_editiert = True
 
-            campaign_id = str(final_args.get("campaign_id", "skiurlaub-tirol")).strip().lower()
+            campaign_id = str(final_args.get("campaign_id", "")).strip().lower()
             aktueller_zustand = self._lese_ziel_zustand_in_conn(conn, prop["mandant_id"], campaign_id)
 
             # Prueft State-Witness gegen gespeicherten Ausgangszustand (falls Zielsystem vor Reviewer-Klick geaendert wurde)
-            if not wurde_editiert or campaign_id == str(original_args.get("campaign_id", "skiurlaub-tirol")).strip().lower():
+            if not wurde_editiert or campaign_id == str(original_args.get("campaign_id", "")).strip().lower():
                 aktueller_witness = erzeuge_state_witness(aktueller_zustand)
                 if not hmac.compare_digest(aktueller_witness, str(prop["state_witness_hash"])):
                     self._log_audit(
@@ -873,12 +1062,12 @@ class FreigabeGate:
                         status_code=409,
                         akteur_rolle=rolle,
                         akteur_id=akteur_id,
-                        details={"proposal_id": proposal_id, "grund": "Zielsystem wurde vor der Freigabe extern geaendert."},
+                        details={"proposal_id": proposal_id, "grund": "Zielsystem wurde vor der Freigabe extern geändert."},
                         jetzt_ts=now,
                     )
                     return 409, {
                         "error": "agent.precondition_failed",
-                        "grund": "Zielzustand hat sich seit dem Vorschlag geaendert. Bitte Vorschlag mit aktuellen Zahlen neu einreichen.",
+                        "grund": "Zielzustand hat sich seit dem Vorschlag geändert. Bitte Vorschlag mit aktuellen Zahlen neu einreichen.",
                     }
 
             # Bei Edit muessen Cooldown und validate_only erneut geprueft werden
@@ -911,7 +1100,7 @@ class FreigabeGate:
 
             ticket_ttl, ticket_ttl_fehler = _pruefe_ttl_sekunden(daten, "ticket_ttl_seconds", 300)
             if ticket_ttl_fehler or ticket_ttl is None:
-                grund = ticket_ttl_fehler or "Ungueltige ticket_ttl_seconds."
+                grund = ticket_ttl_fehler or "Ungültige ticket_ttl_seconds."
                 self._log_audit(
                     event="decision.rejected_bad_request",
                     status_code=400,
@@ -935,7 +1124,33 @@ class FreigabeGate:
                 jetzt_ts=now,
             )
 
-            conn.execute("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?", (proposal_id,))
+            if conn.execute(
+                "UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ? AND status = 'PENDING_APPROVAL'", (proposal_id,)
+            ).rowcount != 1:
+                # Zweiter paralleler Klick (zwei Tabs): sauber 409 mit Audit statt IntegrityError (Senior-Review W2)
+                self._log_audit(
+                    event="decision.already_decided",
+                    status_code=409,
+                    akteur_rolle=rolle,
+                    akteur_id=akteur_id,
+                    details={"proposal_id": proposal_id, "grund": "Parallel bereits entschieden."},
+                    jetzt_ts=now,
+                )
+                return 409, {"error": "already_decided", "grund": "Vorschlag wurde gerade parallel entschieden."}
+            # Sperre gegen den endgültigen Inhalt, in derselben Schreib-Transaktion wie der Statuswechsel (fail-closed, I3a und F5)
+            final_hash = erzeuge_payload_hash(prop["mandant_id"], prop["tool_name"], final_args)
+            sperrgrund = self._sperrgrund_in_conn(conn, prop["vorschlag_id"], final_hash)
+            if sperrgrund:
+                conn.rollback()
+                self._log_audit(
+                    event="decision.denied_blocked",
+                    status_code=403,
+                    akteur_rolle=rolle,
+                    akteur_id=akteur_id,
+                    details={"proposal_id": proposal_id, "vorschlag_id": prop["vorschlag_id"], "payload_hash": final_hash, "grund": sperrgrund},
+                    jetzt_ts=now,
+                )
+                return 403, {"error": "content_blocked", "grund": sperrgrund}
             conn.execute(
                 """
                 INSERT INTO approvals (proposal_id, status, entscheidung, notiz, final_args_json, ticket_json, decided_by, decided_at)
@@ -951,26 +1166,75 @@ class FreigabeGate:
                     now,
                 ),
             )
+            self._vormerken(  # F4: Eintrag in derselben Transaktion wie die Freigabe
+                conn,
+                event="decision.approved_with_edit" if wurde_editiert else "decision.approved",
+                status_code=200,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={
+                    "proposal_id": proposal_id,
+                    "editiert": wurde_editiert,
+                    "payload_hash": ticket["payload_hash"],
+                    "ticket_expires_at": ticket["ticket_expires_at"],
+                },
+                jetzt_ts=now,
+            )
 
-        self._log_audit(
-            event="decision.approved_with_edit" if wurde_editiert else "decision.approved",
-            status_code=200,
-            akteur_rolle=rolle,
-            akteur_id=akteur_id,
-            details={
-                "proposal_id": proposal_id,
-                "editiert": wurde_editiert,
-                "payload_hash": ticket["payload_hash"],
-                "ticket_expires_at": ticket["ticket_expires_at"],
-            },
-            jetzt_ts=now,
-        )
+        self._leere_outbox()
         return 200, {
             "status": "APPROVED",
             "editiert": wurde_editiert,
             "final_args": final_args,
             "ticket": ticket,
         }
+
+    def verwerfe_abgelaufene_freigaben(
+        self,
+        *,
+        jetzt_ts: float | None = None,
+        nur_id: str | None = None,
+        sofort: bool = False,
+        akteur: tuple[str, str] | None = None,
+    ) -> list[str]:
+        """Senior-Review R3: Freigaben, deren Ticket abgelaufen ist (oder die der Reviewer verwirft) und die nie ausgeführt wurden, auf EXPIRED setzen.
+
+        Fund F2 (17.12.): verwirft ein Mensch (akteur gesetzt), steht er mit Grund "verworfen" im Protokoll, nicht system/gate."""
+        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        verworfen: list[str] = []
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT a.proposal_id, a.ticket_json FROM approvals a JOIN proposals p ON p.proposal_id = a.proposal_id "
+                "WHERE a.status = 'APPROVED' AND p.status = 'APPROVED'"
+            ).fetchall()
+            for r in rows:
+                try:
+                    ablauf = int(json.loads(r["ticket_json"] or "{}").get("ticket_expires_at", 0))
+                except (ValueError, TypeError):
+                    ablauf = 0
+                if nur_id is not None and r["proposal_id"] != nur_id:
+                    continue
+                if now <= ablauf and not sofort:
+                    continue
+                cur = conn.execute("UPDATE approvals SET status = 'EXPIRED' WHERE proposal_id = ? AND status = 'APPROVED'", (r["proposal_id"],))
+                if cur.rowcount == 1:
+                    conn.execute("UPDATE proposals SET status = 'EXPIRED' WHERE proposal_id = ? AND status = 'APPROVED'", (r["proposal_id"],))
+                    verworfen.append(str(r["proposal_id"]))
+                    self._vormerken(  # F4: Eintrag in derselben Transaktion wie das Verwerfen
+                        conn,
+                        event="approval.expired_unexecuted",
+                        status_code=410,
+                        akteur_rolle=akteur[0] if akteur else "system",
+                        akteur_id=akteur[1] if akteur else "gate",
+                        details={
+                            "proposal_id": str(r["proposal_id"]),
+                            "grund": "Vom Reviewer verworfen, nie ausgeführt. Bitte neu vorschlagen." if akteur
+                            else "Freigabe nie ausgeführt, Ticket abgelaufen. Bitte neu vorschlagen.",
+                        },
+                        jetzt_ts=now,
+                    )
+        self._leere_outbox()
+        return verworfen
 
     def fuehre_aus(
         self,
@@ -988,10 +1252,10 @@ class FreigabeGate:
                 status_code=401,
                 akteur_rolle="unbekannt",
                 akteur_id="unbekannt",
-                details={"grund": "Ungueltiges oder fehlendes API-Token bei /v1/execute."},
+                details={"grund": "Ungültiges oder fehlendes API-Token bei /v1/execute."},
                 jetzt_ts=now,
             )
-            return 401, {"error": "unauthorized", "grund": "Gueltiges API-Token fuer /v1/execute erforderlich."}
+            return 401, {"error": "unauthorized", "grund": "Gültiges API-Token für /v1/execute erforderlich."}
 
         rolle, akteur_id = akteur
         ticket = daten.get("ticket")
@@ -1010,13 +1274,13 @@ class FreigabeGate:
             )
             return 403, {
                 "error": "approval_required",
-                "grund": "Schreibaufruf ohne gueltiges HMAC-Freigabe-Siegel hart blockiert (403).",
+                "grund": "Schreibaufruf ohne gültiges HMAC-Freigabe-Siegel hart blockiert (403).",
             }
 
         args = dict(raw_args)
         if "campaign_id" in args and isinstance(args["campaign_id"], str):
             args["campaign_id"] = args["campaign_id"].strip().lower()
-        campaign_id = str(args.get("campaign_id", "skiurlaub-tirol")).strip().lower()
+        campaign_id = str(args.get("campaign_id", "")).strip().lower()
 
         # Eine einzige BEGIN-IMMEDIATE-Transaktion schliesst das TOCTOU-Fenster in der Demo (weil das Zielsystem in derselben SQLite-DB simuliert ist)
         conn = sqlite3.connect(self.db_pfad, timeout=10.0, isolation_level=None)
@@ -1074,6 +1338,21 @@ class FreigabeGate:
                 return check["status_code"], {"error": check["code"], "grund": check["grund"]}
 
             proposal_id = str(ticket["proposal_id"])
+            # Sperre auch gegen ein schon ausgestelltes Ticket (I3b): wurde der Inhalt nach der Freigabe abgelehnt, wird nichts geschrieben
+            vorschlag_zeile = conn.execute("SELECT vorschlag_id FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            ausfuehr_hash = erzeuge_payload_hash(mandant_id, tool_name, args)
+            sperrgrund = self._sperrgrund_in_conn(conn, str(vorschlag_zeile["vorschlag_id"]) if vorschlag_zeile else "", ausfuehr_hash)
+            if sperrgrund:
+                conn.execute("ROLLBACK")
+                self._log_audit(
+                    event="execute.blocked_content",
+                    status_code=403,
+                    akteur_rolle=rolle,
+                    akteur_id=akteur_id,
+                    details={"proposal_id": proposal_id, "payload_hash": ausfuehr_hash, "grund": sperrgrund},
+                    jetzt_ts=now,
+                )
+                return 403, {"error": "content_blocked", "grund": sperrgrund}
             cursor = conn.execute(
                 """
                 UPDATE approvals
@@ -1097,46 +1376,181 @@ class FreigabeGate:
                     "grund": "Freigabe-Ticket wurde bereits einmalig verbraucht (Replay geblockt).",
                 }
 
-            neuer_zustand = dict(aktueller_zustand)
-            if tool_name == "google_ads.set_budget":
-                neuer_zustand["daily_budget_eur"] = int(args["daily_budget_eur"])
-                neuer_zustand["last_budget_change_at"] = now
-                if neuer_zustand.get("campaign_status") == "NEW":
-                    neuer_zustand["campaign_status"] = "PAUSED"
-            key = f"{mandant_id}:{campaign_id}"
+            # Kein zweiter Aufruf mit gleichem Inhalt, solange ein anderer Vorgang dieses Inhalts unklar ist (gefunden von modell_gate.py,
+            # I_UNKLAR: zwei Geschwister sind freigegeben, der erste wird OUTCOME_UNKNOWN, der zweite sendet sonst noch einmal)
+            for r in conn.execute(
+                "SELECT proposal_id, args_json FROM proposals WHERE status IN ('EXECUTING', 'OUTCOME_UNKNOWN', 'ESCALATED_MANUAL') "
+                "AND mandant_id = ? AND tool_name = ? AND proposal_id != ?", (mandant_id, tool_name, proposal_id),
+            ).fetchall():
+                if erzeuge_payload_hash(mandant_id, tool_name, json.loads(r["args_json"])) == ausfuehr_hash:
+                    conn.execute("ROLLBACK")
+                    self._log_audit(
+                        event="execute.blocked_outcome_unknown",
+                        status_code=409,
+                        akteur_rolle=rolle,
+                        akteur_id=akteur_id,
+                        details={"proposal_id": proposal_id, "offen": r["proposal_id"], "grund": "Gleicher Inhalt mit unklarem Ergebnis."},
+                        jetzt_ts=now,
+                    )
+                    return 409, {"error": "ausfuehrung_unklar", "grund": f"Derselbe Inhalt ({r['proposal_id']}) hat ein unklares Ergebnis. Erst der Abgleich gibt den Weg frei."}
+            # OUTCOME_UNKNOWN (17.12.): das Ticket ist verbraucht, der Aufruf ist vermerkt, und erst nach diesem Commit
+            # geht der Schreibaufruf raus. Ein zweiter Aufruf mit demselben Ticket ist damit ausgeschlossen (dispatches, PRIMARY KEY).
             conn.execute(
-                """
-                INSERT INTO target_state (resource_key, mandant_id, state_json, updated_at)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(resource_key) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at
-                """,
-                (key, mandant_id, json.dumps(neuer_zustand), now),
+                "INSERT INTO dispatches (proposal_id, gesendet_at, zustand_vorher_json, final_args_json) VALUES (?, ?, ?, ?)",
+                (proposal_id, now, json.dumps(aktueller_zustand), json.dumps(args)),
             )
-            conn.execute("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?", (proposal_id,))
+            conn.execute("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?", (proposal_id,))
+            self._vormerken(
+                conn,
+                event="execute.dispatched",
+                status_code=202,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"proposal_id": proposal_id, "tool_name": tool_name, "payload_hash": erzeuge_payload_hash(mandant_id, tool_name, args)},
+                jetzt_ts=now,
+            )
             conn.execute("COMMIT")
         except Exception:
-            conn.execute("ROLLBACK")
+            if conn.in_transaction:  # Senior-Review k1: ROLLBACK ohne Transaktion verdeckt sonst den echten Fehler
+                conn.execute("ROLLBACK")
             raise
         finally:
             conn.close()
+        self._leere_outbox()
 
-        self._log_audit(
-            event="execute.succeeded",
-            status_code=200,
-            akteur_rolle=rolle,
-            akteur_id=akteur_id,
-            details={
-                "proposal_id": proposal_id,
-                "mandant_id": mandant_id,
-                "tool_name": tool_name,
-                "payload_hash": erzeuge_payload_hash(mandant_id, tool_name, args),
-                "neuer_zustand": neuer_zustand,
-            },
-            jetzt_ts=now,
-        )
+        # Genau ein Schreibaufruf. Kein stiller Neuversuch, egal was passiert.
+        try:
+            neuer_zustand = self.ziel_schreiben(
+                mandant_id=mandant_id, tool_name=tool_name, args=args, campaign_id=campaign_id,
+                zustand_vorher=aktueller_zustand, proposal_id=proposal_id, jetzt_ts=now,
+            )
+        except ZielAbgelehnt as err:
+            self._setze_ergebnis(proposal_id, "FAILED_DEFINITE", "execute.failed_definite", 409, rolle, akteur_id,
+                                 {"grund": f"Zielsystem hat abgelehnt, nichts geändert: {err}"}, now)
+            return 409, {"error": "target_rejected", "status": "FAILED_DEFINITE", "proposal_id": proposal_id,
+                         "grund": f"Zielsystem hat abgelehnt, nichts geändert: {err}. Korrektur braucht einen neuen Vorschlag."}
+        except Exception as err:  # Zeitüberschreitung, Abbruch, 5xx, alles Unbekannte: fail-closed als OUTCOME_UNKNOWN
+            self._setze_ergebnis(proposal_id, "OUTCOME_UNKNOWN", "execute.outcome_unknown", 504, rolle, akteur_id,
+                                 {"grund": f"Ergebnis unbekannt ({type(err).__name__}). Kein Neuversuch, Lese-Abgleich folgt."}, now,
+                                 unklar_seit=now)
+            return 504, {"error": "outcome_unknown", "status": "OUTCOME_UNKNOWN", "proposal_id": proposal_id,
+                         "grund": "Ob die Änderung angekommen ist, ist offen. Es gibt keinen Neuversuch. Der Lese-Abgleich klärt es."}
+
+        self._setze_ergebnis(proposal_id, "EXECUTED", "execute.succeeded", 200, rolle, akteur_id, {
+            "mandant_id": mandant_id,
+            "tool_name": tool_name,
+            "payload_hash": erzeuge_payload_hash(mandant_id, tool_name, args),
+            "neuer_zustand": neuer_zustand,
+        }, now)
         return 200, {
             "status": "EXECUTED",
             "proposal_id": proposal_id,
             "neuer_zustand": neuer_zustand,
             "ticket_verbraucht": True,
         }
+
+    def _setze_ergebnis(self, proposal_id: str, status: str, event: str, code: int, rolle: str, akteur_id: str,
+                        details: dict[str, Any], now: int, *, unklar_seit: int | None = None) -> None:
+        """Ergebnis eines Aufrufs festhalten: Status und Protokoll in einer Transaktion (Outbox)."""
+        with self._connect() as conn:
+            conn.execute("UPDATE proposals SET status = ? WHERE proposal_id = ?", (status, proposal_id))
+            if unklar_seit is not None:
+                conn.execute("UPDATE dispatches SET unklar_seit = COALESCE(unklar_seit, ?) WHERE proposal_id = ?", (unklar_seit, proposal_id))
+            self._vormerken(conn, event=event, status_code=code, akteur_rolle=rolle, akteur_id=akteur_id,
+                            details={"proposal_id": proposal_id, **details}, jetzt_ts=now)
+        self._leere_outbox()
+
+    def _schreibe_simuliertes_ziel(self, *, mandant_id: str, tool_name: str, args: dict[str, Any], campaign_id: str,
+                                   zustand_vorher: dict[str, Any], proposal_id: str, jetzt_ts: int) -> dict[str, Any]:
+        """Der Schreibaufruf ans simulierte Zielsystem (eigene Transaktion, wie ein externer Aufruf).
+        Hat sich das Ziel seit der Ticket-Prüfung geändert, lehnt es eindeutig ab (Senior-Review W4: fester Dispatcher)."""
+        if tool_name not in ("google_ads.set_budget", "google_ads.pause_campaign"):
+            return {"simuliert": False, "hinweis": "Für dieses Werkzeug gibt es kein simuliertes Zielsystem. Nur protokolliert."}
+        conn = sqlite3.connect(self.db_pfad, timeout=10.0, isolation_level=None)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            jetzt = self._lese_ziel_zustand_in_conn(conn, mandant_id, campaign_id)
+            if erzeuge_state_witness(jetzt) != erzeuge_state_witness(zustand_vorher):
+                conn.execute("ROLLBACK")
+                raise ZielAbgelehnt("Zielzustand hat sich seit der Prüfung geändert")
+            neuer_zustand = dict(jetzt)
+            if tool_name == "google_ads.set_budget":
+                neuer_zustand["daily_budget_eur"] = int(args["daily_budget_eur"])
+                neuer_zustand["last_budget_change_at"] = jetzt_ts
+                if neuer_zustand.get("campaign_status") == "NEW":
+                    neuer_zustand["campaign_status"] = "PAUSED"
+            else:
+                neuer_zustand["campaign_status"] = "PAUSED"
+            conn.execute(
+                """
+                INSERT INTO target_state (resource_key, mandant_id, state_json, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(resource_key) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at
+                """,
+                (f"{mandant_id}:{campaign_id}", mandant_id, json.dumps(neuer_zustand), jetzt_ts),
+            )
+            conn.execute("COMMIT")
+            return neuer_zustand
+        finally:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            conn.close()
+
+    def gleiche_ab(self, token: str | None, proposal_id: str, *, jetzt_ts: float | None = None) -> tuple[int, dict[str, Any]]:
+        """POST /v1/reconcile: reiner Lese-Abgleich eines Vorgangs in OUTCOME_UNKNOWN. Nur Reviewer. Schreibt nie ans Ziel."""
+        akteur = self.identifiziere_akteur(token)
+        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        if not akteur or akteur[0] != "reviewer":
+            return (403 if akteur else 401), {"error": "forbidden", "grund": "Abgleich nur mit Reviewer-Token."}
+        return self._gleiche_ab(proposal_id, akteur, now)
+
+    def _gleiche_ab(self, proposal_id: str, akteur: tuple[str, str], now: int) -> tuple[int, dict[str, Any]]:
+        with self._connect() as conn:
+            prop = conn.execute("SELECT * FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            d = conn.execute("SELECT * FROM dispatches WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            if not prop or not d or prop["status"] != "OUTCOME_UNKNOWN":
+                return 409, {"error": "not_unknown", "grund": "Nur ein Vorgang in OUTCOME_UNKNOWN wird abgeglichen."}
+            args = json.loads(d["final_args_json"])
+            vorher = json.loads(d["zustand_vorher_json"])
+            jetzt = self._lese_ziel_zustand_in_conn(conn, prop["mandant_id"], str(args.get("campaign_id", "")))
+        tool = prop["tool_name"]
+        angekommen = (
+            (tool == "google_ads.set_budget" and jetzt.get("daily_budget_eur") == int(args.get("daily_budget_eur", -1))
+             and erzeuge_state_witness(jetzt) != erzeuge_state_witness(vorher))
+            or (tool == "google_ads.pause_campaign" and jetzt.get("campaign_status") == "PAUSED" and vorher.get("campaign_status") != "PAUSED")
+        )
+        unveraendert = tool in ("google_ads.set_budget", "google_ads.pause_campaign") and erzeuge_state_witness(jetzt) == erzeuge_state_witness(vorher)
+        if angekommen:
+            status, event, grund = "RECONCILED_OK", "execute.reconciled_ok", "Lese-Abgleich: die Änderung ist im Ziel."
+        elif unveraendert:
+            status, event, grund = ("RECONCILED_NOT_EXECUTED", "execute.reconciled_not_executed",
+                                    "Lese-Abgleich: das Ziel ist unverändert. Ein neuer Vorschlag mit neuem Ticket ist erlaubt.")
+        elif now - int(d["unklar_seit"] or d["gesendet_at"]) > UNKNOWN_FRIST_SEK:
+            status, event, grund = "ESCALATED_MANUAL", "execute.escalated_manual", "Lese-Abgleich unklar und Frist vorbei: ein Mensch klärt es."
+        else:
+            return 202, {"status": "OUTCOME_UNKNOWN", "proposal_id": proposal_id, "grund": "Lese-Abgleich noch unklar, kein Schreibaufruf."}
+        with self._connect() as conn:
+            if conn.execute("UPDATE proposals SET status = ? WHERE proposal_id = ? AND status = 'OUTCOME_UNKNOWN'",
+                            (status, proposal_id)).rowcount != 1:
+                return 409, {"error": "not_unknown", "grund": "Vorgang wurde parallel abgeglichen."}
+            self._vormerken(conn, event=event, status_code=200, akteur_rolle=akteur[0], akteur_id=akteur[1],
+                            details={"proposal_id": proposal_id, "grund": grund, "ziel_jetzt": jetzt}, jetzt_ts=now)
+        self._leere_outbox()
+        return 200, {"status": status, "proposal_id": proposal_id, "grund": grund}
+
+    def _raeume_nach_neustart(self) -> None:
+        """Lief beim Absturz ein Aufruf (EXECUTING), ist sein Ergebnis unbekannt. Danach je Vorgang ein Lese-Abgleich."""
+        now = int(time.time())
+        with self._connect() as conn:
+            laufend = [r["proposal_id"] for r in conn.execute("SELECT proposal_id FROM proposals WHERE status = 'EXECUTING'").fetchall()]
+            for pid in laufend:
+                conn.execute("UPDATE proposals SET status = 'OUTCOME_UNKNOWN' WHERE proposal_id = ? AND status = 'EXECUTING'", (pid,))
+                conn.execute("UPDATE dispatches SET unklar_seit = COALESCE(unklar_seit, ?) WHERE proposal_id = ?", (now, pid))
+                self._vormerken(conn, event="execute.outcome_unknown", status_code=504, akteur_rolle="system", akteur_id="gate",
+                                details={"proposal_id": pid, "grund": "Neustart während des Aufrufs. Kein Neuversuch, Lese-Abgleich folgt."},
+                                jetzt_ts=now)
+            offen = [r["proposal_id"] for r in conn.execute("SELECT proposal_id FROM proposals WHERE status = 'OUTCOME_UNKNOWN'").fetchall()]
+        self._leere_outbox()
+        for pid in offen:
+            self._gleiche_ab(pid, ("system", "gate"), now)

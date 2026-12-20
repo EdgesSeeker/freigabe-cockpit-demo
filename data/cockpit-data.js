@@ -26,7 +26,7 @@ window.COCKPIT_DATA = {
       "paket": "Retainer Komplett, 2.500 EUR/Mo",
       "titel": "Google-Ads-Tagesbudget von 80 auf 140 EUR erhöhen",
       "was_getan": "Suchkampagne „Skiurlaub Tirol“ der letzten 14 Tage geprüft. Das Tagesbudget von 80 EUR war an 11 von 14 Tagen bereits um 15 Uhr erschöpft.",
-      "was_freizugeben": "Tagesbudget auf 140 EUR setzen (+1.800 EUR pro Monat bei voller Auslastung). Automatische Wiedervorlage nach 7 Tagen.",
+      "was_freizugeben": "Tagesbudget auf 140 EUR setzen (+1.800 EUR pro Monat bei voller Auslastung). Wiedervorlage nach 7 Tagen vorgemerkt.",
       "empfehlung": "freigeben",
       "empfehlung_text": "Freigeben mit Deckel auf 140 EUR und Nachprüfung am 19.12.",
       "risiko_faktoren": {
@@ -56,7 +56,7 @@ window.COCKPIT_DATA = {
       "kosten_wirkung": {
         "kostet_geld": true,
         "kurz": "Google Ads +60 EUR/Tag",
-        "anzeige": "+60 EUR/Tag · bis +1.800 EUR/Monat",
+        "anzeige": "+60 EUR/Tag, bis +1.800 EUR/Monat",
         "detail": "Tagesbudget 80 auf 140 EUR, harter Deckel 140 EUR/Tag"
       },
       "laufkosten_demo": {
@@ -93,7 +93,7 @@ window.COCKPIT_DATA = {
           "label": "Budget-Deckel",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Harter Deckel 140 EUR/Tag im Payload hinterlegt"
+          "detail": "Neues Tagesbudget 140 EUR ist der einzige Wert im Payload (daily_budget_eur)"
         },
         {
           "label": "Diff",
@@ -114,27 +114,27 @@ window.COCKPIT_DATA = {
         "zweitpruefer_zeit": "14.12., 08:04",
         "zweitpruefer_urteil": "FREI",
         "zweitpruefer_kurz": "Zahlen, Diff und Risikostufe 3 stimmen überein",
-        "zweitpruefer_details": "Unabhängiger Zweitprüfer vergleicht Roh-Diff (80 -> 140 EUR) mit Empfehlung und Risikofeldern (OWASP ASI09). Kein Widerspruch, Stufe 3 (Pflicht-Notiz) korrekt erzwungen.",
+        "zweitpruefer_details": "Unabhängiger Zweitprüfer vergleicht Änderung (80 -> 140 EUR) mit Empfehlung und Risikofeldern (OWASP ASI09). Kein Widerspruch, Stufe 3 (Begründung) korrekt erzwungen.",
         "nachlauf_kurz": "7-Tage-Frühwarnung auf Spend-Ausreißer und CPA-Drift"
       },
       "nachpruefung_tage": 7,
       "nachpruefung_datum": "19.12.2026",
       "bericht": {
-        "quelle": "Google Ads Kampagnenbericht, 28.11. bis 11.12.2026 (gemessen)",
+        "quelle": "Google Ads Kampagnenbericht, 28.11. bis 11.12.2026 (Demo, erfunden)",
         "schritte": [
           "08:02 Kampagne 'Skiurlaub Tirol' geladen (14 Tage, 80 EUR Tagesbudget).",
           "08:03 Auslieferungs-Stopp an 11 von 14 Tagen vor 15:00 Uhr festgestellt, CPA stabil bei 29 EUR (Ziel <= 35 EUR).",
-          "08:04 Durch rules.py geprüft: kostet_geld = true -> Stufe 3 (Klick mit Pflicht-Notiz) erzwungen."
+          "08:04 Regelprüfung: kostet Geld, also Stufe 3 (Klick mit Begründung)."
         ],
-        "begruendung_lang": "Die Kampagne verliert nachmittags rund 35 % mögliche Suchanfragen mit stabiler Abschlussquote. Der Vorschlag begrenzt das Risiko über einen harten Deckel von 140 EUR pro Tag und plant automatisch nach 7 Tagen eine Nachprüfung ein."
+        "begruendung_lang": "Die Kampagne verliert nachmittags rund 35 % mögliche Suchanfragen mit stabiler Abschlussquote. Der Vorschlag begrenzt das Risiko über einen harten Deckel von 140 EUR pro Tag und merkt nach 7 Tagen eine Nachprüfung vor."
       },
       "risiko": {
         "stufe": 3,
         "modus": "klick_mit_notiz",
-        "label": "Stufe 3, Klick mit Pflicht-Notiz",
+        "label": "Stufe 3, Klick mit Begründung",
         "begruendung": "Verändert Budget oder löst Kosten aus."
       },
-      "vorpruefung": "validate_only OK · 12h-Cooldown frei · Mandanten-Allowlist OK",
+      "vorpruefung": "validate_only OK, 12h-Cooldown frei, Mandanten-Allowlist OK",
       "vorpruefung_status": {
         "alle_bestanden": true,
         "anzahl_bestanden": 6,
@@ -242,7 +242,7 @@ window.COCKPIT_DATA = {
         "schritte": [
           "07:40 Alle vier Datenquellen für Alpenblick Hotel abgerufen.",
           "07:41 Lücke vom 18. bis 20.11. in Search Console erkannt (HTTP 503 / keine Zeilen). pruefe_messwert() setzt 'Daten fehlen' statt 0.",
-          "07:42 Durch rules.py geprüft: oeffentlich_oder_kunde = true -> Stufe 2 (1 Klick vor Versand)."
+          "07:42 Regelprüfung: geht an den Kunden, also Stufe 2 (ein Klick vor Versand)."
         ],
         "begruendung_lang": "Ohne den Fehlende-Daten-Schutz hätte der Bericht einen scheinbaren Klick-Einbruch von 42 % ausgewiesen und unnötige Rückfragen beim Kunden ausgelöst. Bereinigt um die 3 Ausfalltage liegt der Monat leicht im Plus (+4 %)."
       },
@@ -252,7 +252,7 @@ window.COCKPIT_DATA = {
         "label": "Stufe 2, Freigabe per Klick",
         "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website."
       },
-      "vorpruefung": "Mandanten-Allowlist OK · Staging-Entwurf (kein Live-Schreibzugriff)",
+      "vorpruefung": "Mandanten-Allowlist OK, Staging-Entwurf (kein Live-Schreibzugriff)",
       "vorpruefung_status": {
         "alle_bestanden": true,
         "anzahl_bestanden": 5,
@@ -324,7 +324,7 @@ window.COCKPIT_DATA = {
           "label": "noindex-Schutz",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Keine De-Indexierung (robots.txt und meta robots unberührt)"
+          "detail": "Seite bleibt in Google (robots.txt und meta robots unberührt)"
         },
         {
           "label": "Allowlist",
@@ -357,13 +357,13 @@ window.COCKPIT_DATA = {
       "nachpruefung_tage": 14,
       "nachpruefung_datum": "26.12.2026",
       "bericht": {
-        "quelle": "Wöchentliche GEO-Prompt-Prüfung (4 KI-Assistenten), 10.12.2026 (gemessen)",
+        "quelle": "Wöchentliche GEO-Prompt-Prüfung (4 KI-Assistenten), 10.12.2026 (Demo, erfunden)",
         "schritte": [
           "06:12 Prompt 'Wann hat der Skiservice bei Bergwerk Sport offen?' gegen 4 KI-Systeme geprüft.",
           "06:13 Drei Systeme nannten die alte Zeit (17 Uhr) aus einem älteren Verzeichnis-Eintrag; aktuelle Website hatte keinen HTML-Text dazu.",
-          "06:14 Durch rules.py geprüft: oeffentlich_oder_kunde = true -> Stufe 2 (1 Klick zur Übergabe an Redaktion)."
+          "06:14 Regelprüfung: öffentlich sichtbar, also Stufe 2 (ein Klick zur Übergabe an die Redaktion)."
         ],
-        "begruendung_lang": "Ein kurzer, klar strukturierter FAQ-Abschnitt direkt im HTML der Service-Seite macht die aktuelle Uhrzeit für Suchmaschinen und KI-Antworten zuverlässig auffindbar. Nach 14 Tagen prüft der GEO-Lauf automatisch, ob die neue Zeit übernommen wurde."
+        "begruendung_lang": "Ein kurzer, klar strukturierter FAQ-Abschnitt direkt im HTML der Service-Seite macht die aktuelle Uhrzeit für Suchmaschinen und KI-Antworten zuverlässig auffindbar. Nach 14 Tagen soll der GEO-Lauf prüfen, ob die neue Zeit übernommen wurde."
       },
       "risiko": {
         "stufe": 2,
@@ -371,7 +371,7 @@ window.COCKPIT_DATA = {
         "label": "Stufe 2, Freigabe per Klick",
         "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website."
       },
-      "vorpruefung": "Mandanten-Allowlist OK · Staging-Entwurf (kein Live-Schreibzugriff)",
+      "vorpruefung": "Mandanten-Allowlist OK, Staging-Entwurf (kein Live-Schreibzugriff)",
       "vorpruefung_status": {
         "alle_bestanden": true,
         "anzahl_bestanden": 5,
@@ -502,7 +502,7 @@ window.COCKPIT_DATA = {
         "label": "Stufe 2, Freigabe per Klick",
         "begruendung": "Noch nicht gegen Prüfregeln gelaufen."
       },
-      "vorpruefung": "Mandanten-Allowlist OK · Staging-Entwurf (kein Live-Schreibzugriff)",
+      "vorpruefung": "Mandanten-Allowlist OK, Staging-Entwurf (kein Live-Schreibzugriff)",
       "vorpruefung_status": {
         "alle_bestanden": true,
         "anzahl_bestanden": 5,
@@ -573,7 +573,7 @@ window.COCKPIT_DATA = {
         "entscheidung_typ": "freigegeben",
         "entscheidung_zeit": "05.12., 09:05",
         "entscheidung_notiz": "Test für 7 Tage mit Ziel-CPA 28 EUR, dann prüfen.",
-        "nachlauf_zeit": "12.12., 08:00 (gemessen)",
+        "nachlauf_zeit": "12.12., 08:00 (Demo-Wert)",
         "nachlauf_kurz": "CPA sank von 34 auf 26 EUR (-24 %), Anfragen stiegen von 14 auf 19/Woche"
       }
     }
@@ -631,7 +631,7 @@ window.COCKPIT_DATA = {
         "gate_zeit": "11.12., 08:14",
         "auto_zeit": "11.12., 08:15",
         "auto_kurz": "Automatisch auf Stufe 1 ausgeführt (voll umkehrbar, keine Live-Änderung)",
-        "nachlauf_kurz": "0 Fehler und 0 Rücknahmen in 7 Tagen · Notbremse jederzeit aktiv"
+        "nachlauf_kurz": "0 Fehler und 0 Rücknahmen in 7 Tagen, Notbremse jederzeit aktiv"
       },
       "diff": {
         "datei": "wordpress/drafts/winter-urlaub-tipps.html",
@@ -709,7 +709,7 @@ window.COCKPIT_DATA = {
         "gate_zeit": "10.12., 06:00",
         "auto_zeit": "10.12., 06:00",
         "auto_kurz": "Archiv automatisch gespeichert (Stufe 1), Fund an Stufe 2 übergeben",
-        "nachlauf_kurz": "Nächster Wochenlauf KW 51 · Notbremse jederzeit aktiv"
+        "nachlauf_kurz": "Nächster Wochenlauf KW 51, Notbremse jederzeit aktiv"
       },
       "diff": {
         "datei": "archive/geo-prompts-kw50.json",
@@ -786,7 +786,7 @@ window.COCKPIT_DATA = {
         "gate_zeit": "09.12., 14:29",
         "auto_zeit": "09.12., 14:30",
         "auto_kurz": "Automatisch auf Stufe 1 gespeichert (voll umkehrbar im Entwurf)",
-        "nachlauf_kurz": "0 Fehler und 0 Rücknahmen in 7 Tagen · Notbremse jederzeit aktiv"
+        "nachlauf_kurz": "0 Fehler und 0 Rücknahmen in 7 Tagen, Notbremse jederzeit aktiv"
       },
       "diff": {
         "datei": "wordpress/media-drafts/bergwerk-alt-texte.json",
@@ -864,7 +864,7 @@ window.COCKPIT_DATA = {
         "gate_zeit": "13.12., 07:29",
         "auto_zeit": "13.12., 07:30",
         "auto_kurz": "Entwurf automatisch auf Stufe 1 abgelegt (kein Live-Schreibzugriff)",
-        "nachlauf_kurz": "0 Fehler in 7 Tagen · Notbremse jederzeit aktiv"
+        "nachlauf_kurz": "0 Fehler in 7 Tagen, Notbremse jederzeit aktiv"
       },
       "diff": {
         "datei": "ads/drafts/alpenblick-negatives-kw50.json",
@@ -941,7 +941,7 @@ window.COCKPIT_DATA = {
         "gate_zeit": "12.12., 16:09",
         "auto_zeit": "12.12., 16:10",
         "auto_kurz": "Automatisch auf Stufe 1 im Entwurf gespeichert",
-        "nachlauf_kurz": "0 Fehler in 7 Tagen · Notbremse jederzeit aktiv"
+        "nachlauf_kurz": "0 Fehler in 7 Tagen, Notbremse jederzeit aktiv"
       },
       "diff": {
         "datei": "mail/drafts/bergwerk-winter-skiservice.html",
@@ -1017,7 +1017,7 @@ window.COCKPIT_DATA = {
         "gate_zeit": "12.12., 06:14",
         "auto_zeit": "12.12., 06:15",
         "auto_kurz": "Messwerte automatisch im Archiv gespeichert (Stufe 1)",
-        "nachlauf_kurz": "Nächster Lauf morgen 06:15 · Notbremse jederzeit aktiv"
+        "nachlauf_kurz": "Nächster Lauf morgen 06:15, Notbremse jederzeit aktiv"
       },
       "diff": {
         "datei": "archive/cwv-alpenblick-2026-12-12.json",
@@ -1094,7 +1094,7 @@ window.COCKPIT_DATA = {
         "gate_zeit": "11.12., 06:04",
         "auto_zeit": "11.12., 06:05",
         "auto_kurz": "Status automatisch im Sammelbericht protokolliert (Stufe 1)",
-        "nachlauf_kurz": "Nächster Check morgen 06:05 · Notbremse jederzeit aktiv"
+        "nachlauf_kurz": "Nächster Check morgen 06:05, Notbremse jederzeit aktiv"
       },
       "diff": {
         "datei": "archive/ga4-health-bergwerk.json",
@@ -1171,7 +1171,7 @@ window.COCKPIT_DATA = {
         "gate_zeit": "08.12., 11:19",
         "auto_zeit": "08.12., 11:20",
         "auto_kurz": "Hinweise automatisch im Entwurf hinterlegt (Stufe 1)",
-        "nachlauf_kurz": "0 Rücknahmen in 7 Tagen · Notbremse jederzeit aktiv"
+        "nachlauf_kurz": "0 Rücknahmen in 7 Tagen, Notbremse jederzeit aktiv"
       },
       "diff": {
         "datei": "wordpress/drafts/alpenblick-winterpakete.html",
@@ -1395,7 +1395,7 @@ window.COCKPIT_DATA = {
       "messwert_vorher": "keine Messung",
       "messwert_nachher": "keine Messung",
       "messwert_verbessert": null,
-      "wiedervorlage": "Dauerhaft gesperrt",
+      "wiedervorlage": "Gesperrt, im echten Gate dauerhaft",
       "gesperrt": true,
       "laufkosten_demo": {
         "eur": "0,02 EUR",
@@ -1432,8 +1432,8 @@ window.COCKPIT_DATA = {
         "entscheidung_typ": "abgelehnt",
         "entscheidung_zeit": "24.11.2026, 10:20",
         "entscheidung_notiz": "Passt nicht zur Marke, bitte nicht erneut vorschlagen.",
-        "nachlauf_zeit": "Dauerhaft gesperrt",
-        "nachlauf_kurz": "ID „demo-popups-blog-01“ in rules.py dauerhaft blockiert (derselbe Inhalt wird nicht erneut vorgelegt)"
+        "nachlauf_zeit": "Gesperrt",
+        "nachlauf_kurz": "ID „demo-popups-blog-01“ gesperrt. Im echten Gate bleibt derselbe Inhalt dauerhaft gesperrt."
       }
     }
   ],
@@ -1834,12 +1834,12 @@ window.COCKPIT_DATA = {
     },
     {
       "name": "nachpruefungen",
-      "zweck": "Steuert den Outer Loop nach 24 Stunden, 7 oder 14 Tagen mit klarem Vorher-Nachher-Vergleich je KPI.",
+      "zweck": "Steuert den Outer Loop nach 7 oder 14 Tagen mit klarem Vorher-Nachher-Vergleich je KPI.",
       "felder": "vorgangs_id, faellig_am, kpi_name, wert_vorher, wert_nachher, ergebnis"
     },
     {
       "name": "vorfaelle_evals",
-      "zweck": "Hält jeden echten Fehler, Revert oder jede Ablehnung dauerhaft als neuen automatischen Prüffall fest.",
+      "zweck": "Soll Fehler, Rücknahmen und Ablehnungen als neue Prüffälle festhalten. In der Demo ist das simuliert, es entsteht kein Test.",
       "felder": "vorfall_id, regel_id, ursache, erwartete_stufe, erstellt_am"
     }
   ]
