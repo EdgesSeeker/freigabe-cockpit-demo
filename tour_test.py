@@ -132,10 +132,13 @@ const KARTE = '#card-monatsbericht-nov-alpenblick';
     {
       // Die Tour bittet um ein Ja: dieselbe Karte wie im Cockpit. Erst die Fakten, dann die Empfehlung, Diff mit Vorschau, Verlauf zu, kein Schalter
       const vorher = await p.evaluate(() => { const z = document.querySelector('.tour-ziel');
-        const zeilen = [...z.querySelectorAll('.fact-row, .fact-details > .fact-summary')].filter((e) => e.offsetHeight > 0);
+        const zeilen = [...z.querySelectorAll('.fact-row, .fact-details > .fact-summary')].filter((e) => e.offsetHeight > 0 && e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }));
+        const kern = z.querySelector('.kern-warn'), kd = alleFreigabeKarten().find((k) => k.id === 'monatsbericht-nov-alpenblick').daten_check;
+        const kernOk = !!kern && kern.checkVisibility() && kern.innerText.includes(kd.anzeige) && kern.innerText.includes(kd.grund);
+        const alles = z.querySelector('.karte-alles'), allesZu = !!alles && !alles.open && alles.innerText.includes('Verlauf');
         const hoch = (sel) => { const e = z.querySelector(sel); return !!e && e.offsetHeight > 0; };
         const k = alleFreigabeKarten().find((k) => k.id === 'monatsbericht-nov-alpenblick'), vor = z.querySelector('.diff-vorschau');
-        return { sichtbar: zeilen.map((e) => e.querySelector('.fact-label').textContent.trim()), vorschau: hoch('.diff-vorschau') && vor.innerText.includes(k.diff.entfernt[0]) && vor.innerText.includes(k.diff.hinzugefuegt[0]),
+        return { sichtbar: zeilen.map((e) => e.querySelector('.fact-label').textContent.trim()), kern: kernOk, alles_zu: allesZu, vorschau: hoch('.diff-vorschau') && vor.innerText.includes(k.diff.entfernt[0]) && vor.innerText.includes(k.diff.hinzugefuegt[0]),
           diff_zu: !z.querySelector('.mit-vorschau').open, verlauf_zu: !z.querySelector('.pr-timeline').closest('details').open, schalter: !!z.querySelector('.tour-mehr, .karte-mehr'),
           wirkung: (([...z.querySelectorAll('.fact-row')].find((r) => r.querySelector('.fact-label').textContent === 'Wirkung') || {}).innerText || '').replace(/\s+/g, ' '), faktoren: k.risiko_faktoren,
           text: document.querySelector('#tour .tour-text').innerText, gruen: k.pruefungen.filter((x) => x.bestanden).length }; });
@@ -283,7 +286,8 @@ def pruefe_tour() -> dict:
         v = b["vorher"]
         f = v["faktoren"]
         wirkung = ("Lässt sich nicht zurücknehmen." if f["unumkehrbar"] else "Lässt sich zurücknehmen.") + " " + ("Sichtbar für Kunden oder öffentlich." if f["oeffentlich_oder_kunde"] else "Bleibt intern.")
-        gut = (v["sichtbar"] == ["Datenqualität", "Änderung", "Diff", "Wirkung", "Prüfungen", "Verlauf", "Empfehlung"] and v["vorschau"] and v["diff_zu"] and v["verlauf_zu"] and not v["schalter"]
+        # Kartenmuster 20.12.: Datenlücke steht als Kern oben, Befund und Verlauf liegen unter "Alles ansehen"
+        gut = (v["sichtbar"] == ["Diff", "Wirkung", "Prüfungen", "Empfehlung"] and v["kern"] and v["alles_zu"] and v["vorschau"] and v["diff_zu"] and v["verlauf_zu"] and not v["schalter"]
                and wirkung in v["wirkung"] and b["zeile"]
                and f"dass {v['gruen']} Prüfungen grün sind" in v["text"])
         if not gut:
@@ -295,7 +299,7 @@ def pruefe_tour() -> dict:
           and len(d["aufraeumen"]) == 9 and not unsauber and not d["fehler"])
     grund = (f"{len(s)} Zustände geprüft (8 je Größe, 390, 1440, 390 ohne Bewegung), nicht ganz sichtbar oder verdeckt: {schlecht}, "
              f"Freigeben nach eigenem Scrollen nicht frei im Streifen: {klick_fehlt}, Ergebnis nicht an der Karte: {ohne_ergebnis}, Trenner im Text: {trenner}, "
-             f"nicht zwei Sätze, Fachwort, Leiste oder Frage falsch: {text_schlecht}, Kette falsch gerechnet oder gezeigt: {kette_schlecht}, Schritt 1 oder 2 nicht auf der großen Karte: {karte_schlecht}, Karte in Schritt 3 nicht nach Konzept (Fakten, Diff-Vorschau, Wirkung, Verlauf zu, Empfehlung zuletzt, Diff und Prüfungen aufklappbar): {belege_schlecht}, "
+             f"nicht zwei Sätze, Fachwort, Leiste oder Frage falsch: {text_schlecht}, Kette falsch gerechnet oder gezeigt: {kette_schlecht}, Schritt 1 oder 2 nicht auf der großen Karte: {karte_schlecht}, Karte in Schritt 3 nicht nach Konzept (Datenlücke als Kern, Diff-Vorschau, Wirkung, Prüfungen, Empfehlung, Befund und Verlauf unter Alles ansehen, Diff und Prüfungen aufklappbar): {belege_schlecht}, "
              f"toter oder zweiter werbender Knopf im Ziel: {tote}, ruhig gestellter Knopf tut doch etwas: {still_schlecht}, Textzeile unter der Rahmenkante: {angeschnitten}, Textzeile halb unter der Reiterleiste: {halb}, Sekundenzahl in Knopf oder Tour: {sekunden}, "
              f"Ticket ohne 5 Minuten: {ticket}, Einladung in Schritt 5 fehlt: {einladung}, "
              f"Schluss mit Fehler: {schluss_schlecht}, nicht aufgeräumt ({len(d['aufraeumen'])} Wege): {unsauber}, JS-Fehler: {d['fehler']}")

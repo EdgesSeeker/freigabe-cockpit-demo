@@ -1832,6 +1832,28 @@
       color: var(--marine);
     }
 
+    /* Kartenmuster 20.12.: ein Satz, eine Zahl in der Mitte, ein Hauptknopf, Ablehnen als Textlink */
+    .card-satz { margin: -4px 0 14px; font-size: 15px; line-height: 1.45; color: var(--text-secondary); }
+    .kern { margin: 0 0 14px; }
+    .kern-paar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .kern-feld { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: var(--radius-md); background: var(--bg-surface); border: 1.5px solid transparent; }
+    .kern-feld.nach { background: var(--bg-card); border-color: var(--text-primary); }
+    .kern-feld b { font-size: 28px; line-height: 1.1; letter-spacing: -0.02em; color: var(--text-primary); }
+    .kern-label, .kern-was { font-size: 12.5px; color: var(--text-secondary); }
+    .kern-unter { margin: 8px 0 0; font-size: 14px; line-height: 1.45; }
+    .kern-warn { padding: 12px 16px; border-radius: var(--radius-md); background: var(--warn-soft); }
+    .kern-warn b { font-size: 20px; color: var(--warn); }
+    .kern-warn p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--text-primary); }
+    .karte-alles { margin: 0 0 10px; padding-top: 4px; }
+    .karte-alles > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--marine); }
+    .karte-alles > summary::-webkit-details-marker { display: none; }
+    .karte-alles[open] > summary svg { transform: rotate(180deg); }
+    .compare-gross { display: block; font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; }
+    .compare-rest { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--text-secondary); }
+    .actions { align-items: center; }
+    .actions .als-link { order: -1; background: none; border: none; padding: 12px 4px; min-height: 44px; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
+    .actions .als-link:hover { background: none; color: var(--danger); }
+
     .btn-secondary.reject:hover {
       border-color: var(--danger-border);
       color: var(--danger);
@@ -4926,6 +4948,23 @@
     }
 
     let queueFokus = null;
+    // Erstes Zahlenpaar im Diff, das vorher und nachher denselben Schlüssel hat ("daily_budget_eur": 80 -> 140)
+    const DIFF_LABEL = { daily_budget_eur: "Tagesbudget" };
+    function diffZahlenPaar(diff) {
+      if (!diff || !diff.entfernt || !diff.hinzugefuegt) return null;
+      const lies = (zeilen) => { const m = {}; zeilen.forEach((z) => { const t = /"([a-z0-9_]+)"\s*:\s*(-?\d+(?:\.\d+)?)/i.exec(z); if (t && !(t[1] in m)) m[t[1]] = Number(t[2]); }); return m; };
+      const a = lies(diff.entfernt), b = lies(diff.hinzugefuegt);
+      const key = Object.keys(a).find((x) => x in b && a[x] !== b[x]);
+      if (!key) return null;
+      const fmt = (n) => (/_eur$/.test(key) ? `${zahlDe(n)} €` : zahlDe(n));
+      return { vorher: fmt(a[key]), nachher: fmt(b[key]), label: DIFF_LABEL[key] || key };
+    }
+    // "CPA 34 EUR, 14 Anfragen/Woche": der Teil vor dem ersten Komma groß, der Rest klein darunter
+    function messwertHtml(text) {
+      const t = String(text || ""), i = t.indexOf(", ");
+      return i < 0 ? `<b class="compare-gross">${escapeHtml(t)}</b>` : `<b class="compare-gross">${escapeHtml(t.slice(0, i))}</b><span class="compare-rest">${escapeHtml(t.slice(i + 2))}</span>`;
+    }
+
     function renderOffeneKarten(offene) {
       const alleKarten = alleFreigabeKarten();
       const offeneNach = (baseData.faellige_nachpruefungen || []).filter((r) => !state.erledigteNachpruefungen.includes(r.id)).length;
@@ -5083,23 +5122,22 @@
               })()
             : "";
 
-          const budgetFactRow = k.kosten_wirkung && k.kosten_wirkung.kostet_geld
-            ? `
-                <div class="fact-row">
-                  <span class="fact-label">Budget</span>
-                  <p class="fact-text"><span class="fact-alert-danger">${escapeHtml(k.kosten_wirkung.anzeige)}</span> <span class="fact-sub-inline">(${escapeHtml(k.kosten_wirkung.detail)})</span></p>
-                </div>
-              `
-            : "";
-
-          const datenFactRow = k.daten_check && k.daten_check.warnung
-            ? `
-                <div class="fact-row">
-                  <span class="fact-label">Datenqualität</span>
-                  <p class="fact-text">${escapeHtml(k.daten_check.grund)}</p>
-                </div>
-              `
-            : "";
+          // Kartenmuster 20.12. (Ole-Ja): die eine Zahl in die Mitte. Jetzt und Danach kommen aus dem Diff, also aus dem Payload, den das Ticket bindet, nicht aus einem Satz.
+          const kernHtml = istPeec ? "" : (() => {
+            const kw = k.kosten_wirkung;
+            const paar = kw && kw.kostet_geld ? diffZahlenPaar(k.diff) : null;
+            const geld = kw && kw.kostet_geld
+              ? `${paar ? `<div class="kern-paar">
+                    <div class="kern-feld"><span class="kern-label">Jetzt</span><b>${escapeHtml(paar.vorher)}</b><span class="kern-was">${escapeHtml(paar.label)}</span></div>
+                    <div class="kern-feld nach"><span class="kern-label">Danach</span><b>${escapeHtml(paar.nachher)}</b><span class="kern-was">${escapeHtml(paar.label)}</span></div>
+                  </div>` : ""}
+                  <p class="kern-unter"><span class="fact-alert-danger">${escapeHtml(kw.anzeige)}</span> <span class="fact-sub-inline">(${escapeHtml(kw.detail)})</span></p>`
+              : "";
+            const daten = k.daten_check && k.daten_check.warnung
+              ? `<div class="kern-warn" role="note"><b>${escapeHtml(k.daten_check.anzeige)}</b><p>${escapeHtml(k.daten_check.grund)}</p></div>`
+              : "";
+            return geld || daten ? `<div class="kern">${geld}${daten}</div>` : "";
+          })();
 
           // Rücknahme und Außenwirkung stehen als Risiko-Faktoren in den Daten (rules.py), hier nur in Klartext
           const rf = k.risiko_faktoren;
@@ -5124,30 +5162,16 @@
               </div>
 
               <h2 class="card-title">${escapeHtml(k.titel)}</h2>
+              ${istPeec ? "" : `<p class="card-satz">${escapeHtml(k.was_freizugeben)}</p>`}
 
               ${observeBlock}
+              ${kernHtml}
 
               <!-- Karten-Konzept 17.12.: erst was passiert und was es bewirkt, dann die Prüfungen, zuletzt die Empfehlung. Tiefe liegt hinter einem Klick, der Verlauf bleibt zu. -->
               ${istPeec ? renderPeecFakten(k) : `<div class="facts">
-                ${budgetFactRow}
-                ${datenFactRow}
-                <details class="fact-details">
-                  <summary class="fact-summary">
-                    <span class="fact-label">Änderung</span>
-                    <p class="fact-text primary">${escapeHtml(k.was_freizugeben)}</p>
-                    ${CHEVRON_SVG}
-                  </summary>
-                  <div class="fact-expand">
-                    <div class="fact-expand-box">
-                      <p><strong>Befund des Agenten:</strong> ${escapeHtml(k.was_getan)}</p>
-                      ${k.bericht && k.bericht.quelle ? `<p class="fact-expand-meta">Quelle: ${escapeHtml(k.bericht.quelle)}</p>` : ""}
-                    </div>
-                  </div>
-                </details>
                 ${renderDiffZeile(k.diff, true)}
                 ${wirkungFactRow}
                 ${renderPruefungenZeile(k.pruefungen).replace('class="fact-details"', 'class="fact-details kurz"')}
-                ${renderPrVerlauf(k, null).replace('class="fact-details"', 'class="fact-details kurz"')}
                 <details class="fact-details">
                   <summary class="fact-summary">
                     <span class="fact-label">Empfehlung</span>
@@ -5161,7 +5185,17 @@
                     </div>
                   </div>
                 </details>
-              </div>`}
+              </div>
+              <details class="karte-alles">
+                <summary>Alles ansehen: Befund und Verlauf ${CHEVRON_SVG}</summary>
+                <div class="facts">
+                  <div class="fact-row">
+                    <span class="fact-label">Befund</span>
+                    <p class="fact-text">${escapeHtml(k.was_getan)}${k.bericht && k.bericht.quelle ? `<span class="fact-sub-inline"> Quelle: ${escapeHtml(k.bericht.quelle)}</span>` : ""}</p>
+                  </div>
+                  ${renderPrVerlauf(k, null).replace('class="fact-details"', 'class="fact-details kurz"')}
+                </div>
+              </details>`}
 
               ${!isS3 && !istPeec ? `
               <div class="tools-row">
@@ -5243,7 +5277,7 @@
                 >
                   ${isS3 ? "Mit Begründung freigeben" : "Freigeben"}
                 </button>
-                <button class="btn-secondary reject" type="button" data-action="abgelehnt" data-id="${escapeHtml(k.id)}">
+                <button class="btn-secondary reject als-link" type="button" data-action="abgelehnt" data-id="${escapeHtml(k.id)}">
                   Ablehnen
                 </button>
               </div>
@@ -5310,35 +5344,35 @@
 
             <h2 class="card-title">${escapeHtml(r.titel)}</h2>
             <div class="card-agent">${escapeHtml(r.agent)}, freigegeben am ${escapeHtml(r.freigegeben_am)}</div>
+            <p class="card-satz">Damals notiert: ${escapeHtml(r.damalige_notiz)}</p>
 
             <div class="compare-grid">
               <div class="compare-box">
                 <div class="compare-label">Vorher (Ausgangswert)</div>
-                <div class="compare-val">${escapeHtml(r.messwert_vorher)}</div>
+                <div class="compare-val">${messwertHtml(r.messwert_vorher)}</div>
               </div>
               <div class="compare-box good">
                 <div class="compare-label">Nach 7 Tagen (Demo-Wert)</div>
-                <div class="compare-val">${escapeHtml(r.messwert_nachher)}</div>
+                <div class="compare-val">${messwertHtml(r.messwert_nachher)}</div>
               </div>
             </div>
 
             <div class="facts">
               <div class="fact-row">
-                <span class="fact-label">Damalige Notiz</span>
-                <p class="fact-text">${escapeHtml(r.damalige_notiz)}</p>
-              </div>
-              <div class="fact-row">
                 <span class="fact-label">Auswertung</span>
                 <p class="fact-text primary">${escapeHtml(r.bewertung)}</p>
               </div>
-              ${r.verlauf ? renderPrVerlauf(r, null) : ""}
             </div>
+            ${r.verlauf ? `<details class="karte-alles">
+              <summary>Alles ansehen: Verlauf ${CHEVRON_SVG}</summary>
+              <div class="facts">${renderPrVerlauf(r, null)}</div>
+            </details>` : ""}
 
             <div class="actions">
               <button class="btn-primary" type="button" data-review-id="${escapeHtml(r.id)}" data-keep="true">
                 Ergebnis bestätigen und behalten
               </button>
-              <button class="btn-secondary reject" type="button" data-review-id="${escapeHtml(r.id)}" data-keep="false">
+              <button class="btn-secondary reject als-link" type="button" data-review-id="${escapeHtml(r.id)}" data-keep="false">
                 Zurückrollen
               </button>
             </div>
