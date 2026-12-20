@@ -1,7 +1,7 @@
 """Mutationstest: Schutzregeln absichtlich kaputt machen und prüfen, ob ein Test anschlägt.
 
 Aufruf: python mutationstest.py  (schreibt data/mutationstest.json und data/mutationstest-data.js)
-Nach dem Vorbild von Bens mutate.py (hybridos, ben/speed-u-up, docs/ben/mutationstest-1512), an den heutigen Code angepasst
+Nach dem Vorbild eines früheren Mutationstests, an den heutigen Code angepasst
 und um die Peec-Schutzregeln erweitert. Je Mutation eine frische Kopie des Repos, alle fünf Testreihen je als eigener Prozess.
 Eine Mutation gilt als erkannt, wenn mindestens eine Reihe mit Exit-Code ungleich 0 endet.
 Exit 0, wenn das Original grün ist und jede Mutation genau eine Fundstelle hatte (überlebende Mutationen sind ein Ergebnis, kein Fehler).
@@ -93,8 +93,8 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("M22", "Geschwister sendet trotz unklarem Ausgang (Fund aus modell_gate)", "gate_core.py",
      '                if erzeuge_payload_hash(mandant_id, tool_name, json.loads(r["args_json"])) == ausfuehr_hash:', "                if False:"),
     ("M23", "Lese-Abgleich erkennt nie, dass nichts angekommen ist", "gate_core.py",
-     '        unveraendert = tool in ("google_ads.set_budget", "google_ads.pause_campaign") and erzeuge_state_witness(jetzt) == erzeuge_state_witness(vorher)',
-     "        unveraendert = False"),
+     '        if tool in ("google_ads.set_budget", "google_ads.pause_campaign") and erzeuge_state_witness(jetzt) == erzeuge_state_witness(vorher):',
+     "        if False:"),
     # Ein Postfach (F20): Peec-Karten in derselben Warteschlange
     ("P08", "Postfach: gesperrte Peec-Karte lässt sich freigeben", "index.html",
      '      if (istPeec && typ !== "abgelehnt" && !peecFreigebbar(karte.peec)) return;', "      if (false) return;"),

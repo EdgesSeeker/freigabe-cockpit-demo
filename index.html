@@ -2335,8 +2335,12 @@
     @media (max-width: 640px) {
       /* Kein mask-image: das blendet auch den Hintergrund aus, dann scheint Inhalt durch. Stattdessen ein deckender Verlauf über den Reitern. */
       .tabs { scroll-padding-inline: 16px; }
-      .tabs::after { content: ""; position: sticky; right: 0; flex: 0 0 40px; align-self: stretch; pointer-events: none;
-        background: linear-gradient(to right, rgba(255, 255, 255, 0), var(--bg-canvas) 85%); }
+      /* Pfeil am rechten Rand, solange rechts noch Reiter liegen. Das Skript setzt .am-ende, dann verschwindet er. */
+      .tabs::after { content: "›"; position: sticky; right: 0; flex: 0 0 48px; align-self: stretch; pointer-events: none;
+        display: flex; align-items: center; justify-content: flex-end; padding-right: 2px;
+        font-size: 26px; font-weight: 600; line-height: 1; color: var(--marine);
+        background: linear-gradient(to right, transparent, var(--bg-canvas) 55%); transition: opacity 0.15s ease; }
+      .tabs.am-ende::after { opacity: 0; }
     }
     /* Wunsch des Auftraggebers vom 16.12. (Handy-Test): deckende Reiterleiste, jeder Fall als Karte, mehr Luft */
     .tabs {
@@ -2640,6 +2644,7 @@
     .kz-wert { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-default); border-radius: 12px; transition: border-color 0.15s ease; }
     .kz-wert small { font-size: 12.5px; color: var(--text-tertiary); }
     .kz-wert b { font-size: 20px; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+    .kz-erkl { font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); margin-top: 4px; }
     .kz-kopf:hover .kz-wert { border-color: var(--marine-soft); }
     .kz-knopf { grid-area: knopf; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--marine); background: var(--bg-card); }
     .kz-knopf svg { transition: transform 0.2s ease; }
@@ -2900,11 +2905,9 @@
     .heute-danach .q-titel { margin-left: 0; }
     .heute-danach .q-zeile { padding-left: 0; padding-right: 0; }
     .heute-spaeter { margin: 10px 0 0; font-size: 13px; color: var(--text-tertiary); }
-    .heute-zahlen { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
-    .heute .pk-wie-gezaehlt { margin-top: 4px; }
-    @media (max-width: 640px) { .heute-zahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    /* In der Tour zeigt Schritt 1 die Karte ohne den Zahlen-Fuß, die Zahlen stehen im Tour-Text */
-    body.tour-an .heute .heute-zahlen, body.tour-an .heute > .pk-wie-gezaehlt { display: none; }
+    .heute .pk-wie-gezaehlt { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+    /* In der Tour zeigt Schritt 1 die Karte ohne den Rechenweg, die Zahlen stehen im Tour-Text */
+    body.tour-an .heute > .pk-wie-gezaehlt { display: none; }
     /* Klick-Runde: Rückmeldung an der Karte, ruhig, ohne Sprung */
     .bestaetigung { padding-top: 14px; padding-bottom: 14px; animation: bestaetigt-ein 0.32s ease-out; }
     .bestaetigung .card-done-head { align-items: center; flex-wrap: wrap; gap: 8px 16px; }
@@ -4137,16 +4140,12 @@
           </ol>
         </section>
 
-        <div class="zahlen-grid">
-          ${renderAutomatik()}
-        </div>
-
         <details class="kennzahlen" id="kennzahlen">
         <summary class="kz-kopf" aria-expanded="false" aria-controls="kennzahlen-inhalt" aria-label="Kennzahlen über 4 Wochen, Demo. Verlauf und Ziele je Kennzahl zeigen">
           <span class="kz-titel">Kennzahlen über 4 Wochen <span class="demo-chip">Demo</span></span>
           <span class="kz-vorschau" aria-hidden="true">
-            ${[["Ohne Klick erledigt", autoPct], ["Im ersten Lauf bestanden", gatePct], ["Direkt freigegeben", direktPct], ["Frühwarn ohne Schaden", schadenPct]]
-              .map(([l, w]) => `<span class="kz-wert"><small>${l}</small><b data-kz-vorschau>${w} %</b></span>`).join("")}
+            ${[["Ohne Klick erledigt", autoPct, "Anteil der Aufgaben, die ohne deinen Klick liefen."], ["Im ersten Lauf bestanden", gatePct, "Vorschläge, die das Gate beim ersten Lauf bestanden."], ["Direkt freigegeben", direktPct, "Freigaben ohne Korrektur am Vorschlag."], ["Frühwarn ohne Schaden", schadenPct, "Nachgeprüfte Freigaben ohne Schaden."]]
+              .map(([l, w, e]) => `<span class="kz-wert"><small>${l}</small><b data-kz-vorschau>${w} %</b><span class="kz-erkl">${e}</span></span>`).join("")}
           </span>
           <span class="kz-knopf"><span class="kz-zu">Verlauf und Ziele zeigen</span><span class="kz-auf">Verlauf ausblenden</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
         </summary>
@@ -6293,9 +6292,8 @@
     function heuteZahlen(d) {
       const z = d.zaehlung;
       const zahl = (k) => (d.gruppen.find((g) => g.schluessel === k) || { ids: [] }).ids.length;
-      const werte = [["Vorgeschlagen", z.gesamt], ["Erledigt der Agent allein", zahl("stufe1")], ["Macht ein Mensch", zahl("handoff")], ["Brauchen ein Ja", z.brauchen_freigabe]];
-      return `<dl class="kachel-legende heute-zahlen">${werte.map(([l, w]) => `<div><dt>${l}</dt><dd>${w}</dd></div>`).join("")}</dl>
-          <details class="pk-wie-gezaehlt"><summary>Wie gezählt</summary><div class="pk-wie-inhalt">
+      // Die Zahlen selbst stehen direkt darunter in der Kachel "Was auf deinem Tisch landet", hier nur der Rechenweg.
+      return `<details class="pk-wie-gezaehlt"><summary>Wie gezählt</summary><div class="pk-wie-inhalt">
             <p>${z.stufe_2 + z.stufe_3} Vorschläge brauchen eine Freigabe, ${z.stufe_2} auf Stufe 2 und ${z.stufe_3} auf Stufe 3.</p>
             <p>${zahl("schon_live")} davon sind laut Peec schon live, also warten ${z.brauchen_freigabe} auf dein Ja.</p>
             <p>Die Aufgaben für Menschen, meist Anfragen an fremde Seiten, liegen beim Team, nicht bei dir.</p>
@@ -6355,6 +6353,7 @@
             <p class="pk-intro">Echte Daten: Peec AI hat vom 07. bis 13.11. gemessen, wie oft KI die eigene App Loadcast nennt. Die Antworten sind aufgezeichnet, der Test ist beendet. Die Vorschläge daraus liegen bei den Freigaben und laufen durch dieselben Regeln wie jede Freigabe. Ausgeführt wird hier nichts.</p>
             <p class="pk-zeile1">Peec misst, wie oft KI Loadcast nennt. Nach den Änderungen ${vonN(np.nachher.genannt, np.nachher.antworten)} Antworten, vorher ${vonN(np.vorher.genannt, np.vorher.antworten)}. Ein Trend ist das noch nicht.</p>
             ${renderHeuteZuerst(d)}
+            <div class="zahlen-grid">${renderAutomatik()}</div>
             <details class="pk-wie">
               <summary>So funktioniert es</summary>
               <p class="pk-sub">${escapeHtml(d.meta.untertitel)}. Peec AI misst, wie oft ChatGPT, Google AI Overview und Gemini eine Marke nennen und welche Seiten sie lesen.</p>
@@ -6751,6 +6750,15 @@
     }
 
     init();
+    // Reiterleiste am Handy: der Pfeil rechts zeigt, dass noch Reiter folgen. Am Ende der Leiste blendet er aus.
+    (function () {
+      const leiste = document.querySelector(".tabs");
+      if (!leiste) return;
+      const pruefe = () => leiste.classList.toggle("am-ende", leiste.scrollLeft + leiste.clientWidth >= leiste.scrollWidth - 4);
+      leiste.addEventListener("scroll", pruefe, { passive: true });
+      window.addEventListener("resize", pruefe);
+      pruefe();
+    })();
   </script>
 </body>
 </html>

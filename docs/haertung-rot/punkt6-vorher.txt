@@ -1,0 +1,9 @@
+  FEHLER  A6.1 DNS-Rebinding: GET /v1/audit mit fremdem Host wird abgewiesen (403)
+          200
+  FEHLER  A6.2 DNS-Rebinding: GET /live mit fremdem Host wird abgewiesen (403)
+          200
+  FEHLER  A6.3 Fremder Origin: GET /v1/live/overview wird abgewiesen (403)
+          200
+  ok      A6.4 Gegenprobe: lokal laden /live, /health und /v1/audit weiter (200)
+
+Ergebnis (Angriffe): 30/33 Prüfungen bestanden.

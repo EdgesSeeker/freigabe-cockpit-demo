@@ -163,7 +163,7 @@ def _pruefe_server_risiko_und_auto_approved() -> bool:
                 "vorschlag_id": "draft-save-01",
                 "mandant_id": "alpenblick-hotel",
                 "tool_name": "cms.save_draft",
-                "args": {"page": "winter-tipps"},
+                "args": {"page": "entwurf/winter-tipps"},
             },
         )
         if code_auto != 200 or res_auto.get("outcome") != "AUTO_APPROVED" or res_auto["risiko"]["stufe"] != 1:
@@ -251,7 +251,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
             "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 115},
             "ticket": d1["ticket"],
         }
-        c_first, _ = gate.fuehre_aus(DEMO_AGENT_TOKEN, exec_payload)
+        c_first, _ = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, exec_payload)
         if c_first != 200:
             return False
 
@@ -269,7 +269,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
                     '"last_budget_change_at": null}',
                 ),
             )
-        c_second, r_second = gate.fuehre_aus(DEMO_AGENT_TOKEN, exec_payload)
+        c_second, r_second = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, exec_payload)
         if c_second != 409 or r_second.get("error") != "replay_blocked":
             return False
 
@@ -304,7 +304,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
 
         def worker() -> None:
             barriere.wait()
-            code, res = gate.fuehre_aus(DEMO_AGENT_TOKEN, race_payload)
+            code, res = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, race_payload)
             with ergebnis_lock:
                 ergebnisse.append((code, res.get("error")))
 
@@ -371,7 +371,7 @@ def _pruefe_audit_hash_kette_und_abweisungen() -> bool:
         if c_selbst != 403 or c_ok != 200 or "ticket" not in d_ok:
             return False
         gate.fuehre_aus(
-            DEMO_AGENT_TOKEN,
+            DEMO_REVIEWER_TOKEN,
             {
                 "mandant_id": "alpenblick-hotel",
                 "tool_name": "google_ads.set_budget",
@@ -441,7 +441,7 @@ def _pruefe_tool_name_grossschreibung_und_edit_audit() -> bool:
             jetzt_ts=t0 + 10,
         )
         c3, _ = gate.fuehre_aus(
-            DEMO_AGENT_TOKEN,
+            DEMO_REVIEWER_TOKEN,
             {
                 "mandant_id": "alpenblick-hotel",
                 "tool_name": "Google_Ads.Set_Budget",

@@ -205,15 +205,16 @@ def main() -> int:
         c_pause, r_pause = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.pause_campaign", "args": d["final_args"], "ticket": d["ticket"]})
         status_neu = gate.lese_ziel_zustand("alpenblick-hotel", "winter-spa-tirol").get("campaign_status")
         _, p2 = _vorschlag(gate, "cms.publish_page", {"slug": "hallo"})
-        phantom = False
+        phantom = True  # 20.12.: ohne Vorschlag, Freigabe und Ausführung gilt der Test als rot, nicht still grün
         if p2.get("proposal_id"):
             _, d2 = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p2["proposal_id"], {"decision": "approve", "notiz": "Seite geprüft"})
+            c_cms = 0
             if d2.get("ticket"):
-                gate.fuehre_aus(DEMO_REVIEWER_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page", "args": d2["final_args"], "ticket": d2["ticket"]})
+                c_cms, _ = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page", "args": d2["final_args"], "ticket": d2["ticket"]})
             import sqlite3
             from contextlib import closing
             with closing(sqlite3.connect(gate.db_pfad)) as conn:
-                phantom = conn.execute("SELECT COUNT(*) FROM target_state WHERE state_json LIKE '%\"campaign_status\": \"NEW\"%'").fetchone()[0] > 0
+                phantom = c_cms != 200 or conn.execute("SELECT COUNT(*) FROM target_state WHERE state_json LIKE '%\"campaign_status\": \"NEW\"%'").fetchone()[0] > 0
         check("W4 pause_campaign pausiert, cms legt keine Phantom-Kampagne an", c_pause == 200 and status_neu == "PAUSED" and not phantom, f"execute={c_pause}, Status={status_neu}, Phantom={phantom}")
 
         # Server für die HTTP-Prüfungen
@@ -437,6 +438,10 @@ def main() -> int:
             args = beispiel(schema)
             if "campaign_id" in args:
                 args["campaign_id"] = "skiurlaub-tirol"
+            if tool == "cms.save_draft":
+                args["page"] = "entwurf/wert-a"  # Ziel-Allowlist (20.12.): Entwürfe nur unter entwurf/
+            if tool == "reporting.send_client_report":
+                args["empfaenger"] = "marketing@alpenblick-hotel.example"  # Ziel-Allowlist (20.12.): nur hinterlegte Empfänger
             c0, p0 = _vorschlag(gate, tool, args)
             if c0 not in (200, 202) or not p0.get("proposal_id"):
                 offen.append(f"{tool}: Erstvorschlag {c0}")

@@ -87,6 +87,9 @@ def schritte(z):
             yield f"reconcile_ok({i})", (setze(props, i, ("RECONCILED_OK", inh, bis, n)), gesperrt, uhr, aus, luecke)
             yield f"reconcile_not({i})", (setze(props, i, ("NOT_EXECUTED", inh, bis, n)), gesperrt, uhr, aus, luecke)
             yield f"escalate({i})", (setze(props, i, ("ESCALATED", inh, bis, n)), gesperrt, uhr, aus, luecke)
+        if st == "ESCALATED":  # Punkt 7 (20.12.): ein Mensch klärt, nie ein weiterer Schreibaufruf
+            yield f"resolve_ok({i})", (setze(props, i, ("RECONCILED_OK", inh, bis, n)), gesperrt, uhr, aus, luecke)
+            yield f"resolve_not({i})", (setze(props, i, ("NOT_EXECUTED", inh, bis, n)), gesperrt, uhr, aus, luecke)
     if any(art == "outbox" for art, _ in luecke):
         # Neustart: _leere_outbox trägt alles Vorgemerkte nach
         yield "restart", (props, gesperrt, uhr, aus, tuple(x for x in luecke if x[0] != "outbox"))

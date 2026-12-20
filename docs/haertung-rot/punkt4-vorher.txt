@@ -1,0 +1,17 @@
+  FEHLER  A4.1 Bidi-Umkehr U+202E im Titel wird beim Vorschlag abgelehnt (400)
+          202 PENDING_APPROVAL
+  FEHLER  A4.2 Nullbreite U+200B im Slug wird beim Vorschlag abgelehnt (400)
+          202 PENDING_APPROVAL
+  FEHLER  A4.3 Bidi-Isolat U+2066 im Titel wird beim Vorschlag abgelehnt (400)
+          202 PENDING_APPROVAL
+  FEHLER  A4.4 Inhalt mit 20.001 Zeichen wird beim Vorschlag abgelehnt (400)
+          202 PENDING_APPROVAL
+  FEHLER  A4.5 Titel mit 301 Zeichen wird beim Vorschlag abgelehnt (400)
+          202 PENDING_APPROVAL
+  ok      A4.6 Unsichtbares Zeichen im Empfänger wird abgelehnt (400)
+  FEHLER  A4.7 Karte kommt als feste Feldliste vom Gate, Ziel zuerst (slug vor inhalt)
+          karte=None
+  FEHLER  A4.8 Karte zeigt kein rohes Agenten-JSON
+          karte=None
+
+Ergebnis (Angriffe): 15/22 Prüfungen bestanden.

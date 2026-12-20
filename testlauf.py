@@ -1,8 +1,8 @@
-"""Führt die fünf Testreihen je als eigenen Prozess aus und schreibt Ergebnis und Exit-Code nach data/testlauf.json.
+"""Führt alle Testreihen je als eigenen Prozess aus und schreibt Ergebnis und Exit-Code nach data/testlauf.json.
 
 Aufruf: python testlauf.py
 Die Architektur-Ansicht zeigt nur, was in dieser Datei steht. Keine Zahl wird von Hand eingetragen.
-Exit 0 nur, wenn alle fünf Reihen mit Exit 0 enden.
+Exit 0 nur, wenn alle Reihen mit Exit 0 enden.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
-REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py")
+REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py")
 ERGEBNIS = re.compile(r"(\d+)/(\d+)")
 
 

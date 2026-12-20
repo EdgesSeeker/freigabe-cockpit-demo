@@ -1,0 +1,19 @@
+  ok      A7.0 Aufbau: Vorgang steht auf ESCALATED_MANUAL
+  FEHLER  A7.1 Agent darf einen eskalierten Vorgang nicht klären (403)
+          404
+  FEHLER  A7.2 Klären braucht eine Begründung mit mindestens 5 Zeichen (400)
+          404
+  FEHLER  A7.3 Widerspruch zum Lese-Abgleich wird abgelehnt (409): Ziel zeigt den neuen Wert, Mensch sagt nicht ausgeführt
+          404 not_found
+  FEHLER  A7.4 Reviewer klärt über HTTP: ESCALATED_MANUAL wird RECONCILED_NOT_EXECUTED, mit Protokoll
+          404 {'error': 'not_found'}
+  FEHLER  A7.5 Danach darf derselbe Inhalt wieder vorgeschlagen werden (202)
+          409
+  FEHLER  A7.6 HTTP /v1/reconcile auf einen geklärten Vorgang: 409 not_unknown mit Audit-Eintrag
+          404 []
+  FEHLER  A7.7 Agent darf nicht abgleichen (403)
+          404
+  FEHLER  A7.8 HTTP /v1/reconcile gleicht OUTCOME_UNKNOWN ab (200, RECONCILED_NOT_EXECUTED)
+          404 {'error': 'not_found'}
+
+Ergebnis (Angriffe): 34/42 Prüfungen bestanden.

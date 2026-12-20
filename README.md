@@ -12,7 +12,7 @@ Ein Beispiel aus der Demo. Der Agent will das Tagesbudget einer Werbekampagne vo
 
 Begriffe, die unten vorkommen:
 - **Gate**: das Programm zwischen Agent und Zielsystem. Nur was es durchlässt, wird ausgeführt.
-- **Stufe**: wie riskant eine Aktion ist. Stufe 1 ist intern und umkehrbar, Stufe 2 braucht einen Klick, Stufe 3 einen Klick mit Begründung (`rules.py:155-220`).
+- **Stufe**: wie riskant eine Aktion ist. Stufe 1 ist intern und umkehrbar, Stufe 2 braucht einen Klick, Stufe 3 einen Klick mit Begründung (`rules.py:233-298`).
 - **Ticket**: der Beleg für mein Ja. Das Gate stellt ihn aus, er ist fälschungssicher signiert und gilt für genau eine Ausführung.
 - **Mandant**: ein Kunde, für den der Agent arbeitet.
 - **Allowlist**: die Liste der erlaubten Mandanten. Alles andere wird abgewiesen.
@@ -23,26 +23,32 @@ Begriffe, die unten vorkommen:
 
 Hinter jeder Zeile steht die Stelle im Code.
 
-- Er gibt nichts selbst frei. Nur ein Reviewer-Token darf entscheiden, ein Agent bekommt 403 (`gate_core.py:876-888`).
-- Er schreibt nichts ohne Ticket. Ein Schreibaufruf ohne Freigabe-Ticket wird mit 403 abgewiesen (`gate_core.py:1265-1279`).
-- Er nutzt ein Ticket nur einmal. Beim Einlösen wird es verbraucht, ein zweites Senden ergibt 409 (`gate_core.py:1356-1362`, `gate_core.py:1399`).
+- Er gibt nichts selbst frei. Nur ein Reviewer-Token darf entscheiden, ein Agent bekommt 403 (`gate_core.py:935-947`).
+- Er schreibt nichts ohne Ticket. Ein Schreibaufruf ohne Freigabe-Ticket wird mit 403 abgewiesen (`gate_core.py:1339-1353`).
+- Er nutzt ein Ticket nur einmal. Beim Einlösen wird es verbraucht, ein zweites Senden ergibt 409 (`gate_core.py:1430-1436`, `gate_core.py:1473`).
 - Er ändert den Inhalt nach der Freigabe nicht mehr. Weicht ein Parameter vom Siegel ab, stoppt das Gate (`handoff.py:215-223`).
 - Er ändert nichts, wenn sich das Zielsystem inzwischen verändert hat. Das Gate bricht dann ab (`handoff.py:225-231`).
-- Er benutzt kein Werkzeug, das nicht in der festen Liste steht. Unbekannte Werkzeuge und Zusatzfelder werden als fehlerhafte Anfrage (400) zurückgegeben (`rules.py:104-110`, `gate_core.py:600-611`).
-- Er stuft ein Risiko nicht herunter. Der Server legt die Stufe fest, der Agent darf sie nur erhöhen (`rules.py:131-152`).
-- Er arbeitet nur für Mandanten auf der Allowlist. Jeder andere Mandant wird mit 403 abgewiesen (`gate_core.py:42`, `gate_core.py:627-640`).
-- Er ändert ein Google-Ads-Budget nicht öfter als alle zwölf Stunden (`gate_core.py:734-750`, `rules.py:453-481`).
-- Er legt einen abgelehnten Vorschlag nicht noch einmal vor, auch nicht unter neuer ID. Die Sperre gilt über den Inhalts-Hash (`gate_core.py:526-534`, `gate_core.py:680-700`).
+- Er benutzt kein Werkzeug, das nicht in der festen Liste steht. Unbekannte Werkzeuge und Zusatzfelder werden als fehlerhafte Anfrage (400) zurückgegeben (`rules.py:178-184`, `gate_core.py:619-630`).
+- Er stuft ein Risiko nicht herunter. Der Server legt die Stufe fest, der Agent darf sie nur erhöhen (`rules.py:209-230`).
+- Er arbeitet nur für Mandanten auf der Allowlist. Jeder andere Mandant wird mit 403 abgewiesen (`gate_core.py:45`, `gate_core.py:659-672`).
+- Er ändert ein Google-Ads-Budget nicht öfter als alle zwölf Stunden (`gate_core.py:766-782`, `rules.py:531-559`).
+- Er legt einen abgelehnten Vorschlag nicht noch einmal vor, auch nicht unter neuer ID. Die Sperre gilt über den Inhalts-Hash (`gate_core.py:545-553`, `gate_core.py:712-732`).
+- Er schickt keinen Bericht an eine fremde Adresse und legt keinen Entwurf außerhalb von `entwurf/` an. Jeder Mandant hat seine Empfängerliste (`rules.py:143-161`).
+- Er versteckt keinen Vorschlag hinter vielen anderen. Ab 50 offenen Vorschlägen je Mandant und ab 30 Vorschlägen pro Minute kommt 429 (`gate_core.py:56-58`, `gate_core.py:847`).
+- Er bestimmt nicht, was die Karte zeigt. Die Karte kommt aus dem Werkzeug-Schema, Ziel zuerst. Unsichtbare Zeichen, Bidi-Steuerzeichen und überlange Felder weist das Gate ab (`rules.py:102-140`).
+- Er führt nichts selbst aus, auch nicht mit einem gültigen Ticket. Ausführen darf nur der Reviewer-Weg (`gate_core.py:1323`).
+- Er liest das Gate nicht über eine fremde Seite. Host und Origin werden auch bei GET geprüft (`gate_server.py:821`, `gate_server.py:907`).
+- Hängt ein Vorgang auf `ESCALATED_MANUAL`, klärt ihn ein Mensch mit Begründung (`gate_core.py:1639`). Wie jeder Angriff abläuft, steht in [ANGRIFFE.md](ANGRIFFE.md).
 
 ### Grenzen
 
-- Das Gate läuft mit SQLite auf einem Rechner und hört nur auf 127.0.0.1 (`gate_server.py:723`, `gate_server.py:1104`). Mehrere Server sind nicht vorgesehen.
-- Das Zielsystem ist simuliert und liegt in derselben Datenbank (`gate_core.py:143`, `gate_core.py:1463`). Es gibt keinen Anschluss an echtes Google Ads oder ein echtes CMS.
+- Das Gate läuft mit SQLite auf einem Rechner und hört nur auf 127.0.0.1 (`gate_server.py:734`, `gate_server.py:1130`). Mehrere Server sind nicht vorgesehen.
+- Das Zielsystem ist simuliert und liegt in derselben Datenbank (`gate_core.py:162`, `gate_core.py:1537`). Es gibt keinen Anschluss an echtes Google Ads oder ein echtes CMS.
 - Mandanten, Kampagnen und Zahlen sind erfunden. Eine Ausnahme ist der Reiter KI-Sichtbarkeit. Er zeigt eine aufgezeichnete Messung meiner eigenen App, wie oft KI-Antworten sie nennen.
-- Ohne eigene Umgebungsvariablen gelten öffentliche Demo-Tokens (`gate_server.py:1101-1102`). Sie taugen nur für den lokalen Test.
+- Ohne eigene Umgebungsvariablen gelten öffentliche Demo-Tokens (`gate_server.py:1127-1128`). Sie taugen nur für den lokalen Test.
 - Stufe 1 stellt bisher kein Ticket aus. Die automatische Ausführung zeigt nur die Klick-Demo.
 - `modell_gate.py` spielt eine vereinfachte Nachbildung des Gates durch, nicht den echten Code. Es zählen die festen Tests.
-- Die Klick-Oberfläche prüfen `klick_test.py` und `tour_test.py`. Beide laufen nicht in der CI (`.github/workflows/ci.yml`).
+- Die Klick-Oberfläche prüfen `klick_test.py` und `tour_test.py`. Auch `test_browser.py` (Schadcode auf /live) braucht Chromium. Alle drei laufen nicht in der CI (`.github/workflows/ci.yml`).
 - Getestet ist, was in den Testdateien steht. Mehr behaupte ich nicht.
 
 ### Starten und testen

@@ -1,6 +1,6 @@
 // Automatisch erzeugt von testlauf.py (Fallback für lokales file://-Öffnen)
 window.TESTLAUF_DATA = {
-  "zeit": "2026-12-17T16:51Z",
+  "zeit": "2026-12-20T20:07Z",
   "laeufe": [
     {
       "befehl": "python eval_check.py",
@@ -57,6 +57,20 @@ window.TESTLAUF_DATA = {
       "ergebnis_zeile": "Ergebnis (Peec-Anbindung): 102/102 Prüfungen bestanden.",
       "bestanden": 102,
       "gesamt": 102
+    },
+    {
+      "befehl": "python test_grenzen.py",
+      "exit_code": 0,
+      "ergebnis_zeile": "Ergebnis (Grenzen): 16/16 Prüfungen bestanden.",
+      "bestanden": 16,
+      "gesamt": 16
+    },
+    {
+      "befehl": "python test_angriffe.py",
+      "exit_code": 0,
+      "ergebnis_zeile": "Ergebnis (Angriffe): 45/45 Prüfungen bestanden.",
+      "bestanden": 45,
+      "gesamt": 45
     }
   ]
 };

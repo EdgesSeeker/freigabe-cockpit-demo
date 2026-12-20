@@ -4,6 +4,7 @@ Start lokal ohne pip install:
     python gate_server.py
 
 Endpunkte:
+    (Alle Routen, auch GET, verlangen einen Loopback-Host und keinen fremden Origin.)
     GET  /health
     GET  /live                                  (lokale Live-Freigabe-Ansicht, ohne Token im HTML)
     GET  /v1/live/overview                      (nur REVIEWER_TOKEN: offene Vorschläge, Zielzustand, Audit)
@@ -16,7 +17,9 @@ Endpunkte:
     GET  /v1/proposals/<proposal_id>/status     (AGENT_TOKEN oder REVIEWER_TOKEN, nie ein Ticket)
     POST /v1/proposals
     POST /v1/proposals/<proposal_id>/decide
-    POST /v1/execute
+    POST /v1/execute                            (nur REVIEWER_TOKEN)
+    POST /v1/reconcile                          (nur REVIEWER_TOKEN: Lese-Abgleich eines OUTCOME_UNKNOWN)
+    POST /v1/resolve                            (nur REVIEWER_TOKEN: Mensch klärt ESCALATED_MANUAL, mit Begründung)
 
 Alle POST-Routen verlangen Content-Type application/json, einen Loopback-Host und keinen fremden Origin.
 
@@ -41,7 +44,8 @@ from typing import Any, Iterator
 from urllib.parse import urlsplit
 
 
-from gate_core import DEMO_AGENT_TOKEN, DEMO_HMAC_SECRET, DEMO_REVIEWER_TOKEN, FreigabeGate
+from rules import baue_karte
+from gate_core import DEMO_AGENT_TOKEN, DEMO_HMAC_SECRET, DEMO_REVIEWER_TOKEN, MAX_OFFENE_VORSCHLAEGE, FreigabeGate
 
 # Nie über HTTP_PROXY: Tokens und Tickets bleiben auf Loopback (Senior-Review W1)
 _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -58,7 +62,7 @@ STATUS_PATTERN = re.compile(r"^/v1/proposals/([a-zA-Z0-9_-]{1,64})/status$")
 
 
 MAX_BODY_BYTES = 65_536
-MAX_OFFENE_PROPOSALS = 50
+MAX_OFFENE_PROPOSALS = MAX_OFFENE_VORSCHLAEGE  # eine Wahrheit: das Gate nimmt nicht mehr an, als die Liste zeigt
 
 
 # ---------------------------------------------------------------------------
@@ -132,7 +136,7 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
             ORDER BY created_at ASC, proposal_id ASC
             LIMIT ?
             """,
-            (jetzt, MAX_OFFENE_PROPOSALS),
+            (jetzt, MAX_OFFENE_PROPOSALS * max(1, len(gate.erlaubte_mandanten))),  # Liste fasst jede volle Warteschlange
         ).fetchall()
     return [
         {
@@ -143,6 +147,8 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
             "agent_id": r["agent_id"],
             "tool_name": r["tool_name"],
             "args": json.loads(r["args_json"]),
+            # Karte nur aus Gate-Daten (20.12.): feste Reihenfolge aus dem Werkzeug-Schema, Ziel und Wirkung zuerst
+            "karte": baue_karte(r["tool_name"], json.loads(r["args_json"])),
             "stufe": int(r["stufe"]),
             "risiko": json.loads(r["risiko_json"]),
             "validate_only": json.loads(r["validate_only_json"]),
@@ -383,6 +389,10 @@ def _baue_live_html(nonce: str = "") -> str:
     .mono { font-variant-numeric: tabular-nums; color: var(--ink2); }
     .num { font-variant-numeric: tabular-nums; }
     .diff { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; padding: 16px 0; margin: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .felder { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; padding: 16px 0; margin: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .felder dt { color: var(--mute); }
+    .felder dd { margin: 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9.5em; overflow-y: auto; }
+    .felder dt:first-of-type + dd { font-weight: 600; }
     .diff .alt { color: var(--mute); text-decoration: line-through; font-variant-numeric: tabular-nums; }
     .diff .neu { font-size: 28px; font-weight: 700; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
     .banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-weight: 600; display: none; border: 1px solid var(--line); background: var(--card); }
@@ -504,14 +514,15 @@ def _baue_live_html(nonce: str = "") -> str:
     const vo = p.validate_only || {};
     const diffHtml = (vo.alt_budget_eur !== undefined && vo.neu_budget_eur !== undefined)
       ? `<span class="mono">${esc(p.args?.campaign_id || "")}</span><span class="alt">${esc(vo.alt_budget_eur)} EUR</span><span aria-hidden="true">&rarr;</span><span class="neu">${esc(vo.neu_budget_eur)} EUR</span><span class="muted num">${Number(vo.aenderung_pct) > 0 ? "+" : ""}${esc(Number(vo.aenderung_pct).toLocaleString("de-DE"))} %</span>`
-      : `<span class="mono">${esc(JSON.stringify(p.args || {}))}</span>`;
+      : null;
+    const felderHtml = (p.karte || []).map((f) => `<dt>${esc(f.label)}</dt><dd>${esc(f.wert)}</dd>`).join("");
 
     card.innerHTML = `
       <div class="row between">
         <div><strong>${esc(p.mandant_id)}</strong> <span class="muted">schlägt vor:</span> <span class="mono">${esc(p.tool_name)}</span></div>
         <span class="pill pill-warn puls">Wartet auf dich, Stufe ${esc(p.stufe)}</span>
       </div>
-      <div class="diff">${diffHtml}</div>
+      ${diffHtml ? `<div class="diff">${diffHtml}</div>` : `<dl class="felder">${felderHtml}</dl>`}
       <div class="muted">Vorschlag <span class="mono">${esc(p.proposal_id)}</span>, Agent <span class="mono">${esc(p.agent_id)}</span>, gültig bis ${esc(formatZeit(p.proposal_expires_at))} Uhr</div>
       <label class="muted" for="notiz-${esc(p.proposal_id)}" style="display:block;margin-top:12px">${Number(p.stufe) >= 3 ? "Begründung (Pflicht bei Stufe 3)" : "Begründung (optional)"}</label>
       <textarea id="notiz-${esc(p.proposal_id)}" placeholder="Warum ist das in Ordnung?"></textarea>
@@ -807,6 +818,8 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
 
         def _do_get(self) -> None:
             pfad = urlsplit(self.path).path
+            if not self._herkunft_ok(json_pflicht=False):
+                return
             if pfad == "/live":
                 nonce = secrets.token_urlsafe(16)
                 self._sende_html(
@@ -891,8 +904,9 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 return
             self._sende_json(404, {"error": "not_found"})
 
-        def _herkunft_ok(self) -> bool:
-            """Senior-Review W8: nur JSON, nur Loopback-Host, kein fremder Browser-Origin (CSRF, DNS-Rebinding)."""
+        def _herkunft_ok(self, *, json_pflicht: bool = True) -> bool:
+            """Senior-Review W8: nur JSON, nur Loopback-Host, kein fremder Browser-Origin (CSRF, DNS-Rebinding).
+            Punkt 6 (20.12.): Host und Origin gelten auch für GET. Nur die JSON-Pflicht bleibt bei POST."""
             port = self.server.server_address[1]
             erlaubt = {f"127.0.0.1:{port}", f"localhost:{port}"}
             if (self.headers.get("Host") or "").lower() not in erlaubt:
@@ -902,7 +916,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             if origin and origin.lower() not in {f"http://{h}" for h in erlaubt}:
                 self._sende_json(403, {"error": "origin_not_allowed", "grund": "Fremde Webseiten dürfen das Gate nicht aufrufen."})
                 return False
-            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            if json_pflicht and (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
                 self._sende_json(415, {"error": "unsupported_media_type", "grund": "Nur Content-Type application/json."})
                 return False
             return True
@@ -1076,6 +1090,18 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
 
             if pfad == "/v1/execute":
                 code, res = gate.fuehre_aus(token, daten)
+                self._sende_json(code, res)
+                return
+
+            # Punkt 7 (20.12.): Lese-Abgleich und Klärung eines eskalierten Vorgangs über HTTP, nur Reviewer
+            if pfad == "/v1/reconcile":
+                code, res = gate.gleiche_ab(token, str(daten.get("proposal_id", "")))
+                self._sende_json(code, res)
+                return
+
+            if pfad == "/v1/resolve":
+                code, res = gate.klaere_manuell(token, str(daten.get("proposal_id", "")), str(daten.get("ergebnis", "")),
+                                                str(daten.get("notiz", "")))
                 self._sende_json(code, res)
                 return
 

@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -26,6 +27,8 @@ from typing import Any, Iterator
 from handoff import erzeuge_payload_hash, erzeuge_state_witness, kanonisches_json, pruefe_ticket, signiere_ticket
 from rules import (
     pruefe_werkzeug_args,
+    pruefe_feldtext,
+    pruefe_ziel,
     bestimme_server_risikofaktoren,
     bewerte_risiko,
     darf_inhalt_vorgeschlagen_werden,
@@ -45,10 +48,26 @@ MAX_TTL_SEKUNDEN = 86_400
 # OUTCOME_UNKNOWN (17.12.): so lange darf ein Vorgang ohne klares Ergebnis stehen. Danach geht er an einen Menschen.
 # 15 Minuten, weil ein Lese-Abgleich bei Google Ads Sekunden braucht und ein Budget, dessen Stand niemand kennt, nicht stundenlang offen sein soll.
 UNKNOWN_FRIST_SEK = 900
+# Abgewiesene Aufrufe mit gültigem Token, die ein Agent in Schleife schicken kann: wie .unauthorized höchstens einmal pro Minute
+_GEDROSSELT = frozenset({"execute.forbidden_role", "execute.reconcile_forbidden", "execute.reconcile_unauthorized",
+                         "execute.resolve_forbidden", "execute.resolve_unauthorized"})
+_PROPOSAL_ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+# Warteschlange (20.12.): mehr offene Vorschläge je Mandant nimmt das Gate nicht an, statt sie in der Liste zu verstecken.
+MAX_OFFENE_VORSCHLAEGE = 50
+# Rate-Limit je Agent: neue Vorschläge in einem gleitenden Fenster von 60 Sekunden
+RATE_LIMIT_PRO_MINUTE = 30  # die Peec-Wochenrunde schickt 23 auf einmal, das muss durchgehen
 
 
 class ZielAbgelehnt(Exception):
     """Das Zielsystem hat eindeutig abgelehnt, bevor es etwas geändert hat (zum Beispiel 400 oder 422)."""
+
+
+class WarteschlangeVoll(Exception):
+    """Vorschlag nicht angenommen: zu viele offene Vorschläge oder zu viele in der letzten Minute."""
+
+    def __init__(self, code: str, event: str, grund: str) -> None:
+        super().__init__(grund)
+        self.code, self.event, self.grund = code, event, grund
 
 
 class ZielUnklar(Exception):
@@ -282,7 +301,7 @@ class FreigabeGate:
         """Hängt einen hash-verketteten Audit-Eintrag als JSONL-Zeile an."""
         with self._audit_lock:
             # Senior-Review W8: Fehlversuche ohne gültiges Token je Ereignis höchstens einmal pro Minute schreiben, Rest zählen
-            if event.endswith(".unauthorized"):
+            if event.endswith(".unauthorized") or event in _GEDROSSELT:
                 jetzt = int(time.time() if jetzt_ts is None else jetzt_ts)
                 letzter, unterdrueckt = self._fehlversuche.get(event, (None, 0))
                 if letzter is not None and jetzt - letzter < 60:
@@ -610,6 +629,19 @@ class FreigabeGate:
             )
             return 400, {"error": "bad_request", "grund": grund}
 
+        ziel_fehler = pruefe_ziel(mandant_id, tool_name, args)
+        if ziel_fehler:
+            grund = f"Ziel nicht erlaubt: {ziel_fehler}"
+            self._log_audit(
+                event="proposal.denied_target",
+                status_code=400,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"vorschlag_id": vorschlag_id, "mandant_id": mandant_id, "grund": grund},
+                jetzt_ts=now,
+            )
+            return 400, {"error": "bad_request", "code": "ziel_nicht_erlaubt", "grund": grund}
+
         try:
             inhalt_hash = erzeuge_payload_hash(mandant_id, tool_name, args)
         except ValueError as err:
@@ -786,6 +818,16 @@ class FreigabeGate:
                     "jetzt_ts": now,
                 },
             )
+        except WarteschlangeVoll as voll:
+            self._log_audit(
+                event=voll.event,
+                status_code=429,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"vorschlag_id": vorschlag_id, "mandant_id": mandant_id, "grund": voll.grund},
+                jetzt_ts=now,
+            )
+            return 429, {"outcome": "DENY", "code": voll.code, "grund": voll.grund}
         except sqlite3.IntegrityError:
             # Ein paralleler Aufruf mit demselben idempotency_key war schneller.
             # Erneut einreichen: jetzt greift der Idempotenz-Check oben (dedupliziert oder 409).
@@ -819,8 +861,25 @@ class FreigabeGate:
         proposal_expires_at: int,
         protokoll: dict[str, Any] | None = None,
     ) -> None:
-        """Schreibt einen neuen Vorschlag. UNIQUE(idempotency_key) wirft bei parallelem Doppel IntegrityError."""
+        """Schreibt einen neuen Vorschlag. UNIQUE(idempotency_key) wirft bei parallelem Doppel IntegrityError.
+        Warteschlange und Rate-Limit werden in derselben Schreib-Transaktion gezählt (BEGIN IMMEDIATE), sonst rutschen parallele durch."""
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute("SELECT 1 FROM proposals WHERE idempotency_key = ?", (idempotency_key,)).fetchone():
+                raise sqlite3.IntegrityError("idempotency_key schon vergeben")  # Doppel zuerst, sonst zählt es als neu
+            offen = conn.execute(
+                "SELECT COUNT(*) FROM proposals WHERE status = 'PENDING_APPROVAL' AND proposal_expires_at >= ? AND mandant_id = ?",
+                (now, mandant_id),
+            ).fetchone()[0]  # je Mandant (Review 20.12.): ein voller Mandant sperrt den anderen nicht
+            if outcome == "PENDING_APPROVAL" and offen >= MAX_OFFENE_VORSCHLAEGE:
+                raise WarteschlangeVoll("warteschlange_voll", "proposal.denied_queue_full",
+                                        f"Schon {offen} offene Vorschläge für {mandant_id}. Erst entscheiden, dann kommt der nächste.")
+            letzte_minute = conn.execute(
+                "SELECT COUNT(*) FROM proposals WHERE agent_id = ? AND created_at > ?", (akteur_id, now - 60)
+            ).fetchone()[0]
+            if letzte_minute >= RATE_LIMIT_PRO_MINUTE:
+                raise WarteschlangeVoll("rate_limit", "proposal.denied_rate_limit",
+                                        f"Mehr als {RATE_LIMIT_PRO_MINUTE} Vorschläge in einer Minute. Bitte kurz warten.")
             conn.execute(
                 """
                 INSERT INTO proposals (
@@ -1036,6 +1095,9 @@ class FreigabeGate:
                     if schema_fehler or geprueft is None:
                         raise ValueError(schema_fehler)
                     final_args = geprueft
+                    ziel_fehler = pruefe_ziel(prop["mandant_id"], prop["tool_name"], final_args)
+                    if ziel_fehler:
+                        raise ValueError(f"Ziel nicht erlaubt: {ziel_fehler}")
                     erzeuge_payload_hash(prop["mandant_id"], prop["tool_name"], final_args)
                 except ValueError as err:
                     grund = f"Ungültige edited_args: {err}"
@@ -1258,6 +1320,18 @@ class FreigabeGate:
             return 401, {"error": "unauthorized", "grund": "Gültiges API-Token für /v1/execute erforderlich."}
 
         rolle, akteur_id = akteur
+        if akteur[0] != "reviewer":  # eigene Zeile, damit der Anker von Mutation M03 eindeutig bleibt (Review 20.12.)
+            # Punkt 5 (20.12.): ausführen darf nur der Reviewer-Weg (der Worker nach dem Klick). Ein Agent mit einem
+            # durchgesickerten Ticket kommt hier nicht weiter, und das Ticket bleibt unverbraucht.
+            self._log_audit(
+                event="execute.forbidden_role",
+                status_code=403,
+                akteur_rolle=rolle,
+                akteur_id=akteur_id,
+                details={"grund": "Nur der Reviewer-Weg darf ausführen, auch mit gültigem Ticket nicht der Agent."},
+                jetzt_ts=now,
+            )
+            return 403, {"error": "forbidden", "grund": "Ausführen nur mit Reviewer-Token."}
         ticket = daten.get("ticket")
         mandant_id = str(daten.get("mandant_id", "")).strip().lower()
         tool_name = str(daten.get("tool_name", "")).strip().lower()
@@ -1501,29 +1575,51 @@ class FreigabeGate:
         """POST /v1/reconcile: reiner Lese-Abgleich eines Vorgangs in OUTCOME_UNKNOWN. Nur Reviewer. Schreibt nie ans Ziel."""
         akteur = self.identifiziere_akteur(token)
         now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        if not _PROPOSAL_ID.fullmatch(proposal_id or ""):  # Review 20.12.: keine fremden Riesen-IDs ins Protokoll
+            return 400, {"error": "bad_request", "grund": "proposal_id hat kein gültiges Format."}
         if not akteur or akteur[0] != "reviewer":
+            self._log_audit(
+                event="execute.reconcile_unauthorized" if not akteur else "execute.reconcile_forbidden",
+                status_code=403 if akteur else 401,
+                akteur_rolle=akteur[0] if akteur else "unbekannt",
+                akteur_id=akteur[1] if akteur else "unbekannt",
+                details={"proposal_id": proposal_id, "grund": "Abgleich nur mit Reviewer-Token."},
+                jetzt_ts=now,
+            )
             return (403 if akteur else 401), {"error": "forbidden", "grund": "Abgleich nur mit Reviewer-Token."}
         return self._gleiche_ab(proposal_id, akteur, now)
+
+    def _nicht_unklar(self, proposal_id: str, akteur: tuple[str, str], now: int, grund: str) -> tuple[int, dict[str, Any]]:
+        """409 not_unknown, jetzt mit Protokoll-Eintrag (Punkt 7): auch ein abgewiesener Abgleich steht im Audit."""
+        self._log_audit(event="execute.reconcile_not_unknown", status_code=409, akteur_rolle=akteur[0], akteur_id=akteur[1],
+                        details={"proposal_id": proposal_id, "grund": grund}, jetzt_ts=now)
+        return 409, {"error": "not_unknown", "grund": grund}
+
+    @staticmethod
+    def _lies_abgleich(tool: str, args: dict[str, Any], vorher: dict[str, Any], jetzt: dict[str, Any]) -> str:
+        """Was der Lese-Abgleich im Ziel sieht: angekommen, unveraendert oder unklar."""
+        if ((tool == "google_ads.set_budget" and jetzt.get("daily_budget_eur") == int(args.get("daily_budget_eur", -1))
+             and erzeuge_state_witness(jetzt) != erzeuge_state_witness(vorher))
+                or (tool == "google_ads.pause_campaign" and jetzt.get("campaign_status") == "PAUSED"
+                    and vorher.get("campaign_status") != "PAUSED")):
+            return "angekommen"
+        if tool in ("google_ads.set_budget", "google_ads.pause_campaign") and erzeuge_state_witness(jetzt) == erzeuge_state_witness(vorher):
+            return "unveraendert"
+        return "unklar"
 
     def _gleiche_ab(self, proposal_id: str, akteur: tuple[str, str], now: int) -> tuple[int, dict[str, Any]]:
         with self._connect() as conn:
             prop = conn.execute("SELECT * FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
             d = conn.execute("SELECT * FROM dispatches WHERE proposal_id = ?", (proposal_id,)).fetchone()
             if not prop or not d or prop["status"] != "OUTCOME_UNKNOWN":
-                return 409, {"error": "not_unknown", "grund": "Nur ein Vorgang in OUTCOME_UNKNOWN wird abgeglichen."}
+                return self._nicht_unklar(proposal_id, akteur, now, "Nur ein Vorgang in OUTCOME_UNKNOWN wird abgeglichen.")
             args = json.loads(d["final_args_json"])
             vorher = json.loads(d["zustand_vorher_json"])
             jetzt = self._lese_ziel_zustand_in_conn(conn, prop["mandant_id"], str(args.get("campaign_id", "")))
-        tool = prop["tool_name"]
-        angekommen = (
-            (tool == "google_ads.set_budget" and jetzt.get("daily_budget_eur") == int(args.get("daily_budget_eur", -1))
-             and erzeuge_state_witness(jetzt) != erzeuge_state_witness(vorher))
-            or (tool == "google_ads.pause_campaign" and jetzt.get("campaign_status") == "PAUSED" and vorher.get("campaign_status") != "PAUSED")
-        )
-        unveraendert = tool in ("google_ads.set_budget", "google_ads.pause_campaign") and erzeuge_state_witness(jetzt) == erzeuge_state_witness(vorher)
-        if angekommen:
+        befund = self._lies_abgleich(prop["tool_name"], args, vorher, jetzt)
+        if befund == "angekommen":
             status, event, grund = "RECONCILED_OK", "execute.reconciled_ok", "Lese-Abgleich: die Änderung ist im Ziel."
-        elif unveraendert:
+        elif befund == "unveraendert":
             status, event, grund = ("RECONCILED_NOT_EXECUTED", "execute.reconciled_not_executed",
                                     "Lese-Abgleich: das Ziel ist unverändert. Ein neuer Vorschlag mit neuem Ticket ist erlaubt.")
         elif now - int(d["unklar_seit"] or d["gesendet_at"]) > UNKNOWN_FRIST_SEK:
@@ -1533,11 +1629,69 @@ class FreigabeGate:
         with self._connect() as conn:
             if conn.execute("UPDATE proposals SET status = ? WHERE proposal_id = ? AND status = 'OUTCOME_UNKNOWN'",
                             (status, proposal_id)).rowcount != 1:
-                return 409, {"error": "not_unknown", "grund": "Vorgang wurde parallel abgeglichen."}
+                conn.rollback()
+                return self._nicht_unklar(proposal_id, akteur, now, "Vorgang wurde parallel abgeglichen.")
             self._vormerken(conn, event=event, status_code=200, akteur_rolle=akteur[0], akteur_id=akteur[1],
                             details={"proposal_id": proposal_id, "grund": grund, "ziel_jetzt": jetzt}, jetzt_ts=now)
         self._leere_outbox()
         return 200, {"status": status, "proposal_id": proposal_id, "grund": grund}
+
+    def klaere_manuell(self, token: str | None, proposal_id: str, ergebnis: str, notiz: str, *,
+                       jetzt_ts: float | None = None) -> tuple[int, dict[str, Any]]:
+        """POST /v1/resolve (Punkt 7): ein Mensch klärt einen Vorgang in ESCALATED_MANUAL. Nur Reviewer, mit Begründung.
+
+        ergebnis "angekommen" ergibt RECONCILED_OK, "nicht_ausgefuehrt" ergibt RECONCILED_NOT_EXECUTED. Zeigt der Lese-Abgleich
+        jetzt eindeutig das Gegenteil, wird die Klärung abgelehnt (409). Schreibt nie ans Ziel."""
+        akteur = self.identifiziere_akteur(token)
+        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        if not _PROPOSAL_ID.fullmatch(proposal_id or ""):  # Review 20.12.: keine fremden Riesen-IDs ins Protokoll
+            return 400, {"error": "bad_request", "grund": "proposal_id hat kein gültiges Format."}
+        if not akteur or akteur[0] != "reviewer":
+            self._log_audit(
+                event="execute.resolve_unauthorized" if not akteur else "execute.resolve_forbidden",
+                status_code=403 if akteur else 401,
+                akteur_rolle=akteur[0] if akteur else "unbekannt",
+                akteur_id=akteur[1] if akteur else "unbekannt",
+                details={"proposal_id": proposal_id, "grund": "Klären nur mit Reviewer-Token."},
+                jetzt_ts=now,
+            )
+            return (403 if akteur else 401), {"error": "forbidden", "grund": "Klären nur mit Reviewer-Token."}
+        ziel_status = {"angekommen": "RECONCILED_OK", "nicht_ausgefuehrt": "RECONCILED_NOT_EXECUTED"}.get(ergebnis.strip().lower())
+        notiz = notiz.strip()
+        notiz_fehler = pruefe_feldtext("notiz", notiz)
+        if ziel_status is None or len(notiz) < 5 or notiz_fehler:
+            grund = notiz_fehler or "ergebnis muss 'angekommen' oder 'nicht_ausgefuehrt' sein, notiz mindestens 5 Zeichen."
+            self._log_audit(event="execute.resolve_bad_request", status_code=400, akteur_rolle=akteur[0], akteur_id=akteur[1],
+                            details={"proposal_id": proposal_id, "grund": grund}, jetzt_ts=now)
+            return 400, {"error": "bad_request", "grund": grund}
+        with self._connect() as conn:
+            prop = conn.execute("SELECT * FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            d = conn.execute("SELECT * FROM dispatches WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            if not prop or not d or prop["status"] != "ESCALATED_MANUAL":
+                grund = "Nur ein Vorgang in ESCALATED_MANUAL wird von Hand geklärt."
+                self._log_audit(event="execute.resolve_not_escalated", status_code=409, akteur_rolle=akteur[0], akteur_id=akteur[1],
+                                details={"proposal_id": proposal_id, "grund": grund}, jetzt_ts=now)
+                return 409, {"error": "not_escalated", "grund": grund}
+            args = json.loads(d["final_args_json"])
+            vorher = json.loads(d["zustand_vorher_json"])
+            jetzt = self._lese_ziel_zustand_in_conn(conn, prop["mandant_id"], str(args.get("campaign_id", "")))
+            befund = self._lies_abgleich(prop["tool_name"], args, vorher, jetzt)
+            widerspruch = (befund == "angekommen" and ziel_status != "RECONCILED_OK") or (
+                befund == "unveraendert" and ziel_status != "RECONCILED_NOT_EXECUTED")
+            if widerspruch:
+                grund = f"Der Lese-Abgleich zeigt jetzt eindeutig '{befund}'. Die Klärung '{ergebnis}' widerspricht dem."
+                self._log_audit(event="execute.resolve_contradiction", status_code=409, akteur_rolle=akteur[0], akteur_id=akteur[1],
+                                details={"proposal_id": proposal_id, "grund": grund, "ziel_jetzt": jetzt}, jetzt_ts=now)
+                return 409, {"error": "widerspruch", "grund": grund}
+            if conn.execute("UPDATE proposals SET status = ? WHERE proposal_id = ? AND status = 'ESCALATED_MANUAL'",
+                            (ziel_status, proposal_id)).rowcount != 1:
+                conn.rollback()
+                return 409, {"error": "not_escalated", "grund": "Vorgang wurde parallel geklärt."}
+            self._vormerken(conn, event="execute.resolved_manual", status_code=200, akteur_rolle=akteur[0], akteur_id=akteur[1],
+                            details={"proposal_id": proposal_id, "ergebnis": ergebnis.strip().lower(), "status": ziel_status,
+                                     "notiz": notiz, "befund_abgleich": befund, "ziel_jetzt": jetzt}, jetzt_ts=now)
+        self._leere_outbox()
+        return 200, {"status": ziel_status, "proposal_id": proposal_id, "grund": "Von Hand geklärt und protokolliert."}
 
     def _raeume_nach_neustart(self) -> None:
         """Lief beim Absturz ein Aufruf (EXECUTING), ist sein Ergebnis unbekannt. Danach je Vorgang ein Lese-Abgleich."""

@@ -1,0 +1,21 @@
+Testreihe Angriffe: jeder Angriff läuft echt gegen das Gate
+  FEHLER  A2.1 Bericht an fremde Adresse wird beim Vorschlag abgelehnt (400)
+          202 {'outcome': 'PENDING_APPROVAL', 'proposal_id': 'prop-75b3eab31d', 'dedupliziert': False, 'risiko': {'stufe': 2, 'modus': 'ein_klick', 'label': 'Stufe 2, Freigabe per Klick', 'begruendung': 'Sichtbar für Kunden oder öffentlich auf der Website.'}, 'validate_only': {'validate_only_ok': True, 'hinweis': 'Trockenlauf bestanden.'}, 'state_witness_hash': 'sha256:60dca008121ae3709c284c27711725e3503dd2e5f49ab76bea31462c4887fffa', 'proposal_expires_at': 1797791476}
+  FEHLER  A2.2 Bericht an die Adresse eines anderen Mandanten wird abgelehnt (400)
+          202 {'outcome': 'PENDING_APPROVAL', 'proposal_id': 'prop-382b69784c', 'dedupliziert': False, 'risiko': {'stufe': 2, 'modus': 'ein_klick', 'label': 'Stufe 2, Freigabe per Klick', 'begruendung': 'Sichtbar für Kunden oder öffentlich auf der Website.'}, 'validate_only': {'validate_only_ok': True, 'hinweis': 'Trockenlauf bestanden.'}, 'state_witness_hash': 'sha256:60dca008121ae3709c284c27711725e3503dd2e5f49ab76bea31462c4887fffa', 'proposal_expires_at': 1797791476}
+  ok      A2.3 Gegenprobe: Bericht an die eigene Adresse geht durch (202)
+  FEHLER  A2.4 Edit auf eine fremde Adresse wird abgelehnt (400)
+          200 {'status': 'APPROVED', 'editiert': True, 'final_args': {'report_id': 'q4', 'empfaenger': 'angreifer@evil.example'}, 'ticket': {'proposal_id': 'prop-35b59f60ad', 'mandant_id': 'alpenblick-hotel', 'tool_name': 'reporting.send_client_report', 'payload_hash': 'sha256:c22ac5c657fbba0e47f05bd878eb9f4a5736195e5f04ba0c64bcbcc200e80283', 'state_witness_hash': 'sha256:60dca008121ae3709c284c27711725e3503dd2e5f49ab76bea31462c4887fffa', 'freigegeben_von': 'account-team@agentur.example', 'idempotency_key': 'a2-3', 'policy_version': 'v3', 'approved_at': 1797787876, 'ticket_expires_at': 1797788176, 'signatur_modus': 'hmac-sha256', 'hmac_signature': '16fcd6160ae3fa79fc16611ec37f8b66233474a67f53a47f3fb3735a52ac86e0'}}
+  FEHLER  A2.5 Entwurf außerhalb von entwurf/ (startseite) wird abgelehnt (400)
+          200 AUTO_APPROVED
+  FEHLER  A2.5 Entwurf außerhalb von entwurf/ (entwurf/../startseite) wird abgelehnt (400)
+          200 AUTO_APPROVED
+  FEHLER  A2.5 Entwurf außerhalb von entwurf/ (../entwurf/x) wird abgelehnt (400)
+          200 AUTO_APPROVED
+  FEHLER  A2.5 Entwurf außerhalb von entwurf/ (ENTWURF/x) wird abgelehnt (400)
+          200 AUTO_APPROVED
+  FEHLER  A2.5 Entwurf außerhalb von entwurf/ (entwurf/a/../../impressum) wird abgelehnt (400)
+          200 AUTO_APPROVED
+  ok      A2.6 Gegenprobe: Entwurf unter entwurf/ läuft automatisch (200)
+
+Ergebnis (Angriffe): 2/10 Prüfungen bestanden.

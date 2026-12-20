@@ -46,5 +46,11 @@ jobs:
       - name: Ausgang unbekannt (OUTCOME_UNKNOWN, Lese-Abgleich)
         run: python test_ausgang.py
 
+      - name: Grenzen (Zustandsmatrix, Grenzwerte, fester Hash)
+        run: python test_grenzen.py
+
+      - name: Angriffe (jeder Angriff läuft echt gegen das Gate)
+        run: python test_angriffe.py
+
       - name: Zustandsmodell des Gates gegen die Erwartungen (normal ok, --alt und --ohne-verbrauch müssen verletzen)
         run: python pruefe_modell.py

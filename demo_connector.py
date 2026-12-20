@@ -86,7 +86,7 @@ def laufe_connector_durchlauf() -> int:
                     "tool_name": "google_ads.set_budget",
                     "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 140},
                 },
-                token=DEMO_AGENT_TOKEN,
+                token=DEMO_REVIEWER_TOKEN,
             )
             check("S1 Direkter Schreibaufruf ohne Siegel", c1 == 403, f"HTTP {c1} ({r1.get('error')})")
 
@@ -155,7 +155,7 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120},
                     "ticket": ticket_120,
                 },
-                token=DEMO_AGENT_TOKEN,
+                token=DEMO_REVIEWER_TOKEN,
             )
             check(
                 "S6 Freigabe mit Edit (120 EUR) + 1x Ausführung",
@@ -172,7 +172,7 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120},
                     "ticket": ticket_120,
                 },
-                token=DEMO_AGENT_TOKEN,
+                token=DEMO_REVIEWER_TOKEN,
             )
             check("S7 Replay desselben Tickets geblockt", c7 == 409 and r7.get("error") == "replay_blocked", f"HTTP {c7} ({r7.get('error')})")
 
@@ -202,7 +202,7 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 1300},
                     "ticket": d8.get("ticket"),
                 },
-                token=DEMO_AGENT_TOKEN,
+                token=DEMO_REVIEWER_TOKEN,
             )
             check("S8 TOCTOU-Manipulation (130 -> 1300 EUR) geblockt", c8 == 403, f"HTTP {c8} ({r8.get('error')})")
 
@@ -234,7 +234,7 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 135},
                     "ticket": d9.get("ticket"),
                 },
-                token=DEMO_AGENT_TOKEN,
+                token=DEMO_REVIEWER_TOKEN,
             )
             check("S9 Abgelaufenes Ticket (Fail-Closed)", c9 == 410, f"HTTP {c9} ({r9.get('error')})")
 
@@ -265,7 +265,7 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 145},
                     "ticket": d10.get("ticket"),
                 },
-                token=DEMO_AGENT_TOKEN,
+                token=DEMO_REVIEWER_TOKEN,
             )
 
             # 10b. Reject + dauerhafte Ablehnungs-Sperre ueber Inhalts-Hash (auch bei neuer vorschlag_id!) -> 403 DENY
@@ -371,7 +371,7 @@ def laufe_connector_durchlauf() -> int:
 
             def _parallel_exec() -> None:
                 barriere.wait()
-                c_res, r_res = _http_post(f"{base}/v1/execute", parallel_payload, token=DEMO_AGENT_TOKEN)
+                c_res, r_res = _http_post(f"{base}/v1/execute", parallel_payload, token=DEMO_REVIEWER_TOKEN)
                 with antwort_lock:
                     parallel_antworten.append((c_res, r_res.get("error")))
 

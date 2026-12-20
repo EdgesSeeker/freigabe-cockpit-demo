@@ -86,6 +86,80 @@ WERKZEUG_ARG_SCHEMA: dict[str, dict[str, tuple[type, bool]]] = {
 if set(WERKZEUG_ARG_SCHEMA) != set(WERKZEUG_RISIKO_TABELLE):  # echtes raise, gilt auch unter python -O
     raise RuntimeError("Jedes Werkzeug in WERKZEUG_RISIKO_TABELLE braucht ein Schema in WERKZEUG_ARG_SCHEMA.")
 
+# Karten und Felder (20.12.): unsichtbare Zeichen wie im Peec-Weg (peec_regeln._UNSICHTBAR) plus Bidi-Steuerzeichen.
+# Sie können auf der Karte etwas anderes zeigen, als ausgeführt wird. Darum lehnt das Gate sie bei der Annahme ab.
+_UNSICHTBAR_PEEC = "\u00ad\u200b\u200c\u200d\u2060\ufeff\u180e"
+_BIDI = "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u061c"
+VERBOTENE_ZEICHEN = frozenset(_UNSICHTBAR_PEEC + _BIDI)
+# Fließtext darf weiche Trennstriche, Emoji-ZWJ und Richtungsmarken (LRM, RLM) tragen. Verboten bleiben dort die Bidi-Überschreibungen
+# und Isolate, denn nur sie drehen die Anzeige um. Kennungen (Seite, Empfänger, Kampagne) bleiben ganz ohne unsichtbare Zeichen.
+FLIESSTEXT_FELDER = frozenset({"inhalt", "titel", "regel", "aenderung", "notiz"})
+VERBOTEN_IM_FLIESSTEXT = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+# Längenlimit je Feld bei der Annahme. Ohne Eintrag gilt FELD_MAX_STANDARD.
+FELD_MAX_LAENGE: dict[str, int] = {"inhalt": 20_000, "titel": 300, "regel": 1_000, "aenderung": 2_000, "notiz": 1_000}
+FELD_MAX_STANDARD = 200
+# Feste Feldreihenfolge der Karte je Werkzeug: erst das Ziel, dann die Wirkung, dann der Rest. Beschriftung auf Deutsch.
+KARTEN_FELDER: dict[str, tuple[tuple[str, str], ...]] = {
+    "google_ads.set_budget": (("campaign_id", "Kampagne"), ("daily_budget_eur", "Neues Tagesbudget (EUR)")),
+    "google_ads.pause_campaign": (("campaign_id", "Kampagne"),),
+    "cms.update_robots": (("page", "Seite"), ("regel", "Neue Regel")),
+    "cms.publish_page": (("slug", "Seite"), ("enabled", "Sofort live"), ("titel", "Titel"), ("inhalt", "Inhalt")),
+    "reporting.send_client_report": (("empfaenger", "Empfänger"), ("report_id", "Bericht")),
+    "cms.save_draft": (("page", "Entwurf"), ("titel", "Titel"), ("inhalt", "Inhalt")),
+    "qa.mark_draft_links": (("page", "Entwurf"),),
+    "cms.update_site_meta": (("page", "Seite"), ("aenderung", "Änderung")),
+}
+
+if set(KARTEN_FELDER) != set(WERKZEUG_ARG_SCHEMA) or any(
+    {f for f, _ in KARTEN_FELDER[t]} != set(WERKZEUG_ARG_SCHEMA[t]) for t in KARTEN_FELDER
+):  # die Karte zeigt jedes Feld des Schemas, sonst könnte ein Feld unsichtbar mitlaufen
+    raise RuntimeError("Jedes Werkzeug braucht Kartenfelder für genau die Felder seines Schemas.")
+
+
+def pruefe_feldtext(feld: str, wert: str) -> str | None:
+    """Gibt den Grund zurück, wenn ein Text unsichtbare oder Bidi-Zeichen enthält oder zu lang ist."""
+    verboten = VERBOTEN_IM_FLIESSTEXT if feld in FLIESSTEXT_FELDER else VERBOTENE_ZEICHEN
+    if any(z in verboten for z in wert):
+        return f"Feld '{feld}' enthält unsichtbare oder Bidi-Steuerzeichen."
+    grenze = FELD_MAX_LAENGE.get(feld, FELD_MAX_STANDARD)
+    if len(wert) > grenze:
+        return f"Feld '{feld}' ist länger als {grenze} Zeichen."
+    return None
+
+
+def baue_karte(tool_name: str, args: dict[str, Any]) -> list[dict[str, Any]]:
+    """Karte aus Gate-Daten: feste Reihenfolge aus KARTEN_FELDER, nur Felder des Schemas, nie rohes JSON."""
+    karte = []
+    for feld, label in KARTEN_FELDER.get(tool_name, ()):
+        if feld in args:
+            wert = args[feld]
+            if isinstance(wert, bool):
+                wert = "ja" if wert else "nein"
+            karte.append({"feld": feld, "label": label, "wert": str(wert)})
+    return karte
+
+
+# Ziel-Allowlist je Mandant (20.12.): ein Bericht geht nur an Adressen, die der Mandant hinterlegt hat. Erfundene Demo-Adressen.
+REPORT_EMPFAENGER: dict[str, tuple[str, ...]] = {
+    "alpenblick-hotel": ("marketing@alpenblick-hotel.example", "gf@alpenblick-hotel.example"),
+    "bergwerk-sport": ("team@bergwerk-sport.example",),
+}
+ENTWURF_PRAEFIX = "entwurf/"
+
+
+def pruefe_ziel(mandant_id: str, tool_name: str, args: dict[str, Any]) -> str | None:
+    """Prüft das Ziel einer Aktion gegen den Mandanten. Gibt den Grund zurück oder None, wenn das Ziel erlaubt ist."""
+    if tool_name == "reporting.send_client_report":
+        # Ohne Empfänger würde die Liste nie greifen (Review 20.12.): fehlt er, ist das Ziel nicht erlaubt
+        if str(args.get("empfaenger", "")).strip().lower() not in REPORT_EMPFAENGER.get(mandant_id, ()):
+            return "Empfänger steht nicht auf der Liste dieses Mandanten."
+    if tool_name == "cms.save_draft":
+        seite = str(args.get("page", ""))
+        if not seite.startswith(ENTWURF_PRAEFIX) or len(seite) == len(ENTWURF_PRAEFIX) or ".." in seite or "\\" in seite:
+            return "Entwürfe liegen nur unter entwurf/ und ohne '..'."
+    return None
+
+
 # Standardwerte optionaler Felder: „fehlt“ und „Standardwert“ ergeben denselben Inhalts-Hash
 STANDARDWERTE: dict[type, Any] = {str: "", bool: False, int: 0}
 
@@ -124,6 +198,10 @@ def pruefe_werkzeug_args(tool_name: str, args: dict[str, Any]) -> tuple[dict[str
         typ_falsch = (isinstance(wert, bool) and typ is not bool) or not isinstance(wert, typ)
         if typ_falsch or (typ is str and not wert):
             return None, f"Feld '{feld}' hat den falschen Typ ({typ.__name__} erwartet)."
+        if typ is str:
+            text_fehler = pruefe_feldtext(feld, wert)
+            if text_fehler:
+                return None, text_fehler
     if "campaign_id" in bereinigt:
         bereinigt["campaign_id"] = bereinigt["campaign_id"].lower()
     return bereinigt, None
