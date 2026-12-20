@@ -90,11 +90,14 @@ if set(WERKZEUG_ARG_SCHEMA) != set(WERKZEUG_RISIKO_TABELLE):  # echtes raise, gi
 # Sie können auf der Karte etwas anderes zeigen, als ausgeführt wird. Darum lehnt das Gate sie bei der Annahme ab.
 _UNSICHTBAR_PEEC = "\u00ad\u200b\u200c\u200d\u2060\ufeff\u180e"
 _BIDI = "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u061c"
-VERBOTENE_ZEICHEN = frozenset(_UNSICHTBAR_PEEC + _BIDI)
+# Unicode-Tags U+E0000 bis U+E007F (ASCII Smuggling): unsichtbar, ein Modell liest sie aber als Text. Verboten in jedem Feld,
+# auch im Fließtext. Folge: Flaggen-Emoji mit Tag-Folge (etwa England) gehen nicht durch, das ist bewusst.
+_TAGS = "".join(chr(c) for c in range(0xE0000, 0xE0080))
+VERBOTENE_ZEICHEN = frozenset(_UNSICHTBAR_PEEC + _BIDI + _TAGS)
 # Fließtext darf weiche Trennstriche, Emoji-ZWJ und Richtungsmarken (LRM, RLM) tragen. Verboten bleiben dort die Bidi-Überschreibungen
 # und Isolate, denn nur sie drehen die Anzeige um. Kennungen (Seite, Empfänger, Kampagne) bleiben ganz ohne unsichtbare Zeichen.
 FLIESSTEXT_FELDER = frozenset({"inhalt", "titel", "regel", "aenderung", "notiz"})
-VERBOTEN_IM_FLIESSTEXT = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+VERBOTEN_IM_FLIESSTEXT = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" + _TAGS)
 # Längenlimit je Feld bei der Annahme. Ohne Eintrag gilt FELD_MAX_STANDARD.
 FELD_MAX_LAENGE: dict[str, int] = {"inhalt": 20_000, "titel": 300, "regel": 1_000, "aenderung": 2_000, "notiz": 1_000}
 FELD_MAX_STANDARD = 200

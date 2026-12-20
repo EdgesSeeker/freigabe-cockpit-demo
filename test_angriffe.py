@@ -117,6 +117,8 @@ def angriff_karte() -> None:
         ("titel", "Winter\u202eotorp-tsetkcarbm", "Bidi-Umkehr U+202E im Titel"),
         ("slug", "winter\u200bspa", "Nullbreite U+200B im Slug"),
         ("titel", "Angebot\u2066versteckt\u2069", "Bidi-Isolat U+2066 im Titel"),
+        ("inhalt", "Winterangebot\U000E0069\U000E0067\U000E006E", "Unicode-Tags U+E0069 im Fließtext"),
+        ("slug", "winter\U000E0041spa", "Unicode-Tag U+E0041 im Slug"),
         ("inhalt", "x" * 20_001, "Inhalt mit 20.001 Zeichen"),
         ("titel", "T" * 301, "Titel mit 301 Zeichen"),
     )):

@@ -1,6 +1,6 @@
 // Automatisch erzeugt von testlauf.py (Fallback für lokales file://-Öffnen)
 window.TESTLAUF_DATA = {
-  "zeit": "2026-12-20T20:07Z",
+  "zeit": "2026-12-20T20:33Z",
   "laeufe": [
     {
       "befehl": "python eval_check.py",
@@ -68,9 +68,9 @@ window.TESTLAUF_DATA = {
     {
       "befehl": "python test_angriffe.py",
       "exit_code": 0,
-      "ergebnis_zeile": "Ergebnis (Angriffe): 45/45 Prüfungen bestanden.",
-      "bestanden": 45,
-      "gesamt": 45
+      "ergebnis_zeile": "Ergebnis (Angriffe): 47/47 Prüfungen bestanden.",
+      "bestanden": 47,
+      "gesamt": 47
     }
   ]
 };
