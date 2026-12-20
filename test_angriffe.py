@@ -121,6 +121,7 @@ def angriff_karte() -> None:
         ("slug", "winter\U000E0041spa", "Unicode-Tag U+E0041 im Slug"),
         ("inhalt", "x" * 20_001, "Inhalt mit 20.001 Zeichen"),
         ("titel", "T" * 301, "Titel mit 301 Zeichen"),
+        ("slug", "winter-sp\u0430", "Slug mit Kyrillischem a u0430")
     )):
         args = {"slug": "winter-spa", "titel": "Winter-Spa", feld: wert}
         c, d = vorschlag(g, "cms.publish_page", args, f"a4-{i}")
