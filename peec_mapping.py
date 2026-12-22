@@ -17,6 +17,7 @@ from rules import (
     bestimme_server_risikofaktoren,
     bewerte_risiko,
     pruefe_freigabe_entscheidung,
+    pruefe_genaue_aenderung as fehlender_inhalt,
     pruefe_karte_vorpruefungen,
     pruefe_werkzeug_args,
 )
@@ -39,16 +40,16 @@ HANDOFF_GRUND = (
 WAS_ER_TUT: dict[str, tuple[str, str]] = {
     'a01': ("Create 'Loadcast for Dynamic Running and Strength Training Plans' article", 'Entwurf: Artikel über Loadcast für dynamische Lauf- und Krafttrainingspläne.'),
     'a02': ("Create 'Planning Running and Strength Training Together in One Week' article", 'Entwurf: Artikel, wie man Lauf- und Krafttraining in einer Woche plant.'),
-    'a03': ("Create 'Hybrid training apps for running, strength work and race preparation' article (DE)", 'Entwurf: deutscher Artikel zu Hybrid-Trainings-Apps für Laufen, Kraft und Wettkampf. Peecs Brief liegt vor.'),
+    'a03': ("Create 'Hybrid training apps for running, strength work and race preparation' article (DE)", 'Entwurf: deutscher Artikel zu Hybrid-Trainings-Apps für Laufen, Kraft und Wettkampf.'),
     'a04': ("Pitch adaptive hybrid training to Men's Health", "Pitch an Men's Health zu adaptivem Hybridtraining, im Namen von Loadcast."),
     'a05': ("Create 'Training app guidance for athletes combining running and strength' article", 'Entwurf: Ratgeber für Sportler, die Laufen und Kraft verbinden.'),
     'a06': ("Create 'How Loadcast plans running and strength training for hybrid athletes' article", 'Entwurf: Artikel, wie Loadcast Lauf- und Krafttraining für Hybrid-Sportler plant.'),
     'a07': ('Split the sitemap by page type', 'Teilt die Sitemap von loadcast.app nach Seitentyp auf.'),
     'a08': ('Pitch Loadcast, affiliate inclusion in Garage Gym Reviews workout app list', 'Pitch an Garage Gym Reviews: Loadcast als Affiliate in die Liste der Workout-Apps.'),
     'a09': ('Fix your llms.txt format', 'Bringt llms.txt in das erwartete Format.'),
-    'a10': ('Publish a Universal Commerce Protocol profile', 'Veröffentlicht ein Profil im Universal Commerce Protocol. Es enthält Kauf- und Preisdaten.'),
+    'a10': ('Publish a Universal Commerce Protocol profile', 'Veröffentlicht Kauf- und Preisdaten für KI-Dienste.'),
     'a11': ('Add AI content-use preferences to robots.txt', 'Schreibt Regeln zur KI-Nutzung in robots.txt. Eine falsche Zeile kann Seiten aus dem Index nehmen.'),
-    'a12': ("Create 'Apps for Combining Running and Strength Training' article", 'Entwurf: Artikel über Apps, die Laufen und Krafttraining verbinden. Peecs Brief liegt vor.'),
+    'a12': ("Create 'Apps for Combining Running and Strength Training' article", 'Entwurf: Artikel über Apps, die Laufen und Krafttraining verbinden.'),
     'a13': ("Create 'Apps for Planning and Tracking Hybrid Running and Strength Training' article", 'Entwurf: Artikel über Apps zum Planen und Erfassen von hybridem Training.'),
     'a14': ('Ask iTechGuides editor to consider Loadcast for race-training app guide', 'Anfrage an die Redaktion von iTechGuides, Loadcast im Ratgeber zu Wettkampf-Apps aufzunehmen.'),
     'a15': ("Create 'Planning Strength Training and Running Around Recovery' article", 'Entwurf: Artikel über Kraft- und Lauftraining rund um die Erholung.'),
@@ -68,7 +69,7 @@ WAS_ER_TUT: dict[str, tuple[str, str]] = {
     'a29': ('Answer Runna training question in Facebook group', 'Antwort auf eine Trainingsfrage zu Runna in einer Facebook-Gruppe.'),
     'a30': ('Fix the dates in your price and software schema', 'Korrigiert die Datumsangaben im Preis- und Software-Schema.'),
     'a31': ('Add running and hybrid training guidance to the comparison page', 'Ergänzt die Vergleichsseite um Hinweise zu Lauf- und Hybridtraining. Acht Einzelvorschläge, jeder einzeln geprüft.'),
-    'a32': ('Render page content in the initial HTML', 'Liefert den Seiteninhalt schon im ersten HTML, ohne JavaScript. Das ist die eine offene Prüfung für Readiness Stufe 3.'),
+    'a32': ('Render page content in the initial HTML', 'Macht den Seiteninhalt auch ohne JavaScript lesbar. Das ist die eine offene Prüfung für Readiness Stufe 3.'),
     'a33': ('Product structured data and training details on /laufen-und-krafttraining', 'Ergänzt strukturierte Produktdaten mit Preis und Trainingsdetails auf /laufen-und-krafttraining.'),
     'a34': ('Create Instagram Reel on balancing running and strength for marathon prep', 'Instagram-Reel zum Ausgleich von Laufen und Kraft in der Marathon-Vorbereitung.'),
     'a35': ('Ask movingmaxx for Loadcast comparison follow-up', 'Anfrage an einen YouTube-Kanal für einen Folgevergleich mit Loadcast.'),
@@ -225,11 +226,25 @@ def mappe_aktion(aktion: dict[str, Any], *, quelle: str, teilvorschlaege: list[d
         eintrag["teilvorschlaege"] = teilvorschlaege
     if werkzeug == "cms.publish_page":
         pruefungen.extend(pruefe_publish_text(eintrag["args"], None, erlaubte_fragen))
+    elif risiko["stufe"] == 3:
+        pruefungen.append(pruefe_genaue_aenderung(eintrag["args"]))
     if brief is not None:
         eintrag["brief"] = brief
     eintrag["pruefungen"] = pruefungen
     eintrag["vorpruefung"] = pruefe_karte_vorpruefungen(pruefungen)
     return eintrag
+
+
+def pruefe_genaue_aenderung(args: dict[str, Any]) -> dict[str, Any]:
+    """Stufe 3 braucht die fertige Änderung, weil man sie nicht mehr zurückholt.
+
+    Für Konfigurationen zählt die genaue Zeile (robots.txt) oder der JSON-Block (Schema) als fertiger Text.
+    Peec liefert dafür nur einen Titel, darum bleibt die Karte gesperrt, bis die Änderung vorliegt."""
+    if fehlender_inhalt("cms.publish_page", args, 3) is None:  # dieselbe Regel wie im Gate
+        return {"label": "Genaue Änderung", "bestanden": True, "dauer_s": 0.0, "status": "ok",
+                "detail": "Die genaue Zeile oder der JSON-Block liegt vor."}
+    return {"label": "Genaue Änderung", "bestanden": False, "dauer_s": 0.0, "status": "text_fehlt",
+            "detail": "Peec nennt nur die Änderung. Freigeben geht erst, wenn die genaue Zeile oder der JSON-Block vorliegt."}
 
 
 def pruefe_publish_text(args: dict[str, Any], beleg: str | None = None, erlaubte_fragen: Iterable[str] = ()) -> list[dict[str, Any]]:
@@ -256,7 +271,7 @@ def pruefe_optimize(optimize: dict[str, Any], belege: dict[int, str] | None = No
             # Ohne wörtlichen Text gibt es nichts zu prüfen: nicht frei, bis ein Text entworfen und geprüft ist
             ergebnis.append({"nr": nr, "art": v.get("art"), "beschreibung": v.get("beschreibung"), "peec_text": "",
                              "pruefungen": [], "status": "text_fehlt",
-                             "grund": "Peec beschreibt nur, was fehlt. Der Text wird erst entworfen, dann geprüft."})
+                             "grund": "Peec beschreibt das Thema. Der Text wird erst entworfen, dann geprüft."})
             continue
         pr = pruefe_live_text(text, seite, (belege or {}).get(nr), erlaubte_fragen)
         ergebnis.append({
@@ -386,6 +401,10 @@ def fuehre_aus(vorschlag: dict[str, Any], entscheidung: dict[str, Any] | None = 
     if stufe == 1:
         return {"ausgefuehrt": True, "code": "stufe1_intern", "stufe": 1, "audit": audit,
                 "grund": "Stufe 1: interner Entwurf, läuft allein."}
+    if stufe == 3 and werkzeug != "cms.publish_page":
+        genau = pruefe_genaue_aenderung(args)
+        if not genau["bestanden"]:
+            return _abgelehnt("text_fehlt", genau["detail"])
     art = e.get("entscheidung")
     if art not in ("freigegeben", "freigegeben_mit_auflage"):
         return _abgelehnt("freigabe_fehlt", f"Stufe {stufe} braucht eine Freigabe.")

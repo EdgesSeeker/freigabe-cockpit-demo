@@ -8,13 +8,6 @@ window.COCKPIT_DATA = {
     "geblockte_wiederholungen": 1,
     "geblockte_vorpruefungen": 0
   },
-  "lage": {
-    "status": "geld",
-    "offene_anzahl": 4,
-    "geld_anzahl": 1,
-    "pruefungen_gesamt": 21,
-    "text": "4 Freigaben warten, 1 kostet Geld (Google Ads +60 EUR/Tag). Alle 21 Beispiel-Vorprüfungen sind grün."
-  },
   "abgelehnte_ids": [
     "demo-popups-blog-01"
   ],
@@ -26,9 +19,9 @@ window.COCKPIT_DATA = {
       "paket": "Retainer Komplett, 2.500 EUR/Mo",
       "titel": "Google-Ads-Tagesbudget von 80 auf 140 EUR erhöhen",
       "was_getan": "Suchkampagne „Skiurlaub Tirol“ der letzten 14 Tage geprüft. Das Tagesbudget von 80 EUR war an 11 von 14 Tagen bereits um 15 Uhr erschöpft.",
-      "was_freizugeben": "Tagesbudget auf 140 EUR setzen (+1.800 EUR pro Monat bei voller Auslastung). Wiedervorlage nach 7 Tagen vorgemerkt.",
+      "was_freizugeben": "Tagesbudget auf 140 EUR setzen. Die 80 EUR waren an 11 von 14 Tagen schon um 15 Uhr aufgebraucht. Eine Anfrage kostet stabil 29 EUR, Ziel sind höchstens 35 EUR.",
       "empfehlung": "freigeben",
-      "empfehlung_text": "Freigeben mit Deckel auf 140 EUR und Nachprüfung am 19.12.",
+      "empfehlung_text": "Freigeben mit Deckel auf 140 EUR und Nachprüfung 7 Tage nach der Freigabe.",
       "risiko_faktoren": {
         "kostet_geld": true,
         "unumkehrbar": false,
@@ -38,13 +31,10 @@ window.COCKPIT_DATA = {
       "diff": {
         "datei": "campaigns/alpenblick-skiurlaub.json",
         "entfernt": [
-          "  \"daily_budget_eur\": 80,",
-          "  \"max_monthly_spend_eur\": 2400"
+          "  \"daily_budget_eur\": 80"
         ],
         "hinzugefuegt": [
-          "  \"daily_budget_eur\": 140,",
-          "  \"max_monthly_spend_eur\": 4200,",
-          "  \"review_date\": \"2026-12-19\""
+          "  \"daily_budget_eur\": 140"
         ]
       },
       "daten_check": {
@@ -66,25 +56,25 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (49/49)",
+          "label": "Regeltests des Gates (49/49)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 49 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Die 49 Regeltests aus eval_check.py sind grün. Sie prüfen die Regeln des Gates, nicht diesen Vorschlag."
         },
         {
-          "label": "validate_only",
+          "label": "Trockenlauf",
           "bestanden": true,
           "dauer_s": 0.4,
           "detail": "Google-Ads-Trockenlauf ohne Live-Buchung bestanden"
         },
         {
-          "label": "12h-Cooldown",
+          "label": "12 Stunden Pause",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Letzte Budget-Änderung liegt mehr als 12 Stunden zurück"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Alpenblick Hotel ist für diesen Agenten freigegeben"
@@ -93,13 +83,13 @@ window.COCKPIT_DATA = {
           "label": "Budget-Deckel",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Neues Tagesbudget 140 EUR ist der einzige Wert im Payload (daily_budget_eur)"
+          "detail": "Neues Tagesbudget 140 EUR ist der einzige Wert im Payload (daily_budget_eur), das Gate hält es bei höchstens 10.000 EUR"
         },
         {
-          "label": "Diff",
+          "label": "Vorher und Nachher",
           "bestanden": true,
           "dauer_s": 0.2,
-          "detail": "Exakter JSON-Diff vor Ausspielung erzeugt"
+          "detail": "Genauer Zeilenvergleich vor dem Ausspielen erzeugt"
         }
       ],
       "verlauf": {
@@ -112,10 +102,10 @@ window.COCKPIT_DATA = {
         "analyse_details": "Die Kampagne verliert nachmittags rund 35 % mögliche Suchanfragen mit stabiler Abschlussquote. Vorschlag: Tagesbudget auf 140 EUR anheben, harten Deckel setzen und nach 7 Tagen neu prüfen.",
         "gate_zeit": "14.12., 08:04",
         "zweitpruefer_zeit": "14.12., 08:04",
-        "zweitpruefer_urteil": "FREI",
+        "zweitpruefer_urteil": "frei",
         "zweitpruefer_kurz": "Zahlen, Diff und Risikostufe 3 stimmen überein",
         "zweitpruefer_details": "Unabhängiger Zweitprüfer vergleicht Änderung (80 -> 140 EUR) mit Empfehlung und Risikofeldern (OWASP ASI09). Kein Widerspruch, Stufe 3 (Begründung) korrekt erzwungen.",
-        "nachlauf_kurz": "7-Tage-Frühwarnung auf Spend-Ausreißer und CPA-Drift"
+        "nachlauf_kurz": "Nachprüfung nach 7 Tagen: Ausgaben-Ausreißer und Kosten je Anfrage"
       },
       "nachpruefung_tage": 7,
       "nachpruefung_datum": "19.12.2026",
@@ -149,39 +139,39 @@ window.COCKPIT_DATA = {
       "agent": "Reporting-Agent",
       "mandant": "Alpenblick Hotel",
       "paket": "Retainer Komplett, 2.500 EUR/Mo",
-      "titel": "Monatsbericht November mit markierter Datenlücke freigeben",
-      "was_getan": "Search Console, GA4, Google Ads und 20 GEO-Prompts für November zusammengeführt. Vom 18. bis 20.11. lieferte die Search-Console-API keine Daten.",
-      "was_freizugeben": "PDF-Entwurf an das Account-Team übergeben. Die 3 Ausfalltage stehen ausdrücklich als „Daten fehlen“ statt als 0 Klicks.",
+      "titel": "Monatsbericht November an den Kunden schicken",
+      "was_getan": "Search Console, GA4, Google Ads und 20 GEO-Prompts für November zusammengeführt. Die Klicks stiegen von 4.820 im Oktober auf 5.013.",
+      "was_freizugeben": "PDF-Bericht an den Kunden verschicken. Darin steht das Ergebnis im November: 5.013 Klicks, plus 4 Prozent zum Oktober.",
       "empfehlung": "freigeben",
-      "empfehlung_text": "Freigeben. Die Datenlücke ist sichtbar markiert und verfälscht den Monatsvergleich nicht.",
+      "empfehlung_text": "Freigeben. Die Zahlen stimmen mit der Quelle überein, und der Text bewertet nicht mehr, als sie hergeben.",
       "risiko_faktoren": {
         "kostet_geld": false,
-        "unumkehrbar": false,
+        "unumkehrbar": true,
         "oeffentlich_oder_kunde": true,
         "ungetestet": false
       },
       "diff": {
         "datei": "reports/2026-11-alpenblick-summary.md",
         "entfernt": [
-          "- Search Console Klicks (18.-20.11.): 0 (-42 % zum Vormonat)",
-          "- Bewertung: Deutlicher Einbruch in der dritten Novemberwoche."
+          "- Klicks: Rekord-November mit starkem Wachstum",
+          "- Bewertung: Die SEO-Maßnahmen zahlen sich voll aus."
         ],
         "hinzugefuegt": [
-          "- Search Console Klicks (18.-20.11.): Daten fehlen (3 Tage API-Ausfall)",
-          "- Bewertung: Monatsvergleich ohne Ausfalltage stabil (+4 %)."
+          "- Klicks: 5.013 im November, 4.820 im Oktober (+4 %)",
+          "- Bewertung: Leichtes Plus. Eine Ursache belegt der Monatsvergleich nicht."
         ]
       },
       "daten_check": {
-        "status": "daten_fehlen",
-        "anzeige": "Daten fehlen",
-        "warnung": true,
-        "grund": "Datenlücke (3 Tage API-Ausfall), kein echter Rückgang belegt."
+        "status": "gemessen",
+        "anzeige": "5013",
+        "warnung": false,
+        "grund": "Quelle vollständig gemessen."
       },
       "kosten_wirkung": {
         "kostet_geld": false,
         "kurz": "0 EUR",
         "anzeige": "Keine Budget-Änderung (0 EUR)",
-        "detail": "PDF-Entwurf fürs Account-Team, kein Mediabudget betroffen"
+        "detail": "Versand an den Kunden, kein Mediabudget betroffen"
       },
       "laufkosten_demo": {
         "eur": "0,05 EUR",
@@ -190,25 +180,25 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (49/49)",
+          "label": "Regeltests des Gates (49/49)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 49 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Die 49 Regeltests aus eval_check.py sind grün. Sie prüfen die Regeln des Gates, nicht diesen Vorschlag."
         },
         {
-          "label": "Datenlücken-Check",
+          "label": "Zahlen gegen die Quelle",
           "bestanden": true,
           "dauer_s": 0.3,
-          "detail": "3 Ausfalltage (18. bis 20.11.) als „Daten fehlen“ erkannt"
+          "detail": "5.013 und 4.820 Klicks stehen so in der Search Console, alle 30 Novembertage gezählt"
         },
         {
-          "label": "Keine-0-Falle",
+          "label": "Vergleich nachgerechnet",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Fehlende API-Tage wurden nicht als 0 Klicks gezählt"
+          "detail": "5.013 gegen 4.820 sind 193 Klicks mehr, gerundet plus 4 Prozent"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Alpenblick Hotel ist für diesen Agenten freigegeben"
@@ -225,32 +215,32 @@ window.COCKPIT_DATA = {
         "auftrag_kurz": "Monatsbericht November für Alpenblick Hotel erstellen",
         "auftrag_details": "Planmäßiger Monatslauf: Daten aus Search Console, GA4, Google Ads und 20 GEO-Prompts zusammenführen und als Entwurf bereitstellen.",
         "analyse_zeit": "14.12., 07:41",
-        "analyse_kurz": "Search-Console-Ausfall (18. bis 20.11.) abgefangen, Monat ohne Lücke +4 %",
+        "analyse_kurz": "5.013 Klicks im November, 4 % mehr als im Oktober",
         "analyse_quelle": "Search Console, GA4, Google Ads, 20 GEO-Prompts, Nov. 2026 (erfunden)",
-        "analyse_details": "Ohne den Fehlende-Daten-Schutz hätte der Bericht einen scheinbaren Klick-Einbruch von 42 % gezeigt. Bereinigt um die 3 Ausfalltage liegt der Monat leicht im Plus (+4 %).",
+        "analyse_details": "Im ersten Entwurf stand „Rekord-November mit starkem Wachstum“. Belegt sind 193 Klicks mehr als im Oktober. Der neue Text nennt nur die Zahl und den Vergleich.",
         "gate_zeit": "14.12., 07:42",
         "zweitpruefer_zeit": "14.12., 07:42",
-        "zweitpruefer_urteil": "FREI",
-        "zweitpruefer_kurz": "Keine falsche 0 im Text, Datenlücke klar sichtbar markiert",
-        "zweitpruefer_details": "Zweitprüfer bestätigt, dass die 3 fehlenden Tage ausdrücklich als „Daten fehlen“ stehen und der Bericht erst an das interne Account-Team statt direkt an den Kunden geht.",
-        "nachlauf_kurz": "14-Tage-Check auf Kunden-Rückfragen und Nachlieferung der API-Tage"
+        "zweitpruefer_urteil": "frei",
+        "zweitpruefer_kurz": "Zahlen stimmen, keine werbliche Bewertung mehr im Text",
+        "zweitpruefer_details": "Zweitprüfer bestätigt, dass die Bewertung nur die gemessenen Klicks nennt und der Bericht nicht ohne Freigabe an den Kunden geht.",
+        "nachlauf_kurz": "Nachprüfung nach 14 Tagen: Rückfragen des Kunden zum Bericht"
       },
       "nachpruefung_tage": 14,
       "nachpruefung_datum": "26.12.2026",
       "bericht": {
-        "quelle": "Google Search Console, GA4, Google Ads, 20 GEO-Prompts, 01.11. bis 30.11.2026 (teilweise lückenhaft)",
+        "quelle": "Google Search Console, GA4, Google Ads, 20 GEO-Prompts, 01.11. bis 30.11.2026 (erfunden)",
         "schritte": [
           "07:40 Alle vier Datenquellen für Alpenblick Hotel abgerufen.",
-          "07:41 Lücke vom 18. bis 20.11. in Search Console erkannt (HTTP 503 / keine Zeilen). pruefe_messwert() setzt 'Daten fehlen' statt 0.",
-          "07:42 Regelprüfung: geht an den Kunden, also Stufe 2 (ein Klick vor Versand)."
+          "07:41 Klicks verglichen: 5.013 im November, 4.820 im Oktober. Werbliche Bewertung durch die Zahl ersetzt.",
+          "07:42 Regelprüfung: geht an den Kunden und kommt nach dem Versand nicht zurück, also Stufe 3 (Begründung vor Versand)."
         ],
-        "begruendung_lang": "Ohne den Fehlende-Daten-Schutz hätte der Bericht einen scheinbaren Klick-Einbruch von 42 % ausgewiesen und unnötige Rückfragen beim Kunden ausgelöst. Bereinigt um die 3 Ausfalltage liegt der Monat leicht im Plus (+4 %)."
+        "begruendung_lang": "Ein Kunde merkt sich, was im Bericht steht. „Rekord-November“ lässt sich mit 193 Klicks mehr nicht halten. Der neue Satz nennt die Zahl und den Vergleich, mehr nicht."
       },
       "risiko": {
-        "stufe": 2,
-        "modus": "ein_klick",
-        "label": "Stufe 2, Freigabe per Klick",
-        "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website."
+        "stufe": 3,
+        "modus": "klick_mit_notiz",
+        "label": "Stufe 3, Klick mit Begründung",
+        "begruendung": "Lässt sich nicht einfach rückgängig machen."
       },
       "vorpruefung": "Mandanten-Allowlist OK, Staging-Entwurf (kein Live-Schreibzugriff)",
       "vorpruefung_status": {
@@ -309,10 +299,10 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (49/49)",
+          "label": "Regeltests des Gates (49/49)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 49 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Die 49 Regeltests aus eval_check.py sind grün. Sie prüfen die Regeln des Gates, nicht diesen Vorschlag."
         },
         {
           "label": "HTML-Struktur",
@@ -327,7 +317,7 @@ window.COCKPIT_DATA = {
           "detail": "Seite bleibt in Google (robots.txt und meta robots unberührt)"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Bergwerk Sport ist für diesen Agenten freigegeben"
@@ -349,10 +339,10 @@ window.COCKPIT_DATA = {
         "analyse_details": "Ein kurzer, klar strukturierter FAQ-Abschnitt direkt im HTML der Service-Seite macht die aktuelle Uhrzeit für Suchmaschinen und KI-Antworten zuverlässig auffindbar.",
         "gate_zeit": "14.12., 06:14",
         "zweitpruefer_zeit": "14.12., 06:14",
-        "zweitpruefer_urteil": "FREI",
+        "zweitpruefer_urteil": "frei",
         "zweitpruefer_kurz": "Uhrzeit gegen Quelle geprüft, kein Risiko für den Suchindex",
         "zweitpruefer_details": "Zweitprüfer gleicht die Zeitangabe (08:00 bis 19:00 Uhr) mit dem hinterlegten Service-Flyer ab und bestätigt reinen Entwurfs-Scope.",
-        "nachlauf_kurz": "14-Tage-GEO-Wiederholungsprüfung gegen alle 4 KI-Assistenten"
+        "nachlauf_kurz": "Nachprüfung nach 14 Tagen gegen alle 4 KI-Assistenten"
       },
       "nachpruefung_tage": 14,
       "nachpruefung_datum": "26.12.2026",
@@ -369,7 +359,7 @@ window.COCKPIT_DATA = {
         "stufe": 2,
         "modus": "ein_klick",
         "label": "Stufe 2, Freigabe per Klick",
-        "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website."
+        "begruendung": "Geht danach an Kunden oder an die Öffentlichkeit."
       },
       "vorpruefung": "Mandanten-Allowlist OK, Staging-Entwurf (kein Live-Schreibzugriff)",
       "vorpruefung_status": {
@@ -386,11 +376,11 @@ window.COCKPIT_DATA = {
       "agent": "Redaktions-Agent",
       "mandant": "Alpenblick Hotel",
       "paket": "Retainer Komplett, 2.500 EUR/Mo",
-      "titel": "Bild-Alt-Texte für 6 neue Zimmerfotos im Entwurf ergänzen",
+      "titel": "Neue Regel: Bild-Alt-Texte für 6 Zimmerfotos im Entwurf ergänzen",
       "was_getan": "Sechs neu hochgeladene Zimmerfotos der Winter-Galerie im CMS-Entwurf geprüft und beschreibende Alt-Texte für Barrierefreiheit und Bildsuche vorgeschlagen.",
       "was_freizugeben": "Sechs Alt-Texte im Entwurfs-Ordner speichern. Keine Live-Schaltung ohne Redaktions-Check.",
       "empfehlung": "freigeben",
-      "empfehlung_text": "Freigeben. Dies ist Fall 20 von 20 in der Probefahrt (Observe Mode) für automatische Stufe-1-Freischaltung.",
+      "empfehlung_text": "Freigeben. 19 von 19 ohne Abweichung, das ist Fall 20 im Probelauf. Danach kann die Regel auf Stufe 1.",
       "risiko_faktoren": {
         "kostet_geld": false,
         "unumkehrbar": false,
@@ -415,10 +405,20 @@ window.COCKPIT_DATA = {
       "diff": {
         "datei": "cms/alpenblick-winter-galerie-alt.json",
         "entfernt": [
-          "  \"zimmer-suite-sued.jpg\": \"\""
+          "  \"zimmer-suite-sued.jpg\": \"\",",
+          "  \"zimmer-doppel-wald.jpg\": \"\",",
+          "  \"zimmer-familie-gross.jpg\": \"\",",
+          "  \"bad-suite-sued.jpg\": \"\",",
+          "  \"balkon-abend.jpg\": \"\",",
+          "  \"fruehstueck-zimmer.jpg\": \"\""
         ],
         "hinzugefuegt": [
-          "  \"zimmer-suite-sued.jpg\": \"Helle Süd-Suite mit Holzbalkon und Blick auf die Tiroler Alpen im Winter\""
+          "  \"zimmer-suite-sued.jpg\": \"Helle Süd-Suite mit Holzbalkon und Blick auf die Tiroler Alpen im Winter\",",
+          "  \"zimmer-doppel-wald.jpg\": \"Doppelzimmer mit Holzboden und Fenster zum verschneiten Wald\",",
+          "  \"zimmer-familie-gross.jpg\": \"Familienzimmer mit Doppelbett und zwei Einzelbetten\",",
+          "  \"bad-suite-sued.jpg\": \"Bad der Süd-Suite mit Regendusche und Holzwaschtisch\",",
+          "  \"balkon-abend.jpg\": \"Balkon am Abend mit Blick auf beleuchtete Skipisten\",",
+          "  \"fruehstueck-zimmer.jpg\": \"Frühstück am Zimmertisch mit Bergblick\""
         ]
       },
       "daten_check": {
@@ -440,10 +440,10 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "evals (49/49)",
+          "label": "Regeltests des Gates (49/49)",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "Alle 49 Regressions- und Sicherheits-Prüffälle (eval_check.py) grün"
+          "detail": "Die 49 Regeltests aus eval_check.py sind grün. Sie prüfen die Regeln des Gates, nicht diesen Vorschlag."
         },
         {
           "label": "Alt-Länge & A11y",
@@ -458,10 +458,10 @@ window.COCKPIT_DATA = {
           "detail": "Ton und Begriffe passen zu Alpenblick Hotel"
         },
         {
-          "label": "Observe 19/20",
+          "label": "Probelauf",
           "bestanden": true,
           "dauer_s": 0.1,
-          "detail": "19/19 bisherige Übereinstimmungen, noch 1 Fall bis Stufe 1"
+          "detail": "19 von 19 ohne Abweichung, das ist Fall 20"
         },
         {
           "label": "Nur Entwurf",
@@ -473,17 +473,17 @@ window.COCKPIT_DATA = {
       "verlauf": {
         "auftrag_zeit": "14.12., 09:10",
         "auftrag_kurz": "6 neue Zimmerfotos ohne Alt-Text im CMS-Entwurf erkannt",
-        "auftrag_details": "Mediathek-Prüfung für die Winter-Galerie von Alpenblick Hotel. Regel „regel-bild-alt-texte-hotel“ läuft im Observe-Modus (19/20).",
+        "auftrag_details": "Mediathek-Prüfung für die Winter-Galerie von Alpenblick Hotel. Regel „regel-bild-alt-texte-hotel“ läuft im Probelauf (19 von 19 ohne Abweichung).",
         "analyse_zeit": "14.12., 09:11",
         "analyse_kurz": "6 beschreibende Alt-Texte für Barrierefreiheit und Bildsuche entworfen",
         "analyse_quelle": "CMS-Mediathek Alpenblick Hotel (Entwurfs-Ordner, 6 Bilder, erfunden)",
-        "analyse_details": "Schatten-Urteil der Regel wäre bereits Stufe 1. Bis zum 20. bestätigten Fall ohne Abweichung bleibt die Karte bewusst auf Stufe 2.",
+        "analyse_details": "Die Regel hätte schon ohne Klick entschieden. Bis zum 20. Fall ohne Abweichung bleibt die Karte im Probelauf auf Stufe 2.",
         "gate_zeit": "14.12., 09:12",
         "zweitpruefer_zeit": "14.12., 09:12",
-        "zweitpruefer_urteil": "FREI",
-        "zweitpruefer_kurz": "Keine Werbefloskeln, keine Live-Schaltung, Observe-Zähler sauber",
+        "zweitpruefer_urteil": "frei",
+        "zweitpruefer_kurz": "Keine Werbefloskeln, keine Live-Schaltung, Zähler im Probelauf stimmt",
         "zweitpruefer_details": "Zweitprüfer bestätigt alle 6 Texte gegen Barrierefreiheits-Kriterien und prüft, dass der Live-Bestand unberührt bleibt.",
-        "nachlauf_kurz": "7-Tage-Check im Sammelbericht (falls auf Stufe 1 scharfgeschaltet)"
+        "nachlauf_kurz": "Nachprüfung nach 7 Tagen im Sammelbericht (falls die Regel auf Stufe 1 kommt)"
       },
       "nachpruefung_tage": 7,
       "nachpruefung_datum": "19.12.2026",
@@ -492,15 +492,15 @@ window.COCKPIT_DATA = {
         "schritte": [
           "09:10 Sechs neue Zimmerfotos ohne Alt-Text im Entwurfs-Ordner erkannt.",
           "09:11 Beschreibende Alt-Texte gegen Längen- und Markenregeln geprüft.",
-          "09:12 Regel 'regel-bild-alt-texte-hotel' steht im Observe-Modus (19/19 Übereinstimmungen mit dem Menschen). Schatten-Urteil = Stufe 1, zur Sicherheit noch 1-Klick-Prüfung bis 20/20."
+          "09:12 Regel 'regel-bild-alt-texte-hotel' steht im Probelauf (19 von 19 ohne Abweichung vom Menschen). Ohne Klick hätte sie freigegeben, zur Sicherheit noch ein Klick bis Fall 20."
         ],
-        "begruendung_lang": "Neue Automatik-Regeln laufen zuerst im Beobachtungsmodus (Observe Mode) mit. Erst bei 20 von 20 Übereinstimmungen ohne Abweichung schlägt das Cockpit vor, diese Regel auf Stufe 1 (automatisch im Sammelbericht) scharfzuschalten."
+        "begruendung_lang": "Neue Regeln laufen zuerst 20 Fälle im Probelauf auf Stufe 2. Erst bei 20 von 20 ohne Abweichung schlägt das Cockpit vor, die Regel auf Stufe 1 (läuft allein, erscheint im Sammelbericht) zu stellen."
       },
       "risiko": {
         "stufe": 2,
         "modus": "ein_klick",
         "label": "Stufe 2, Freigabe per Klick",
-        "begruendung": "Noch nicht gegen Prüfregeln gelaufen."
+        "begruendung": "Neue Regel, läuft zur Probe auf Stufe 2."
       },
       "vorpruefung": "Mandanten-Allowlist OK, Staging-Entwurf (kein Live-Schreibzugriff)",
       "vorpruefung_status": {
@@ -533,19 +533,19 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "validate_only",
+          "label": "Trockenlauf",
           "bestanden": true,
           "dauer_s": 0.4,
           "detail": "Gebotsstrategie im Trockenlauf ohne Live-Buchung geprüft"
         },
         {
-          "label": "12h-Cooldown",
+          "label": "12 Stunden Pause",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Kein vorheriger Gebotswechsel innerhalb von 12 Stunden"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Bergwerk Sport freigegeben"
@@ -567,8 +567,8 @@ window.COCKPIT_DATA = {
         "analyse_details": "Manuelle CPC-Gebote zahlten abends zu viel auf breite Suchbegriffe. Ziel-CPA begrenzt Ausreißer bei stabiler Suchnachfrage.",
         "gate_zeit": "05.12., 08:12",
         "zweitpruefer_zeit": "05.12., 08:12",
-        "zweitpruefer_urteil": "FREI",
-        "zweitpruefer_kurz": "Budget-Obergrenze unverändert, 7-Tage-Wiedervorlage gesetzt",
+        "zweitpruefer_urteil": "frei",
+        "zweitpruefer_kurz": "Budget-Obergrenze unverändert, Nachprüfung nach 7 Tagen gesetzt",
         "zweitpruefer_details": "Zweitprüfer bestätigt: keine Tagesbudget-Erhöhung, klare 7-Tage-Frist und sauberes Rückroll-Kriterium.",
         "entscheidung_typ": "freigegeben",
         "entscheidung_zeit": "05.12., 09:05",
@@ -607,7 +607,7 @@ window.COCKPIT_DATA = {
           "detail": "Keine Live-Seite verändert, nur Entwurfs-Kommentare"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Alpenblick Hotel freigegeben"
@@ -637,11 +637,13 @@ window.COCKPIT_DATA = {
         "datei": "wordpress/drafts/winter-urlaub-tipps.html",
         "entfernt": [
           "<a href=\"/winter-spa-2025\">Wellness-Angebote ansehen</a>",
-          "<a href=\"/skiverleih-alt\">Direkt zum Skiverleih</a>"
+          "<a href=\"/skiverleih-alt\">Direkt zum Skiverleih</a>",
+          "<a href=\"/rodeln-2024\">Rodelbahn und Zeiten</a>"
         ],
         "hinzugefuegt": [
           "<!-- QA-Hinweis: Zielseite /winter-spa-2025 liefert 404 (Vorschlag: /wellness-winter) -->",
-          "<!-- QA-Hinweis: Zielseite /skiverleih-alt liefert 404 (Vorschlag: /skiservice) -->"
+          "<!-- QA-Hinweis: Zielseite /skiverleih-alt liefert 404 (Vorschlag: /skiservice) -->",
+          "<!-- QA-Hinweis: Zielseite /rodeln-2024 liefert 404 (Vorschlag: /rodeln) -->"
         ]
       },
       "risiko_faktoren": {
@@ -662,7 +664,7 @@ window.COCKPIT_DATA = {
       "regel_id": "regel-geo-prompts",
       "regel_name": "Wöchentliche GEO-Testfragen archivieren",
       "regel_status": "aktiv",
-      "kpi_ziel": "20/20 Antworten vollständig ohne Ausfall",
+      "kpi_ziel": "20/20 Antworten vollständig",
       "mandant": "Beide Demo-Mandanten",
       "agent": "GEO-Mess-Agent",
       "titel": "20 wöchentliche GEO-Testfragen ausgeführt und im Archiv gespeichert",
@@ -688,7 +690,7 @@ window.COCKPIT_DATA = {
           "label": "20/20 Antworten",
           "bestanden": true,
           "dauer_s": 0.6,
-          "detail": "Alle 20 Testfragen vollständig ohne API-Ausfall erfasst"
+          "detail": "Alle 20 Testfragen vollständig erfasst"
         },
         {
           "label": "Eskalation OK",
@@ -768,7 +770,7 @@ window.COCKPIT_DATA = {
           "detail": "Keine Live-Schaltung ohne Redaktion"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Bergwerk Sport freigegeben"
@@ -778,7 +780,7 @@ window.COCKPIT_DATA = {
         "modus": "stufe_1_auto",
         "auftrag_zeit": "09.12., 14:26",
         "auftrag_kurz": "6 neue Produktbilder ohne Alt-Text in Sport-Mediathek erkannt",
-        "auftrag_details": "Aktive Stufe-1-Regel für Bergwerk Sport (nach bestandener 20/20-Probefahrt).",
+        "auftrag_details": "Aktive Stufe-1-Regel für Bergwerk Sport (nach bestandenem Probelauf, 20 von 20).",
         "analyse_zeit": "09.12., 14:29",
         "analyse_kurz": "6 beschreibende Alt-Texte gegen Marken- und A11y-Regeln erstellt",
         "analyse_quelle": "WordPress Entwurfs-Mediathek Bergwerk Sport, 6 Bilder (erfunden)",
@@ -840,7 +842,7 @@ window.COCKPIT_DATA = {
           "detail": "Keine Live-Buchung in Google Ads, reine Vorschlagsliste"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Alpenblick Hotel freigegeben"
@@ -923,7 +925,7 @@ window.COCKPIT_DATA = {
           "detail": "Alle 9 Links entsprechen dem festen UTM-Schema"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Bergwerk Sport freigegeben"
@@ -967,6 +969,7 @@ window.COCKPIT_DATA = {
     },
     {
       "id": "routine-cwv-archiv",
+      "nur_messung": true,
       "regel_id": "regel-cwv-messung",
       "regel_name": "Ladezeiten der wichtigsten Zielseiten archivieren",
       "regel_status": "aktiv",
@@ -999,7 +1002,7 @@ window.COCKPIT_DATA = {
           "detail": "Alle Zielseiten ohne Grenzwert-Verletzung"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Alpenblick Hotel freigegeben"
@@ -1044,17 +1047,18 @@ window.COCKPIT_DATA = {
     },
     {
       "id": "routine-ga4-health",
+      "nur_messung": true,
       "regel_id": "regel-ga4-health",
       "regel_name": "Täglichen GA4-Tracking-Check protokollieren",
       "regel_status": "aktiv",
-      "kpi_ziel": "0 unbemerkte Tracking-Ausfälle",
+      "kpi_ziel": "3 von 3 Ereignissen aktiv",
       "mandant": "Bergwerk Sport",
       "agent": "Analytics-Agent",
       "titel": "GA4-Conversion-Ereignisse im Morgen-Check bestätigt",
       "zeitpunkt": "11.12.2026, 06:05",
       "details": {
         "quelle": "GA4-Ereignis-Prüfung (Buchungsanfrage, Skiservice-Termin, Telefonklick)",
-        "befund": "Alle drei Kern-Ereignisse haben in den letzten 24 Stunden normal ausgelöst. Keine Datenlücke, keine Änderung am Tag Manager.",
+        "befund": "Alle drei Kern-Ereignisse haben in den letzten 24 Stunden normal ausgelöst. Am Tag Manager wurde nichts geändert.",
         "rueckweg": "Reiner Prüflauf ohne Schreibrechte."
       },
       "laufkosten_demo": {
@@ -1076,7 +1080,7 @@ window.COCKPIT_DATA = {
           "detail": "Alle Conversion-Signale innerhalb normaler Bandbreite"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Bergwerk Sport freigegeben"
@@ -1086,9 +1090,9 @@ window.COCKPIT_DATA = {
         "modus": "stufe_1_auto",
         "auftrag_zeit": "11.12., 06:02",
         "auftrag_kurz": "Täglicher Tracking-Gesundheitscheck vor Arbeitsbeginn",
-        "auftrag_details": "Prüft, ob alle drei Conversion-Ereignisse sauber ankommen, und schlägt nur bei Ausfall Alarm.",
+        "auftrag_details": "Prüft, ob alle drei Conversion-Ereignisse sauber ankommen, und schlägt Alarm, wenn eines ausbleibt.",
         "analyse_zeit": "11.12., 06:04",
-        "analyse_kurz": "Alle 3 Conversion-Ereignisse aktiv, kein Ausfall erkannt",
+        "analyse_kurz": "Alle 3 Conversion-Ereignisse aktiv",
         "analyse_quelle": "GA4-Ereignis-Log Bergwerk Sport (erfunden)",
         "analyse_details": "Bei 0 Ereignissen an einem Werktag würde das System sofort auf Stufe 2 eskalieren.",
         "gate_zeit": "11.12., 06:04",
@@ -1127,11 +1131,11 @@ window.COCKPIT_DATA = {
       "kpi_ziel": "0 Strukturfehler vor Redaktions-Abnahme",
       "mandant": "Alpenblick Hotel",
       "agent": "Redaktions-Agent",
-      "titel": "4 doppelte Zwischenüberschriften in Saison-Entwürfen markiert",
+      "titel": "Doppelte Zwischenüberschrift in einem Saison-Entwurf markiert",
       "zeitpunkt": "08.12.2026, 11:20",
       "details": {
         "quelle": "WordPress Entwurfs-Ordner Winter-Landingpages, 8 Entwürfe geprüft",
-        "befund": "Vier doppelte H2-Überschriften in unveröffentlichten Saison-Texten als Hinweis für die Redaktion markiert. Keine Live-Seite verändert.",
+        "befund": "Eine doppelte H2-Überschrift in einem unveröffentlichten Saison-Text als Hinweis für die Redaktion markiert. Keine Live-Seite verändert.",
         "rueckweg": "Voll umkehrbar, reine Entwurfs-Markierung."
       },
       "laufkosten_demo": {
@@ -1153,7 +1157,7 @@ window.COCKPIT_DATA = {
           "detail": "H1- bis H3-Hierarchie sauber geprüft"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Alpenblick Hotel freigegeben"
@@ -1165,9 +1169,9 @@ window.COCKPIT_DATA = {
         "auftrag_kurz": "Struktur-Check über 8 neue Winter-Entwürfe",
         "auftrag_details": "Prüft Überschriften-Hierarchie und doppelte H2-Zeilen vor der Redaktions-Abnahme.",
         "analyse_zeit": "08.12., 11:19",
-        "analyse_kurz": "4 doppelte H2-Zeilen als Kommentar im Entwurf markiert",
+        "analyse_kurz": "Eine doppelte H2-Zeile als Kommentar im Entwurf markiert",
         "analyse_quelle": "WordPress Entwurfs-Ordner Alpenblick Hotel (erfunden)",
-        "analyse_details": "Die Redaktion sieht die vier Hinweise direkt beim Öffnen des Entwurfs.",
+        "analyse_details": "Die Redaktion sieht den Hinweis direkt beim Öffnen des Entwurfs. Die Regel kam diese Woche auf Stufe 1, gezählt sind ihre 20 Läufe im Probelauf.",
         "gate_zeit": "08.12., 11:19",
         "auto_zeit": "08.12., 11:20",
         "auto_kurz": "Hinweise automatisch im Entwurf hinterlegt (Stufe 1)",
@@ -1198,6 +1202,73 @@ window.COCKPIT_DATA = {
     }
   ],
   "protokoll": [
+    {
+      "id": "hist-gebote-bergwerk",
+      "mandant": "Bergwerk Sport",
+      "titel": "Gebotsstrategie „Skitouren-Verleih“ auf Ziel-CPA 28 EUR umgestellt",
+      "agent": "Ad-Ops-Agent",
+      "empfehlung": "freigeben",
+      "entscheidung": "freigegeben",
+      "notiz": "Test für 7 Tage mit Ziel-CPA 28 EUR, dann prüfen.",
+      "live": true,
+      "zeitpunkt": "05.12.2026, 09:05",
+      "diff_kurz": "Gebote: manueller CPC auf Ziel-CPA 28 EUR",
+      "messwert_vorher": "CPA 34 EUR, 14 Anfragen/Woche",
+      "messwert_nachher": "Nachprüfung am 12.12.2026",
+      "messwert_verbessert": null,
+      "wiedervorlage": "Vorgemerkt für 12.12.2026",
+      "gesperrt": false,
+      "laufkosten_demo": {
+        "eur": "0,02 EUR",
+        "tokens": "9.100 Token",
+        "hinweis": "Demo-Schätzung"
+      },
+      "pruefungen": [
+        {
+          "label": "Trockenlauf",
+          "bestanden": true,
+          "dauer_s": 0.4,
+          "detail": "Gebotsstrategie im Trockenlauf ohne Live-Buchung geprüft"
+        },
+        {
+          "label": "12 Stunden Pause",
+          "bestanden": true,
+          "dauer_s": 0.1,
+          "detail": "Kein vorheriger Gebotswechsel innerhalb von 12 Stunden"
+        },
+        {
+          "label": "Freigabeliste",
+          "bestanden": true,
+          "dauer_s": 0.1,
+          "detail": "Mandant Bergwerk Sport freigegeben"
+        },
+        {
+          "label": "Ziel-CPA-Deckel",
+          "bestanden": true,
+          "dauer_s": 0.1,
+          "detail": "Maximaler Ziel-CPA 28 EUR im Payload abgesichert"
+        }
+      ],
+      "verlauf": {
+        "auftrag_zeit": "05.12., 08:10",
+        "auftrag_kurz": "Wöchentlicher CPA-Check meldet 34 EUR statt Ziel <= 28 EUR",
+        "auftrag_details": "Auslöser: Kampagne „Skitouren-Verleih“ lag 14 Tage in Folge über dem Ziel-CPA. Auftrag an Ad-Ops-Agent: Gebotsstrategie prüfen.",
+        "analyse_zeit": "05.12., 08:11",
+        "analyse_kurz": "Umstellung auf Ziel-CPA 28 EUR für 7-Tage-Test vorgeschlagen",
+        "analyse_quelle": "Google Ads Kampagnenbericht Bergwerk Sport, 21.11. bis 04.12.2026 (erfunden)",
+        "analyse_details": "Manuelle CPC-Gebote zahlten abends zu viel auf breite Suchbegriffe. Ziel-CPA begrenzt Ausreißer bei stabiler Suchnachfrage.",
+        "gate_zeit": "05.12., 08:12",
+        "zweitpruefer_zeit": "05.12., 08:12",
+        "zweitpruefer_urteil": "frei",
+        "zweitpruefer_kurz": "Budget-Obergrenze unverändert, Nachprüfung nach 7 Tagen gesetzt",
+        "zweitpruefer_details": "Zweitprüfer bestätigt: keine Tagesbudget-Erhöhung, klare 7-Tage-Frist und sauberes Rückroll-Kriterium.",
+        "entscheidung_typ": "freigegeben",
+        "entscheidung_zeit": "05.12., 09:05",
+        "entscheidung_notiz": "Test für 7 Tage mit Ziel-CPA 28 EUR, dann prüfen.",
+        "nachlauf_zeit": "Vorgemerkt 12.12.2026",
+        "nachlauf_kurz": "Nachprüfung nach 7 Tagen gesetzt"
+      }
+    },
     {
       "id": "hist-schema-local",
       "mandant": "Alpenblick Hotel",
@@ -1233,7 +1304,7 @@ window.COCKPIT_DATA = {
           "detail": "Suchindex-Regeln unberührt"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Alpenblick Hotel freigegeben"
@@ -1249,7 +1320,7 @@ window.COCKPIT_DATA = {
         "analyse_details": "Sauberes LocalBusiness-Markup ohne Änderung am sichtbaren Seitentext.",
         "gate_zeit": "28.11., 09:13",
         "zweitpruefer_zeit": "28.11., 09:13",
-        "zweitpruefer_urteil": "FREI",
+        "zweitpruefer_urteil": "frei",
         "zweitpruefer_kurz": "Adresse und Öffnungszeiten stimmen mit Impressum überein",
         "zweitpruefer_details": "Zweitprüfer vergleicht jedes JSON-LD-Feld gegen den bestehenden Impressums-Text.",
         "entscheidung_typ": "freigegeben",
@@ -1282,7 +1353,7 @@ window.COCKPIT_DATA = {
       },
       "pruefungen": [
         {
-          "label": "validate_only",
+          "label": "Trockenlauf",
           "bestanden": true,
           "dauer_s": 0.3,
           "detail": "Google-Ads-Trockenlauf bestanden"
@@ -1294,7 +1365,7 @@ window.COCKPIT_DATA = {
           "detail": "Kein einziger kaufrelevanter Suchbegriff blockiert"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Alpenblick Hotel freigegeben"
@@ -1310,7 +1381,7 @@ window.COCKPIT_DATA = {
         "analyse_details": "Ausschluss senkt Streuverlust ohne Budget-Erhöhung.",
         "gate_zeit": "26.11., 10:43",
         "zweitpruefer_zeit": "26.11., 10:43",
-        "zweitpruefer_urteil": "FREI",
+        "zweitpruefer_urteil": "frei",
         "zweitpruefer_kurz": "Keine Überschneidung mit Buchungs-Keywords",
         "zweitpruefer_details": "Zweitprüfer bestätigt gegen aktive Conversion-Suchbegriffe der letzten 90 Tage.",
         "entscheidung_typ": "freigegeben",
@@ -1355,7 +1426,7 @@ window.COCKPIT_DATA = {
           "detail": "Keine Änderung an robots/noindex"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Bergwerk Sport freigegeben"
@@ -1371,14 +1442,14 @@ window.COCKPIT_DATA = {
         "analyse_details": "Test auf klare Lesbarkeit in mobilen Suchergebnissen.",
         "gate_zeit": "25.11., 15:43",
         "zweitpruefer_zeit": "25.11., 15:43",
-        "zweitpruefer_urteil": "FREI",
+        "zweitpruefer_urteil": "frei",
         "zweitpruefer_kurz": "Markenname und Hauptbegriff bleiben erhalten",
         "zweitpruefer_details": "Sauberer, voll umkehrbarer Entwurf für 14-Tage-Vergleich.",
         "entscheidung_typ": "freigegeben",
         "entscheidung_zeit": "25.11.2026, 16:05",
         "entscheidung_notiz": "Test für 14 Tage.",
         "nachlauf_zeit": "09.12.2026 (abgeschlossen)",
-        "nachlauf_kurz": "CTR leicht unter Ausgangswert (4,1 % -> 3,9 %); fließt ehrlich in den Agenten-Score ein"
+        "nachlauf_kurz": "Klickrate leicht unter dem Ausgangswert (4,1 % auf 3,9 %), steht so im Protokoll"
       }
     },
     {
@@ -1410,7 +1481,7 @@ window.COCKPIT_DATA = {
           "detail": "Nur Entwurfs-Konfiguration erzeugt"
         },
         {
-          "label": "Allowlist",
+          "label": "Freigabeliste",
           "bestanden": true,
           "dauer_s": 0.1,
           "detail": "Mandant Alpenblick Hotel freigegeben"
@@ -1426,7 +1497,7 @@ window.COCKPIT_DATA = {
         "analyse_details": "Außenwirkung für Kunden sichtbar, daher Stufe 2 vor Aktivierung.",
         "gate_zeit": "24.11., 09:53",
         "zweitpruefer_zeit": "24.11., 09:53",
-        "zweitpruefer_urteil": "FREI",
+        "zweitpruefer_urteil": "frei",
         "zweitpruefer_kurz": "Technisch gültig, Marken-Passung liegt beim Menschen",
         "zweitpruefer_details": "Genau dafür bleibt der Mensch im Loop: Technik OK, aber Marken-Geschmack entscheidet das Team.",
         "entscheidung_typ": "abgelehnt",
@@ -1776,9 +1847,9 @@ window.COCKPIT_DATA = {
     }
   ],
   "agenten_score": {
-    "entscheidungen_gesamt": 4,
-    "empfehlung_gefolgt": 3,
-    "trefferquote_pct": 75,
+    "entscheidungen_gesamt": 5,
+    "empfehlung_gefolgt": 4,
+    "trefferquote_pct": 80,
     "nachgeprueft_gesamt": 3,
     "messwert_verbessert_anzahl": 2,
     "wirkung_pct": 67
@@ -1820,27 +1891,5 @@ window.COCKPIT_DATA = {
         100
       ]
     }
-  },
-  "datenmodell_tabellen": [
-    {
-      "name": "regeln",
-      "zweck": "Speichert Werkzeug, vier Risikofelder, Status (observe, aktiv, pausiert_nach_fehler) und Observe-Trefferzähler.",
-      "felder": "regel_id, werkzeug, risiko_felder, status, aktive_stufe, observe_treffer, schwelle"
-    },
-    {
-      "name": "vorgaenge",
-      "zweck": "Speichert offene und entschiedene Karten inklusive Vorgangs-ID gegen Doppelklicks, Hash und optionaler Auflage.",
-      "felder": "vorgangs_id, mandant_id, regel_id, stufe, schatten_urteil, entscheidung, auflage, freigegeben_von, fassung_hash"
-    },
-    {
-      "name": "nachpruefungen",
-      "zweck": "Steuert den Outer Loop nach 7 oder 14 Tagen mit klarem Vorher-Nachher-Vergleich je KPI.",
-      "felder": "vorgangs_id, faellig_am, kpi_name, wert_vorher, wert_nachher, ergebnis"
-    },
-    {
-      "name": "vorfaelle_evals",
-      "zweck": "Soll Fehler, Rücknahmen und Ablehnungen als neue Prüffälle festhalten. In der Demo ist das simuliert, es entsteht kein Test.",
-      "felder": "vorfall_id, regel_id, ursache, erwartete_stufe, erstellt_am"
-    }
-  ]
+  }
 };

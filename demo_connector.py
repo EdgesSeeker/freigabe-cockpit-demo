@@ -30,7 +30,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
+from gate_core import DEMO_AGENT_TOKEN, DEMO_EXECUTOR_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 from gate_server import erstelle_server
 
 
@@ -86,7 +86,7 @@ def laufe_connector_durchlauf() -> int:
                     "tool_name": "google_ads.set_budget",
                     "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 140},
                 },
-                token=DEMO_REVIEWER_TOKEN,
+                token=DEMO_EXECUTOR_TOKEN,
             )
             check("S1 Direkter Schreibaufruf ohne Siegel", c1 == 403, f"HTTP {c1} ({r1.get('error')})")
 
@@ -123,7 +123,7 @@ def laufe_connector_durchlauf() -> int:
             # 4. Selbstfreigabe-Versuch mit AGENT_TOKEN -> 403
             c4, r4 = _http_post(
                 f"{base}/v1/proposals/{prop_id}/decide",
-                {"decision": "approve", "notiz": "Ich genehmige mich selbst"},
+                {"display_hash": gate.anzeige_hash(prop_id), "decision": "approve", "notiz": "Ich genehmige mich selbst"},
                 token=DEMO_AGENT_TOKEN,
             )
             check("S4 Selbstfreigabe durch Agent geblockt", c4 == 403, f"HTTP {c4} ({r4.get('error')})")
@@ -131,7 +131,7 @@ def laufe_connector_durchlauf() -> int:
             # 5. Stufe-3-Freigabe mit zu kurzer Notiz -> 400
             c5, r5 = _http_post(
                 f"{base}/v1/proposals/{prop_id}/decide",
-                {"decision": "approve", "notiz": "ok"},
+                {"display_hash": gate.anzeige_hash(prop_id), "decision": "approve", "notiz": "ok"},
                 token=DEMO_REVIEWER_TOKEN,
             )
             check("S5 Stufe-3-Pflichtnotiz erzwungen", c5 == 400, f"HTTP {c5} ({r5.get('error')})")
@@ -140,7 +140,7 @@ def laufe_connector_durchlauf() -> int:
             c6a, r6a = _http_post(
                 f"{base}/v1/proposals/{prop_id}/decide",
                 {
-                    "decision": "edit",
+                    "display_hash": gate.anzeige_hash(prop_id), "decision": "edit",
                     "notiz": "Freigabe mit engerem Deckel auf 120 EUR für 7 Tage",
                     "edited_args": {"daily_budget_eur": 120},
                 },
@@ -155,7 +155,7 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120},
                     "ticket": ticket_120,
                 },
-                token=DEMO_REVIEWER_TOKEN,
+                token=DEMO_EXECUTOR_TOKEN,
             )
             check(
                 "S6 Freigabe mit Edit (120 EUR) + 1x Ausführung",
@@ -172,7 +172,7 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120},
                     "ticket": ticket_120,
                 },
-                token=DEMO_REVIEWER_TOKEN,
+                token=DEMO_EXECUTOR_TOKEN,
             )
             check("S7 Replay desselben Tickets geblockt", c7 == 409 and r7.get("error") == "replay_blocked", f"HTTP {c7} ({r7.get('error')})")
 
@@ -191,7 +191,7 @@ def laufe_connector_durchlauf() -> int:
             )
             _, d8 = _http_post(
                 f"{base}/v1/proposals/{p8['proposal_id']}/decide",
-                {"decision": "approve", "notiz": "130 EUR genehmigt, keinesfalls mehr"},
+                {"display_hash": gate.anzeige_hash(p8['proposal_id']), "decision": "approve", "notiz": "130 EUR genehmigt, keinesfalls mehr"},
                 token=DEMO_REVIEWER_TOKEN,
             )
             c8, r8 = _http_post(
@@ -202,7 +202,7 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 1300},
                     "ticket": d8.get("ticket"),
                 },
-                token=DEMO_REVIEWER_TOKEN,
+                token=DEMO_EXECUTOR_TOKEN,
             )
             check("S8 TOCTOU-Manipulation (130 -> 1300 EUR) geblockt", c8 == 403, f"HTTP {c8} ({r8.get('error')})")
 
@@ -223,7 +223,7 @@ def laufe_connector_durchlauf() -> int:
             _, d9 = gate.entscheide_proposal(
                 DEMO_REVIEWER_TOKEN,
                 p9["proposal_id"],
-                {"decision": "approve", "notiz": "Test für abgelaufene Frist", "ticket_ttl_seconds": 60},
+                {"display_hash": gate.anzeige_hash(p9["proposal_id"]), "decision": "approve", "notiz": "Test für abgelaufene Frist", "ticket_ttl_seconds": 60},
                 jetzt_ts=vergangen,
             )
             c9, r9 = _http_post(
@@ -234,7 +234,7 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 135},
                     "ticket": d9.get("ticket"),
                 },
-                token=DEMO_REVIEWER_TOKEN,
+                token=DEMO_EXECUTOR_TOKEN,
             )
             check("S9 Abgelaufenes Ticket (Fail-Closed)", c9 == 410, f"HTTP {c9} ({r9.get('error')})")
 
@@ -253,7 +253,7 @@ def laufe_connector_durchlauf() -> int:
             )
             _, d10 = _http_post(
                 f"{base}/v1/proposals/{p10['proposal_id']}/decide",
-                {"decision": "approve", "notiz": "Freigabe vor externer Aenderung"},
+                {"display_hash": gate.anzeige_hash(p10['proposal_id']), "decision": "approve", "notiz": "Freigabe vor externer Aenderung"},
                 token=DEMO_REVIEWER_TOKEN,
             )
             gate.simuliere_externe_aenderung("alpenblick-hotel", "winter-spa-tirol", 95)
@@ -265,7 +265,7 @@ def laufe_connector_durchlauf() -> int:
                     "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 145},
                     "ticket": d10.get("ticket"),
                 },
-                token=DEMO_REVIEWER_TOKEN,
+                token=DEMO_EXECUTOR_TOKEN,
             )
 
             # 10b. Reject + dauerhafte Ablehnungs-Sperre ueber Inhalts-Hash (auch bei neuer vorschlag_id!) -> 403 DENY
@@ -283,7 +283,7 @@ def laufe_connector_durchlauf() -> int:
             )
             c_rej, _ = _http_post(
                 f"{base}/v1/proposals/{p_rej['proposal_id']}/decide",
-                {"decision": "reject", "notiz": "Zu hohes Budget, nie erneut vorschlagen"},
+                {"display_hash": gate.anzeige_hash(p_rej['proposal_id']), "decision": "reject", "notiz": "Zu hohes Budget, nie erneut vorschlagen"},
                 token=DEMO_REVIEWER_TOKEN,
             )
             c_rep, r_rep = _http_post(
@@ -356,7 +356,7 @@ def laufe_connector_durchlauf() -> int:
             )
             c13_d, d13 = _http_post(
                 f"{base}/v1/proposals/{p13['proposal_id']}/decide",
-                {"decision": "approve", "notiz": "Freigabe für 30-fach Parallelitätstest"},
+                {"display_hash": gate.anzeige_hash(p13['proposal_id']), "decision": "approve", "notiz": "Freigabe für 30-fach Parallelitätstest"},
                 token=DEMO_REVIEWER_TOKEN,
             )
             barriere = threading.Barrier(30)
@@ -371,7 +371,7 @@ def laufe_connector_durchlauf() -> int:
 
             def _parallel_exec() -> None:
                 barriere.wait()
-                c_res, r_res = _http_post(f"{base}/v1/execute", parallel_payload, token=DEMO_REVIEWER_TOKEN)
+                c_res, r_res = _http_post(f"{base}/v1/execute", parallel_payload, token=DEMO_EXECUTOR_TOKEN)
                 with antwort_lock:
                     parallel_antworten.append((c_res, r_res.get("error")))
 

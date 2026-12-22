@@ -381,61 +381,73 @@ window.STUFE1_HISTORIE = {
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-10-24",
+   "datum": "2026-10-23",
    "mandant": "Alpenblick Hotel",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-10-24",
+   "datum": "2026-10-23",
    "mandant": "Bergwerk Sport",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-10-31",
+   "datum": "2026-10-29",
    "mandant": "Alpenblick Hotel",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-10-31",
+   "datum": "2026-10-29",
    "mandant": "Bergwerk Sport",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-11-07",
+   "datum": "2026-11-04",
    "mandant": "Alpenblick Hotel",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-11-07",
+   "datum": "2026-11-04",
    "mandant": "Bergwerk Sport",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-11-14",
+   "datum": "2026-11-10",
    "mandant": "Alpenblick Hotel",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-11-14",
+   "datum": "2026-11-10",
    "mandant": "Bergwerk Sport",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-11-21",
+   "datum": "2026-11-16",
    "mandant": "Alpenblick Hotel",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-11-21",
+   "datum": "2026-11-16",
+   "mandant": "Bergwerk Sport",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-geo-prompts",
+   "datum": "2026-11-22",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-geo-prompts",
+   "datum": "2026-11-22",
    "mandant": "Bergwerk Sport",
    "ergebnis": "ok"
   },
@@ -453,25 +465,25 @@ window.STUFE1_HISTORIE = {
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-12-05",
+   "datum": "2026-12-04",
    "mandant": "Alpenblick Hotel",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-12-05",
+   "datum": "2026-12-04",
    "mandant": "Bergwerk Sport",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-12-12",
+   "datum": "2026-12-10",
    "mandant": "Alpenblick Hotel",
    "ergebnis": "ok"
   },
   {
    "regel_id": "regel-geo-prompts",
-   "datum": "2026-12-12",
+   "datum": "2026-12-10",
    "mandant": "Bergwerk Sport",
    "ergebnis": "ok"
   },
@@ -1249,7 +1261,7 @@ window.STUFE1_HISTORIE = {
    "datum": "2026-11-04",
    "mandant": "Alpenblick Hotel",
    "ergebnis": "fehler",
-   "wo": "Messung lief in eine Zeitüberschreitung. Kein Wert archiviert, als Datenlücke markiert."
+   "wo": "Messung lief in eine Zeitüberschreitung. Der Lauf wurde am nächsten Tag wiederholt."
   },
   {
    "regel_id": "regel-cwv-messung",
@@ -1418,7 +1430,7 @@ window.STUFE1_HISTORIE = {
    "datum": "2026-12-02",
    "mandant": "Alpenblick Hotel",
    "ergebnis": "fehler",
-   "wo": "Messung lief in eine Zeitüberschreitung. Kein Wert archiviert, als Datenlücke markiert."
+   "wo": "Messung lief in eine Zeitüberschreitung. Der Lauf wurde am nächsten Tag wiederholt."
   },
   {
    "regel_id": "regel-cwv-messung",
@@ -1860,7 +1872,121 @@ window.STUFE1_HISTORIE = {
   },
   {
    "regel_id": "regel-h2-struktur",
-   "datum": "2026-12-11",
+   "datum": "2026-10-17",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-10-20",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-10-23",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-10-26",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-10-29",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-11-01",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-11-04",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-11-07",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-11-10",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-11-13",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-11-16",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-11-19",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-11-22",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-11-25",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-11-28",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-12-01",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-12-04",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-12-07",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-12-10",
+   "mandant": "Alpenblick Hotel",
+   "ergebnis": "ok"
+  },
+  {
+   "regel_id": "regel-h2-struktur",
+   "datum": "2026-12-13",
    "mandant": "Alpenblick Hotel",
    "ergebnis": "ok"
   }
@@ -1874,11 +2000,11 @@ window.STUFE1_HISTORIE = {
    "letzter": "2026-12-15"
   },
   "regel-geo-prompts": {
-   "laeufe": 18,
-   "ohne_fehler": 18,
+   "laeufe": 20,
+   "ohne_fehler": 20,
    "fehler": [],
    "erster": "2026-10-17",
-   "letzter": "2026-12-12"
+   "letzter": "2026-12-10"
   },
   "regel-alt-texte-sport": {
    "laeufe": 30,
@@ -1914,12 +2040,12 @@ window.STUFE1_HISTORIE = {
     {
      "datum": "2026-11-04",
      "mandant": "Alpenblick Hotel",
-     "wo": "Messung lief in eine Zeitüberschreitung. Kein Wert archiviert, als Datenlücke markiert."
+     "wo": "Messung lief in eine Zeitüberschreitung. Der Lauf wurde am nächsten Tag wiederholt."
     },
     {
      "datum": "2026-12-02",
      "mandant": "Alpenblick Hotel",
-     "wo": "Messung lief in eine Zeitüberschreitung. Kein Wert archiviert, als Datenlücke markiert."
+     "wo": "Messung lief in eine Zeitüberschreitung. Der Lauf wurde am nächsten Tag wiederholt."
     }
    ],
    "erster": "2026-10-17",
@@ -1933,11 +2059,11 @@ window.STUFE1_HISTORIE = {
    "letzter": "2026-12-15"
   },
   "regel-h2-struktur": {
-   "laeufe": 1,
-   "ohne_fehler": 1,
+   "laeufe": 20,
+   "ohne_fehler": 20,
    "fehler": [],
-   "erster": "2026-12-11",
-   "letzter": "2026-12-11"
+   "erster": "2026-10-17",
+   "letzter": "2026-12-13"
   }
  }
 };

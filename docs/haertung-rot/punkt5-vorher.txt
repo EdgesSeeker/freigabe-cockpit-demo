@@ -1,8 +1,0 @@
-  FEHLER  A5.1 Agent-Token mit gültigem Ticket darf nicht ausführen (403)
-          200 None, Budget 95
-  FEHLER  A5.2 Das Ticket bleibt dabei unverbraucht und der Versuch steht im Protokoll
-          CONSUMED, execute.succeeded
-  FEHLER  A5.3 Gegenprobe: mit Reviewer-Token läuft dasselbe Ticket (200)
-          409
-
-Ergebnis (Angriffe): 26/29 Prüfungen bestanden.

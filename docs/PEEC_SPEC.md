@@ -3,18 +3,7 @@
 
 # Peec-Anbindung: Spec und Plan
 
-Stand 16.12.2026. Branch `feat/peec-anbindung` von `politur-claude` (feca1d9).
-
-## Grenze (zuerst lesen)
-
-Die Quelle der Zahlen sagt: „Ein neuer Schnitt ist eine neue Zahl: nichts davon geht nach außen.“
-Der Auftraggeber will die Zahlen jetzt im Demo zeigen. Das Demo-Repo ist öffentlich.
-Darum gilt: **lokal committen, nichts pushen**, bis Ben „Push frei“ schickt. Ben holt dafür das Ja ein.
-Bis dahin liegt der Stand nur im Container, gesichert als `git bundle` in `/tmp`.
-
-**Freigabe am 16.12.2026 (Senior-Review W6):** Der Besitzer dieser Session hat den Push selbst und schriftlich freigegeben, wörtlich: „Ja, push nur auf vorschlag/peec-cockpit-1612 im privaten hybridos-Repo.“
-Der Stand liegt darum nur auf dem Branch `vorschlag/peec-cockpit-1612` im privaten Repo `EdgesSeeker/hybridos` (Sichtbarkeit vor dem Push geprüft: `private`).
-Das öffentliche Demo-Repo `EdgesSeeker/freigabe-cockpit-demo` ist unberührt, dorthin ist nichts gepusht. Wird `hybridos` je öffentlich, muss dieser Branch vorher entfernt werden.
+Stand 16.12.2026.
 
 ## Unveränderliche Abnahmekriterien (EARS)
 
@@ -32,7 +21,7 @@ Peec AI misst KI-Sichtbarkeit: wie oft ChatGPT, Google AI Overview und Gemini ei
 Peec liefert über seinen MCP-Server Befunde und Vorschläge. Der Agent macht daraus Vorschläge im Freigabe-Cockpit.
 Die Schranken sortieren sie nach Risiko. Nach der Freigabe misst die Nachprüfung mit Peecs eigenen Zahlen vorher gegen nachher.
 
-So sieht der Ablauf für eine Agentur wie Evergreen aus:
+So sieht der Ablauf für eine Agentur aus:
 
 ```
 Peec misst ─▶ Agent liest list_actions ─▶ Cockpit sortiert (Stufe 1, 2, 3, Handoff)
@@ -47,7 +36,7 @@ Nachprüfung zeigt Differenz mit Nenner ◀─ Peec misst nach ◀─ Agent setz
 - Eine Zeile ist eine Antwort eines Kanals (ChatGPT-Oberfläche, Google AI Overview, Gemini) auf eine Frage an einem Tag. Am 07.11. lief jede Frage je Kanal dreimal, ab 08.11. einmal. Fragen mit „Loadcast“ im Text sind herausgefiltert.
 - Stichtag 08.11.2026 13:41 (Berlin): JSON-LD, Organization-Schema, llms.txt-Format live. 09.11. abends JSON-LD je Ratgeber- und Vergleichsseite plus kurze Antwort auf fünf Seiten. 10.11. Hyrox-Vergleich mit Tabelle.
 - Vorher (07. bis 08.11.): 6 Nennungen von 924 Antworten. Nachher (09. bis 13.11.): 24 von 1.194.
-- Einordnung, wörtlich: „24 Nennungen sind wenig, Randmarken wechseln laut Allsopp an 65 Prozent der Tage, und der 13.11. fällt wieder auf 3. Ein Trend ist das noch nicht.“
+- Einordnung: „24 Nennungen sind wenig, und der 13.11. fällt wieder auf 3. Ein Trend ist das noch nicht.“
 - loadcast.app in 192 von 2.118 Antworten gelesen, Loadcast in 30 genannt.
 - Readiness: Stufe 2 Findable. Für Stufe 3 Readable sind 2 von 3 Prüfungen bestanden, es blockiert nur `page.render_without_javascript`. Decke ist Stufe 5 Transactable.
 - 46 Aktionen aus `list_actions`: 10 CONTENT_BRIEF, 11 SEO_ISSUE, 23 TEMPLATE_ACTION, 1 CONTENT_OPTIMISATION, 1 PDP_OPTIMISATION.
@@ -118,7 +107,7 @@ Die Ergebnisse hängen als Vorprüfungen an der Karte. `rules.pruefe_karte_vorpr
 3. **Wertungssatz braucht Beleg** (UWG-Regel der Seite): vergleichende Wertung („bessere Wahl“, „besser als“, „better choice“, „überlegen“) auf einer Vergleichsseite bleibt gesperrt, bis ein Beleg angehängt ist.
    Optimize-Vorschlag 8 „Was macht Loadcast zur besseren Wahl für Leser dieses Vergleichs“ ist gesperrt. Mit Beleg rückt er vor.
 
-**Live-Text der Vergleichsseite:** In `cms.publish_page` landet nur Text, den Peec wörtlich liefert und der nicht abgelehnt ist. Optimize 2 bis 7 beschreiben nur, was fehlt. Sie stehen als „Text fehlt“ und sind nicht frei, bis ein Text entworfen und geprüft ist.
+**Live-Text der Vergleichsseite:** In `cms.publish_page` landet nur Text, den Peec wörtlich liefert und der nicht abgelehnt ist. Optimize 2 bis 7 beschreiben nur, was fehlt. Sie stehen als „Text entwerfen“ und sind nicht frei, bis ein Text entworfen und geprüft ist.
 Die Ausführungswache `peec_mapping.fuehre_aus` traut keinem Feld des Vorschlags. Sie rechnet Werkzeug aus Peec-Typ und Titel, Stufe über `rules.py`, Schema und Mandanten-Regeln auf dem `inhalt` neu. Ein nachträglich eingeschobener Preis oder eine gelogene Stufe 1 laufen darum nicht durch (Test).
 
 ## Nachprüfung vorher und nachher
@@ -129,7 +118,7 @@ Die Ausführungswache `peec_mapping.fuehre_aus` traut keinem Feld des Vorschlags
 - Marken-Anteil: jede Marke „N von 2.118“.
 - Readiness: Stufe 2 Findable, 2 von 3 Prüfungen für Stufe 3, blockiert nur `page.render_without_javascript`. Die zugehörige Peec-Aktion „Render page content in the initial HTML“ ist verlinkt (Stufe 2).
 - Beschriftungen messen, sie urteilen nicht: kein „Erfolg“, kein „stark“, keine Rate ohne Nenner, keine Prozentzahl ohne „von N“. Die einzige Prozentzahl steht im wörtlichen Einordnungssatz.
-- Zeitplan: 7 und 14 Tage nach Freigabe (Stichtag 08.11.: 15.11. und 22.11.). Beide fallen nach der Kündigung am 13.11. Sie stehen als „Daten fehlen“, nicht als 0 (bestehende Regel `pruefe_messwert`).
+- Zeitplan: 7 und 14 Tage nach Freigabe (Stichtag 08.11.: 15.11. und 22.11.). Beide fallen nach der Kündigung am 13.11. In den Daten stehen sie als Lücke, nie als 0 (Regel `pruefe_messwert`). Die Seite zeigt den Zeitplan nicht mehr.
   Hinweis daneben: Peec liefert nur Messwerte. Der Vergleich gilt nur gegen den eigenen Vorher-Wert, er belegt keine Ursache.
 
 ## Connector (`peec_connector.py`)
@@ -153,8 +142,8 @@ Alles andere (Connector, Mapping, Regeln, Pipeline, Ansicht) liegt in neuen Date
 
 ## Senior-Review vom 16.12.2026: jeder Fund behoben
 
-Review auf Branch `vorschlag/peec-cockpit-1612-review` (Commit 166d8e0). Jeder Angriff aus `review-bilder/angriffe.py` ist ein Test in `test_peec.py` (Funktion `angriffe`).
-Gegen den alten Stand 8e29ab5 sind 20 von 29 Angriffs-Tests rot, 9 hielt der alte Code schon ab. Die Liste je Fall steht in `docs/peec-angriffe-vorher-8e29ab5.txt`. Jetzt sind alle grün.
+Jeder Angriff aus dem Review ist ein Test in `test_peec.py` (Funktion `angriffe`).
+Gegen den alten Stand 8e29ab5 sind 20 von 29 Angriffs-Tests rot, 9 hielt der alte Code schon ab. Jetzt sind alle grün.
 
 | Fund | Behoben, wie |
 |---|---|
@@ -165,7 +154,6 @@ Gegen den alten Stand 8e29ab5 sind 20 von 29 Angriffs-Tests rot, 9 hielt der alt
 | W3 | Normalisierung vor jeder Regel (HTML-Entities, NFKC, unsichtbare Zeichen, Bindestriche). Mehr Preisformen (Dezimalpunkt, CHF, USD, £, Abo, Gebühr). „Nr. 1“, „bessre Wahl“, „schlägt“. Zitat-Ausnahme nur für Fragen, die wortgleich in Peecs Briefs stehen. Vergleichsseite fail-closed an `compare`, `vs`, `versus`, `alternative`, `vergleich` im Pfad. |
 | W4 | Beleg nur als Link (`https://…`) oder Dateiverweis (`datei:….pdf`). Die Wache verlangt dazu den Namen. Beides steht im Audit-Feld des Ergebnisses. Die Ansicht fragt beides ab und zeigt den Grund bei Ablehnung. |
 | W5 | Das Token geht nur an `peec.ai` und dessen Unterdomänen, nicht an IP-Adressen und nicht an URLs mit Benutzerdaten. Loopback bleibt nur für den Test-Server. |
-| W6 | Freigabe oben unter „Grenze“ festgehalten. |
 | K1 | Gesamtfrist von 60 s für jede Antwort, gelesen in Stücken. Test mit einem Server, der Byte für Byte tröpfelt. |
 | K2 | `WAS_ER_TUT` je Peec-ID, der Titel ist nur die Kontrolle. Weicht er ab, bleibt die Zeile mit einem Hinweis stehen. |
 | K3 | Test: `template_action` in Kleinbuchstaben bleibt ein Handoff. |
@@ -193,7 +181,6 @@ Danach lief ein zweites Code-Review (high) auf den Review-Fix. Es meldete sechs 
 | Stufe-1-Entwurf mit Text abgewiesen | `inhalt` ist bei `cms.save_draft` frei, der Entwurf bleibt intern unter `entwurf/`. |
 | Doppelgänger-Buchstaben | Live-Text mit Buchstaben außerhalb von Latein und Latin-1 (z. B. kyrillisches а, е) wird abgelehnt. |
 
-Screenshots je Zustand vorher und nachher: `docs/peec-bilder/vorher-ki-*.png` (Stand 8e29ab5) und `nachher-ki-*.png`.
 
 ## Handy-Test des Auftraggebers vom 16.12.2026
 
@@ -203,7 +190,6 @@ Wortlaut, verkürzt: mehr Luft im Reiter KI-Sichtbarkeit, jeder Fall der Freigab
 - Mehr Luft zwischen und in den Abschnitten (Gelesen gegen genannt, Readiness, Marken, Gruppen). Inhalt unverändert.
 - Readiness sagt „Inhalt ohne JavaScript“, der Peec-Name `page.render_without_javascript` steht nur noch unter Details.
 - „Am Stichtag gingen live: Peec-Vorschläge live: …“ heißt jetzt „Am Stichtag: Peec-Vorschläge live: …“, ohne doppeltes „live“.
-- Screenshots: `docs/peec-bilder/vorher-freigaben-*`, `nachher-freigaben-*`, `vorher-ki-*-8/9-*`, `nachher-ki-*-8/9-*`.
 
 ## Zweiter Handy-Test des Auftraggebers vom 16.12.2026
 
@@ -211,10 +197,8 @@ Wortlaut, verkürzt: mehr Luft im Reiter KI-Sichtbarkeit, jeder Fall der Freigab
 - Kopf entschlackt. Entfernt: das Abzeichen „Demo mit erfundenen Daten“, die Zeile „Arbeitsprobe von Ole Fiegenbaum“, der Zusatz „Alle 21 Beispiel-Vorprüfungen sind grün“ und die Angabe „Geld-Entscheidung offen“. Hinweis und Autor stehen jetzt in der Fußzeile. Die Überschrift ist unverändert.
 - Bauweg und Architektur: drei neue Kästen oben. Der Weg von der Peec-Messung bis zur Nachprüfung in sieben Schritten, die drei Reviews mit ihren Funden in Klartext und der letzte Testlauf.
 - Testzahlen stehen nur noch so in der Ansicht, wie `python testlauf.py` sie schreibt. Das Skript startet jede der fünf Reihen als eigenen Prozess und liest den Exit-Code (`data/testlauf.json`).
-- Video-Skript: `docs/AUFNAHME.md`, Abschnitt „Peec-Runde“.
-- Bilder für den Artikel: `docs/peec-bilder/artikel/`.
 
-## Fund aus Antigravitys Prüfung (16.12.2026)
+## Fund aus einer zweiten Prüfung (16.12.2026)
 
 `LiveClient` prüfte den Host normalisiert (`rstrip(".")`), wählte den Opener aber nach dem rohen Hostnamen. `http://localhost./mcp` und `http://127.0.0.1./mcp` galten darum als Loopback, unverschlüsseltes http war erlaubt, und trotzdem lief die Anfrage über einen Proxy aus der Umgebung. Das Bearer-Token wäre im Klartext an den Proxy gegangen.
 Behoben: Der Opener richtet sich nach demselben normalisierten Host wie die Prüfung. Test `AG Punkt am Hostende`, gegen 605dae8 rot, jetzt grün.
@@ -229,13 +213,13 @@ Behoben: Der Opener richtet sich nach demselben normalisierten Host wie die Prü
 
 ## Startseite aus zwei Handy-Bildern (Runde 16.12.2026)
 
-Ole: „Benutzte das beste daraus für die Startseite verbessere das“. Bilder in hybridos, Branch `ben/speed-u-up`, `docs/ben/peec-cockpit/startseite-1612/`.
+Ziel: das Beste aus beiden Bildern für die Startseite übernehmen.
 - Aus dem Entwurf: nummerierte Zeitleiste 1 bis 4 mit durchgehender Linie (Handy senkrecht links, breit waagrecht oben), Icon-Kachel je Karte, ruhige graue Pille „STUFE N“, fette Zahl im Fuß, weiche Knöpfe „Öffnen ›“ ohne harten Rahmen.
 - Aus dem Stand: Farbe als Risiko-Signal, aber nur im Punkt der Zeitleiste, im Icon und im Status (grün für Stufe 1 mit Haken bei „erledigt“, blau für Stufe 2, rot für Stufe 3, grau für die Nachprüfung).
 - Eigene Icons je Schritt: Blitz für automatisch, Mauszeiger mit Klick für ein Klick, Sprechblase mit Text für die Begründung, Kalender mit Haken für die Nachprüfung. Die Personen-, Balken- und Uhr-Icons aus dem Entwurf sind nicht übernommen.
 - Gemessen: linke Kante 264 und 16, vier gleich breite Karten, alle Knöpfe 44 px, keine seitliche Scrollbewegung.
 
-## Listen klar getrennt (Runde 16.12.2026, Ole zu Version 7)
+## Listen klar getrennt (Runde 16.12.2026)
 
 - Sammelbericht: jede Zeile eine eigene flache Zeile mit Rahmen, leisem Hintergrund und 8 px Abstand, leiser als die Karten der Stufen 2 und 3. Links ein grüner Nummernkreis wie auf der Startseite, bei gezogener Notbremse rot mit „!“. Vertrauenszahl rechts, am Handy unter dem Titel.
 - Kein stehenbleibendes Grau nach dem Antippen: Hover-Farben nur noch mit `(hover: hover) and (pointer: fine)`, dazu `-webkit-tap-highlight-color: transparent`. Im iPhone-13-Profil geprüft, nach Antippen transparent.
@@ -243,11 +227,10 @@ Ole: „Benutzte das beste daraus für die Startseite verbessere das“. Bilder 
 
 ## Startseite ohne Icons, Abbildung 1 im Bauweg (Runde 16.12.2026)
 
-- Ole: „Die icons müssen weg die bringen da nichts die Stufe trägt das“. Die Icon-Kacheln der vier Karten sind entfernt. Die Karte trägt sich über Leiste, Nummer, Stufen-Pille und Titel. Farbe nur noch im Kreis der Leiste und im Status. Einziges Zeichen ist der Haken vor „erledigt“. Der Sammelbericht nutzt die Nummer der Leiste, kein Icon.
+- Die Icon-Kacheln der vier Karten sind entfernt. Die Karte trägt sich über Leiste, Nummer, Stufen-Pille und Titel. Farbe nur noch im Kreis der Leiste und im Status. Einziges Zeichen ist der Haken vor „erledigt“. Der Sammelbericht nutzt die Nummer der Leiste, kein Icon.
 - Bauweg und Architektur: oben „Abbildung 1, Das ganze Cockpit in fünf Schritten“, neu gezeichnet als SVG nach dem Lernbuch (`figs.py`, `g0()`), Bezeichner gegen `gate_core.py` geprüft. Abweichungen zum Lernbuch: Die Antwort von `fuehre_aus` ist „200, sonst 403, 409 oder 410“ (nicht nur 409), die Antwort von `erstelle_proposal` ist 200 oder 202. Seitenweg Stufe 1: `AUTO_APPROVED`, kein Ticket, das Gate führt nichts aus. Die Nachprüfung liegt nicht im Gate, sondern in den Cockpit-Daten und in `peec_pipeline.py`. Am Handy lässt sich die Abbildung in ihrem Kasten seitlich schieben, die Seite selbst nicht.
-- Artikelbilder: `1-ablauf-stufen.png` neu ohne Icons, neu `7-sequenz-fuenf-schritte.png`.
 
-## Weniger Grün (Ole, Version 8)
+## Weniger Grün (Version 8)
 
 Ruhig im Normalbetrieb, Farbe nur, wo sie etwas sagt.
 - Nummernkreise im Sammelbericht neutral (hellgrau mit Rand, Ziffer dunkelgrau). Rot nur bei gezogener Notbremse.
@@ -257,21 +240,20 @@ Ruhig im Normalbetrieb, Farbe nur, wo sie etwas sagt.
 
 ## Stempel-Alarm und Mutationstest (Runde 16./17.12.2026)
 
-**Stempel-Alarm** (Ole: „Stempel Alarm ist sehr stark das will ich“). Idee aus einer ungeprüften Recherche (hybridos, `jobs/recherche/2026-12-15-gemini-spec-leitstand-KONZEPTE.md`, Punkt 6).
+**Stempel-Alarm**. Idee aus einer ungeprüften Recherche.
 - Gemessen wird in der Oberfläche die Zeit bis zum Klick, ab dem späteren von „Karte wurde sichtbar“ und „vorige Entscheidung“. Das ist keine Lesezeit. Das Gate bekommt kein `shown_at`, der Kern bleibt unberührt.
 - Alarm, wenn die letzten 3 oder mehr Entscheidungen einer Stufe alle unter 2 Sekunden lagen und keine abgelehnt wurde. Eine langsamere Entscheidung oder eine Ablehnung schaltet ihn aus. Schwellen als einstellbare Annahme in `pruefer_gesundheit.py`, keine Studienzahl im Cockpit.
 - Sichtbar als ruhige Zeile „Prüfer-Gesundheit“ im Protokoll, bei Alarm ein Hinweis in Bernstein dort und über „Offene Freigaben“. Selbst auslösen: drei Freigaben auf Stufe 2 schnell klicken.
 - Tests `ST …` in `test_peec.py`: an, aus nach langsamer Entscheidung, aus nach Ablehnung, wieder an, ungemessen zählt nicht, gleiche Annahmen und gleiche Rechnung in der Oberfläche (per node).
-- Video-Skript: `docs/AUFNAHME.md`, Zusatz Stempel-Alarm.
 
-**Mutationstest** (`mutationstest.py`, nach Bens `mutate.py` vom 15.12.). Je Mutation eine frische Kopie, alle fünf Testreihen, erkannt heißt mindestens eine Reihe mit Exit ungleich 0.
+**Mutationstest** (`mutationstest.py`). Je Mutation eine frische Kopie, alle Testreihen aus `testlauf.py` (die zwei Browser-Prüfungen nur bei Mutationen in `index.html`), erkannt heißt mindestens eine Reihe mit Exit ungleich 0.
 - M01 bis M14 an den heutigen Code angepasst (M01 und M05 hatten neue Fundstellen), dazu P01 bis P07 für die Peec-Schutzregeln (Verbotsliste, Preis auf Vergleichsseite, Beleg, Host-Positivliste, Werkzeugliste, Freigabe an Text gebunden, Handoff-Sperre).
 - Erster Lauf: P07 überlebte, weil die Schema-Prüfung den Handoff zusätzlich abfängt. Neuer Test prüft die erste Schicht (Code `handoff_nur_mensch`). Danach 20 von 21 erkannt, nur M05 überlebt (Laufzeit-Unterschied, kein Funktionstest sieht ihn). Ergebnis in `data/mutationstest.json`, Tabelle im Bauweg.
 
 ## Runde 17.12.: Tour, Lesertest, Kürzen
 
 - Kurze Tour mit fünf Schritten (Ruhe, Du entscheidest, Spannung, Peec gegen die eigene Regel, Notbremse), ohne Bibliothek. `tour_test.py` prüft bei 390 und 1440, dass jeder Schritt sein Element findet und das Tour-Feld nichts verdeckt. Ticket, Hash-Glied und 409 werden im Browser als Demo gezeigt. Belegt sind sie durch eval_check H1, H10, H11, demo_connector S7 und eval_check O4.
-- Stoppuhr: `python tour_test.py --stoppuhr` misst bei 390 mit 4 s Lesepause je Schritt 22,9 s, der Knopf hieß darum „Kurze Tour, 23 Sekunden“. Nach der Fable-Tour (b6ffcf0) waren es 24,9 s, mit der Live-Kette (f4a914b/1e206d6) 25,4 und 25,5 s. Der Knopf heißt „Kurze Tour, 25 Sekunden“.
+- Stoppuhr: `python tour_test.py --stoppuhr` misst bei 390 mit 4 s Lesepause je Schritt 22,9 s, der Knopf hieß darum „Kurze Tour, 23 Sekunden“. Nach der überarbeiteten Tour (b6ffcf0) waren es 24,9 s, mit der Live-Kette (f4a914b/1e206d6) 25,4 und 25,5 s. Der Knopf heißt „Kurze Tour, 25 Sekunden“.
 - Spar-Rechner (`rechner.py`, gleiche Formel in index.html, per node verglichen), als Annahme beschriftet. In Runde 17.12. d wieder entfernt.
 - Lesertest:
   - Die Zählung 10+4+9+23=46 ist geprüft.
@@ -280,9 +262,9 @@ Ruhig im Normalbetrieb, Farbe nur, wo sie etwas sagt.
 - Statisches Hosting: noindex, nur relative Pfade, `vercel.json` schaltet Git-Deploys ab.
 - Keine Kernänderung an gate_core.py, rules.py oder handoff.py.
 
-## Runde 17.12. b: Form nach der Arounda-Vorlage
+## Runde 17.12. b: Form nach einer Design-Vorlage
 
-Vorlage: 14 Screenshots von arounda.agency, auf Ben-Zweig ben/speed-u-up (c0cb2ce827). Übernommen ist nur die Form, keine Zahl und kein 1:1-Nachbau.
+Vorlage: 14 Bildschirmfotos einer Agenturseite. Übernommen ist nur die Form, keine Zahl und kein 1:1-Nachbau.
 - Startseite:
   - Kachel „Allein erledigt“ mit einem Strich je Peec-Vorschlag (10 allein, 13 brauchen ein Ja, davon 4 schon live, 23 macht ein Mensch), echte Zählung.
   - Spar-Rechner als Kachel, beschriftet mit „Annahme, keine Messung“. In Runde 17.12. d wieder entfernt.
@@ -290,15 +272,14 @@ Vorlage: 14 Screenshots von arounda.agency, auf Ben-Zweig ben/speed-u-up (c0cb2c
 - Freigaben: nur eine volle Karte mit Belegzeile („6 von 6 Prüfungen grün“), der Rest der Warteschlange als schmale Zeilen. Am Handy steht der Knopf im ersten Bild. Seit Runde 17.12. j gilt das Karten-Konzept unten: die Belegzeile ist in der Zeile „Prüfungen“ aufgegangen, und am Handy steht der Knopf nicht mehr im ersten Bild.
 - Protokoll: ruhige Tabelle mit den Etiketten Freigegeben, Mit Auflage, Abgelehnt und Zurückgenommen. Jede Zeile lässt sich aufklappen. Am Handy sind die Zeilen gestapelt.
 - Bauweg: Liste „Was das Cockpit nachweislich kann“ mit fünf Punkten. test_peec prüft, dass es jeden genannten Testfall gibt.
-- Schluss auf der Startseite und am Ende der Tour: eine Frage, vier Haken, eine Aktion und ein Platzhalter für den Weg zu Ole, ohne Mailadresse.
-- Tour: Esc beendet sie, „Tour beenden“ steht in jedem Schritt. Die Stoppuhr maß damals 23,1 s (Knopf 23 Sekunden), nach der Fable-Tour 24,9 s, mit der Live-Kette in Schritt 5 (f4a914b/1e206d6) 25,4 und 25,5 s. Der Knopf bleibt bei 25 Sekunden. Die Notbremse ist nicht mehr Teil der Tour, Schritt 5 ist das Protokoll. Die weitere Tour-Arbeit (Animation, Scrollen, Ende) macht auf Oles Wunsch eine eigene Fable-Session über Ben.
-- Serifenschrift: nur ein Vergleich in docs/peec-bilder/schrift-vergleich/ (Inter Tight, Source Serif 4, IBM Plex Serif), nicht eingebaut. Ole entscheidet.
+- Schluss auf der Startseite und am Ende der Tour: eine Frage, vier Haken, eine Aktion und ein Platzhalter für den Weg zum Autor, ohne Mailadresse.
+- Tour: Esc beendet sie, „Tour beenden“ steht in jedem Schritt. Die Stoppuhr maß damals 23,1 s (Knopf 23 Sekunden), nach der überarbeiteten Tour 24,9 s, mit der Live-Kette in Schritt 5 (f4a914b/1e206d6) 25,4 und 25,5 s. Der Knopf bleibt bei 25 Sekunden. Die Notbremse ist nicht mehr Teil der Tour, Schritt 5 ist das Protokoll.
 - Kein „ · “ mehr als Trenner, auch nicht in den Demo-Daten (generate_data.py).
 - Keine Kernänderung.
 
 ## Runde 17.12. c: Die richtige Zahl groß, eine Sache zuerst
 
-Oles Frage: Wirken 22 % und 2,2 Stunden nicht zu klein, und überfordern die vielen offenen Aufgaben?
+Frage: Wirken 22 % und 2,2 Stunden nicht zu klein, und überfordern die vielen offenen Aufgaben?
 - Die große Zahl der Kachel ist jetzt „9 brauchen dein Ja“, also das, was auf dem Tisch landet.
 - Der Balken hat vier Farben: allein 10, schon live 4, dein Ja 9, Mensch 23, zusammen 46.
 - Die Quote steht klein darunter, mit dem richtigen Nenner: 10 von 23 Vorschlägen, die eine Maschine überhaupt tun darf. Die 23 Kontakte zu fremden Seiten sind Menschenarbeit.
@@ -307,13 +288,13 @@ Oles Frage: Wirken 22 % und 2,2 Stunden nicht zu klein, und überfordern die vie
   - Die Reihenfolge baut peec_pipeline.py (`heute_zuerst`) nur aus Peecs Feld impact und unserer Stufe, ohne eigene Gewichtung.
   - test_peec rechnet sie nach (HZ).
   - Die eine Hauptaktion ist „Diesen Vorschlag prüfen“. Sie springt direkt zur Karte.
-- Die Tour bleibt bei der Fable-Session, hier nicht angefasst.
+- Die Tour bleibt hier unverändert.
 
 ## Klick-Runde 17.12.: Was nach einer Entscheidung passiert
 
-Oles Auftrag (über Ben): "Verbessere jetzt die klicks was passiert wenn man eine freigave macht".
+Auftrag: zeigen, was nach einer Freigabe passiert.
 
-Bestandsaufnahme (Playwright, 390 und 1440, Bilder in docs/peec-bilder/klicks-1712/alt-*):
+Bestandsaufnahme (Playwright, 390 und 1440):
 - Freigeben, Ablehnen, Mit Auflage: Die Seite sprang bei 390 um rund 620 px nach unten (97 auf 718) zur erledigten Karte unter der Warteschlange. Die nächste offene Karte lag außer Sicht. Bei 1440 sprang sie um rund 420 px.
 - Stufe 3 mit Begründung: Sprung 0 auf 670 bei 390.
 - Notbremse: Die Karte klappte groß auf, die Rückmeldung stand unten, der Kopf der Karte lag außer Sicht (top -118 bei 390).
@@ -339,25 +320,25 @@ Leitlinie und Umsetzung:
 
 ## Runde 17.12. d: Rechner entfernt
 
-Ole zur Karte „Prüfzeit, selbst eingestellt“: „das ist immer noch mit diesen 2,2 Stunden im Monat, das sieht doof aus“. Entscheidung von Ben: Die Karte fliegt raus, nach dem Grundsatz „Remove before Add“. Die Kachel „9 von 46 brauchen dein Ja“ sagt den Nutzen schon mit einer gezählten Zahl. Die Karte setzte eine angenommene Zahl (Minuten je Prüfung) daneben, und die wirkte klein.
+Die Karte „Prüfzeit, selbst eingestellt“ fliegt raus. Die Kachel „9 von 46 brauchen dein Ja“ sagt den Nutzen schon mit einer gezählten Zahl. Die Karte setzte eine angenommene Zahl (Minuten je Prüfung) daneben, und die wirkte klein.
 - Entfernt sind die Karte mit den drei Reglern samt JS (renderRechner, bindRechner, gesparteStundenMonat) und CSS (.rechner-grid, .rechner-zeile).
 - Entfernt ist auch rechner.py. Nichts sonst nannte es, also gibt es keinen Grund, es als Beleg zu behalten.
 - Tests: Die zwei Rechner-Prüfungen sind ersetzt durch eine Prüfung, dass es keinen Rechner und keine angenommene Prüfzeit mehr gibt (RE).
 - Die Übersicht hat jetzt eine Zahlen-Kachel, höchstens 760 px breit.
-- Gesucht wurde nach 2,2 Stunden, 22 Prozent, Rechner, Prüfzeit und Spar-Rechner. Treffer gab es nur in index.html, test_peec.py, rechner.py und in diesem Dokument. AUFNAHME.md, der Bauweg-Reiter und die FAQ nannten den Rechner nicht.
+- Gesucht wurde nach 2,2 Stunden, 22 Prozent, Rechner, Prüfzeit und Spar-Rechner. Treffer gab es nur in index.html, test_peec.py, rechner.py und in diesem Dokument. Der Bauweg-Reiter und die FAQ nannten den Rechner nicht.
 
 ## Runde 17.12. e: Bauweg-Karte in der Ich-Form
 
-Ole: "da steht Ole hat entschieden als würde ich in der dritten person sprechen". Die Regel dahinter: In einem Text über seine Arbeit ist Ole das Subjekt. Ein Modell steht nie als Urheber da, nur als Werkzeug.
+Texte über meine Arbeit stehen in der Ich-Form. Ein Modell steht nie als Urheber da, nur als Werkzeug.
 - Die Überschrift heißt jetzt „Was ich entschieden habe und womit ich gebaut habe“.
 - Die Unterüberschriften heißen „Meine Entscheidungen“ (sieben Zeilen, unverändert) und „Meine Werkzeuge“ (drei Sätze in der Ich-Form).
-- Die Modellnamen stehen so, wie Ole sie nennt und wie sie in docs/BAUWEG.md, Abschnitt 5 stehen. Es gibt keinen Superlativ ohne Beleg.
+- Die Modellnamen stehen so, wie sie in docs/BAUWEG.md, Abschnitt 5 stehen. Es gibt keinen Superlativ ohne Beleg.
 - Der Schlusssatz „Was hier keinen Beleg im Repo hat, steht hier nicht.“ ist entfernt.
-- Gesucht nach „Ole hat entschieden“, „Die KI hat gebaut“ und „was die KI gebaut hat“: Treffer gab es nur in der Karte in index.html. Keine Tests, Docs oder Tour-Stellen.
+- Gesucht nach der dritten Person, „Die KI hat gebaut“ und „was die KI gebaut hat“: Treffer gab es nur in der Karte in index.html. Keine Tests, Docs oder Tour-Stellen.
 
 ## Runde 17.12. f: „So bin ich vorgegangen“ oben im Bauweg
 
-Ole: "könnte da nciht besser unser vorgehen beschrieben werden? also erst alles vor dem Code SHape Up und co Appetit ...". Dazu: "Ja das passt noch besser wenn wir noch ein anderes tool für deep rearch benutzten".
+Ziel: das Vorgehen vor dem Code zeigen (Shape Up, Appetit, Recherche).
 - Neue Karte ganz oben im Bauweg-Reiter. Sie hat fünf Schritte, je einen Satz in der Ich-Form und je eine Belegzeile:
   1. Drei Fragen (BAUWEG §1).
   2. Appetit und No-Gos nach Shape Up (Bauweg-Text „Mein Bauweg vor dem Code“).
@@ -371,7 +352,7 @@ Ole: "könnte da nciht besser unser vorgehen beschrieben werden? also erst alles
 
 ## Runde 17.12. g: Bauweg-Reiter aufgeräumt
 
-Ole: "super viele mit diesem 1, 2, 3, 4 so Durchzählung ... wo ist denn jetzt die Abbildung ... ein bisschen too much ... Sind vielleicht Sachen jetzt auch doppelt drin?"
+Anlass: zu viele Nummerierungen, die Abbildung war schwer zu finden, manches stand doppelt.
 - Reihenfolge: Einstiegssatz, Sprungzeile („Wie es läuft“, „Wie ich vorgegangen bin“, „Wie es geprüft ist“), Abbildung 1, Abbildung 2, „So bin ich vorgegangen“, Belege (Nachweise, Tests, Peec-Runde, Reviews, Prüfstand), Hintergrund zuletzt.
 - Abbildung 1 ist am Handy ein Sequenzdiagramm. Es hat drei Bahnen (Agent, Gate, Mensch) und waagerechte Pfeile, gestrichelt für die Antwort. Der Satz steht in Klartext am Pfeil, der Code-Name klein darunter. Die Abzweige stehen kompakt darunter. Dieselben Daten wie das SVG (SEQ mit neuem Feld `bahn`). Die Ziffern 1 bis 5 bleiben. Bei 360 und 390 lesbar, ohne Querscrollen.
 - Die Vorgehens-Karte und „Was ich entschieden habe und womit ich gebaut habe“ sind zu einer Karte zusammengelegt. Die fünf Schritte haben Überschriften statt Ziffern.
@@ -388,12 +369,12 @@ Ole: "super viele mit diesem 1, 2, 3, 4 so Durchzählung ... wo ist denn jetzt d
 
 ## Runde 17.12. h: helle Felder und eine Sprache im KI-Reiter
 
-Fund 1: In Oles Einbettung war das Begründungsfeld dunkelgrau ("das geht gar nicht mit dem hohen Kontrast").
+Fund 1: In einer Einbettung war das Begründungsfeld dunkelgrau.
 - Die Ursache: Die Peec-Felder (pk-notiz, pk-beleg, pk-beleg-von) hatten keinen eigenen Hintergrund. Gibt die Einbettung ein dunkles Farbschema vor, malt der Browser sie dunkel.
 - Jetzt tragen alle Text-Felder Hintergrund und Schrift aus den Tokens, dazu gilt `color-scheme: light` auf :root.
 - klick_test.py erzwingt ein dunkles Schema von außen und prüft jedes sichtbare Feld in Freigaben und KI-Reiter. Die Gegenprobe ohne die Regel ist rot, genau mit pk-notiz-peec-a10.
 
-Fund 2: Ole: "jedes wird irgendwie anders angezeigt. Es gibt nicht so eine klare Designsprache".
+Fund 2: Gleiche Dinge sahen verschieden aus, es fehlte eine klare Designsprache.
 - Jeder Abschnitt folgt einem Muster:
   - Etikett im .q-titel-Stil.
   - Eine Überschriftengröße.
@@ -412,7 +393,7 @@ Fund 2: Ole: "jedes wird irgendwie anders angezeigt. Es gibt nicht so eine klare
 
 ## Runde 17.12. i: KI-Reiter in Klartext
 
-Oles Urteil zu b44cd89: "An sich schon ganz gut", mit drei Stellen.
+Drei Stellen nach der Durchsicht von b44cd89.
 - Zählsatz: Der Satz unter „Heute zuerst“ trug acht Zahlen in drei Sätzen und stand bündig mit dem Kartenrand. Er ist jetzt eine ruhige Zahlenreihe am Fuß der Karte, bündig mit dem Inhalt: Vorgeschlagen, Erledigt der Agent allein, Macht ein Mensch, Warten auf dein Ja. Die Rechnung (Freigaben je Stufe, davon schon live) steht unter „Wie gezählt“. Die Zeile „Später: ...“ ist gekürzt auf „Die übrigen n Freigaben stehen unten, nach Risiko sortiert.“, denn die Menschen-Zahl steht jetzt in der Reihe. Während der Tour ist der Zahlen-Fuß ausgeblendet, damit Schritt 1 die Karte bei 390 ganz zeigt.
 - Nachprüfung: Die Überschrift ist eine Frage („Hat die Änderung vom 08.11. etwas gebracht?“). Darunter stehen ein Satz, was gemessen wird, und vorher und nachher je in einem eigenen Satz, dann der Einordnungssatz (K6). Säulen, Stichtag und Übergangstag stehen zugeklappt unter „Wie gezählt“.
 - Readiness: „Stufe 2 von 5: KI-Agenten finden die Seite. Für Stufe 3, Agenten können sie lesen, fehlt noch eine Prüfung: der Inhalt ohne JavaScript.“ Die Leiste zeigt die deutschen Namen. Peecs englische Namen stehen unter „Wie gezählt“. Für Stufe 1 und 4 liefert Peec keinen Namen, dort steht nur die Zahl.
@@ -439,7 +420,6 @@ Umsetzung und Grenzen:
 - Nach „Rückgängig“ fährt die Seite am Handy bis zu den Knöpfen der wieder geöffneten Karte, weil sie schon gelesen ist. So bleibt die Regel der Klick-Runde gültig, dass die nächste Aktion sichtbar ist (klick_test, Fall rueckgaengig).
 - Tour-Schritt 3 nutzt dieselbe Karte ohne Sonderansicht. Stoppuhr zweimal 26,3 s, der Knopf heißt „Kurze Tour, 26 Sekunden“.
 - `tour_test.py` prüft Reihenfolge, Diff-Vorschau, Wirkung gegen die Daten, Verlauf zu, und dass Diff und Prüfungen auf einen Klick aufgehen.
-- Bilder: `docs/peec-bilder/karte-konzept-1712/`.
 
 ## Runde 17.12. k: frischer Blick auf die Tour (T1 bis T6)
 
@@ -450,11 +430,10 @@ Umsetzung und Grenzen:
 - T6: der Knopf heißt „Kurze Tour, fünf Schritte“, ohne Sekundenzahl. Die Stoppuhr misst einen schnellen Durchlauf, ein Mensch liest länger.
 - `tour_test.py` prüft die Klassen: kein toter Knopf im Ziel und höchstens ein werbender Knopf in jedem Zustand, ein Klick auf einen ruhig gestellten Knopf ändert nichts, keine fremde Textzeile unter der Rahmenkante, keine Sekundenzahl in Knopf und Tour.
 - Nachtrag: die Fahrt endet so, dass über dem Ziel keine Textzeile halb unter der Reiterleiste steht. Die Zeile verschwindet ganz hinter der Leiste oder steht ganz im Bild (`tourGanzeZeile`). `tour_test.py` prüft das zeilengenau in jedem Zustand, auf dem Stand davor fand die Prüfung fünf halbe Zeilen.
-- Bilder: `docs/peec-bilder/frischer-blick-1712/` mit Präfix `tour-`.
 
 ## Runde 17.12. l: frischer Blick auf die Seite (S1 bis S13)
 
-Ole hat die Seite bei etwa 990 x 900 frisch geöffnet. Kernsemantik (gate_core.py, rules.py, handoff.py) bleibt unberührt.
+Die Seite wurde bei etwa 990 x 900 frisch geöffnet. Kernsemantik (gate_core.py, rules.py, handoff.py) bleibt unberührt.
 
 - Kopf: „Freigabe-Cockpit“ ist jetzt ein Markenzeichen (kleines Quadrat, 15 px), keine zweite Überschrift. „Zurücksetzen“ ist ein leiser Textknopf mit Symbol.
 - Die Lagezeile („4 Freigaben warten, 1 kostet Geld …“) schwebt nicht mehr über dem Hero. Sie steht unter „So läuft ein Fall durch das Cockpit“. Auf „Offene Freigaben“ erscheint sie nur, solange Karten offen sind. So gibt es am Ende nur eine Erledigt-Meldung. Im KI-Reiter gab es schon nur eine.
@@ -466,21 +445,21 @@ Ole hat die Seite bei etwa 990 x 900 frisch geöffnet. Kernsemantik (gate_core.p
 - Nach einer eigenen Freigabe scrollt auch der KI-Reiter mit zeigeRuhig, der Abstand unter der Reiterleiste ist 16 px. klick_test prüft den Fall nach der Tour (Esc) bei 390 und 1440, im Reiter Offene Freigaben und im KI-Reiter: Bestätigung mindestens 4 px unter der Reiterleiste. 28 Fälle.
 - Protokoll-Details als Liste aus Begriff und Wert in zwei Spalten, bündig unter dem Text der Zeile. Der Verlauf darunter nutzt dieselben Spalten und dieselbe Schrift, auch bei 390.
 - KI-Reiter: ein Einleitungssatz vor jeder Zahl. Er sagt, dass hier echt gemessen wird und die Vorschläge durch dieselben Regeln laufen.
-- Geschlossen (Nachtrag Ben): Der Grund für „keine Preise auf Vergleichsseiten“ steht auf hybridos main in `.claude/plans/done/suche-sichtbar-bauen/03-vergleichsseiten.md`, Zeile 24 („Kein Preisvergleich ohne Originalzahl“), 29 und 36 („Loadcasts Zahl wechselt je Storefront, kein Vergleich in einer Währung“), entstanden mit den Vergleichsseiten am 13.10. (Commits ff35cdbc7f, 11c26f8bb2), bestätigt in `.claude/plans/done/suche-ausbau/05-bestenliste.md`, Zeile 10 („kein Preis“, Bestenliste a005734502 vom 16.10.). `peec_regeln.ABSICHT_KEINE_PREISE` lautet jetzt: „Auf Vergleichsseiten steht seit 16.10. kein Preis. Loadcasts Preis wechselt je App-Store-Land, und eine fremde Zahl kommt nur mit Beleg auf die Seite.“ Die Einleitung im KI-Reiter sagt jetzt: aufgezeichnet, Test beendet, ausgeführt wird nichts.
+- Geschlossen: `peec_regeln.ABSICHT_KEINE_PREISE` lautet jetzt: „Auf Vergleichsseiten steht seit 16.10. kein Preis. Loadcasts Preis wechselt je App-Store-Land, und eine fremde Zahl kommt nur mit Beleg auf die Seite.“ Die Einleitung im KI-Reiter sagt jetzt: aufgezeichnet, Test beendet, ausgeführt wird nichts.
 
 ## Runde 17.12. m: ein Postfach für alle Freigaben (F20) und die Satzprüfung
 
-Ole, als Ja auf Bens Frage „Ein Postfach für alle Freigaben, Peec als echt markiert. Ok?“: Freigeben und Ablehnen soll immer derselbe Ablauf sein.
+Ein Postfach für alle Freigaben, Peec als echt markiert. Freigeben und Ablehnen soll immer derselbe Ablauf sein.
 
 - Ein Postfach: Die 9 Peec-Vorschläge, die ein Ja brauchen (heute_zuerst aus peec_pipeline.py), sind Karten unter „Offene Freigaben“, nach den 4 Demo-Karten. Gleiche Vorlage wie die Demo-Karte, gleiche Knöpfe, gleiche Bestätigung an der Karte, gleiches Rückgängig. Entschieden wird über `entscheide()`, also landet jede Peec-Entscheidung im Protokoll, mit dem gesehenen Text und den Belegen (wie `peec_mapping.fuehre_aus`). `peecState.entscheidungen` gibt es nicht mehr, `peecState.belege` bleibt.
 - Herkunft: Jede Karte trägt vorn eine Marke. „Echte Daten, Loadcast“ ist gefüllt (marineblau, grüner Punkt), „Demo“ ist nur gestrichelt umrandet. In der Warteschlange und im Protokoll steht kurz „Echt“ oder „Demo“. Peec-Karten haben dazu einen Balken am linken Rand.
 - Was Peec nicht liefert, steht als „Fehlt“: kein Diff, kein Verlauf, keine eigene Empfehlung. Ist ein Vorschlag nicht freigebbar (a31 Teil 8 ohne Beleg, a33 ohne Live-Text), bleibt Freigeben gesperrt, mit Grund. Ablehnen geht. Mit Auflage gibt es bei Peec nicht.
 - Reiter KI-Sichtbarkeit ohne Freigabe-Knopf: oben die Einleitung, dann die Messung und die Karte „Daraus für dich“ mit „N Vorschläge daraus warten bei den Freigaben“ (N aus state, nicht fest) und dem Sprung „Zu den Freigaben“ auf die erste wartende Karte. Danach Nachprüfung, dann zwei neue Abschnitte: „Vier Wege, in einer KI-Antwort vorzukommen“ und „So wurde gemessen, und was daraus folgt“. Am Ende die 37 Vorschläge ohne Ja (allein, schon live, Mensch), nur zum Lesen.
-- Fachinhalt aus Oles früherer Arbeit (hybridos main, jobs/evergreen-gespraech und jobs/anschreiben, jobs/recherche). Übernommen: vier Formen von Sichtbarkeit, Drittquellen, Query Fan-out, die drei Messregeln, Vorgehen und Maßnahmen für loadcast.app, was sich automatisieren lässt. Fremde Zahlen nur wörtlich und mit Quelle: AirOps (6,5-mal, 21.311 Nennungen) und Nectiv (9,06 je Frage, höchstens 28), beide zitiert im GEO-Ratgeber von Evergreen Media, Link unter „Wie gezählt“. Nicht übernommen: Bewerbung, Gesprächsnotizen, Personennamen, die Zahl 68,9 zu 2,1 Prozent (Quelle ist eine Person), Oles Zahlen aus einer anderen Messung (79 Fragen, 2.355 Antworten).
+- Fachinhalt. Übernommen: vier Formen von Sichtbarkeit, Drittquellen, Query Fan-out, die drei Messregeln, Vorgehen und Maßnahmen für loadcast.app, was sich automatisieren lässt. Zahlen aus zwei fremden Studien standen mit Quelle dabei, seit dem 21.12. sind sie nicht mehr auf der Seite.
 - Kernänderung rules.py: Der Trend der Kennzahlen setzte leere Wochen auf 100 (direkt, schadenfrei) oder 0 (auto, gate). Jetzt `None`, die Sparkline lässt sie aus. Heute ohne sichtbare Wirkung, alle Wochen haben Daten. Schranken, Tickets und Audit-Kette sind unberührt.
-- Satzprüfung (Ben, 30 Funde): Jeder Satz sagt jetzt, ob er die Demo oder das echte Gate beschreibt. Neu ist `wort_waechter.py`: Er listet „automatisch“, „dauerhaft“, „jede“, „gemessen“, „versiegelt“, „heute“ und „echt“ in index.html und generate_data.py. Jede Fundstelle braucht einen Ausschnitt mit Grund, der genau dieses Wort umschließt. test_peec prüft das als WW.
+- Satzprüfung (30 Funde): Jeder Satz sagt jetzt, ob er die Demo oder das echte Gate beschreibt. Neu ist `wort_waechter.py`: Er listet „automatisch“, „dauerhaft“, „jede“, „gemessen“, „versiegelt“, „heute“ und „echt“ in index.html und generate_data.py. Jede Fundstelle braucht einen Ausschnitt mit Grund, der genau dieses Wort umschließt. test_peec prüft das als WW.
 - Tests: klick_test hat 30 Fälle (Peec freigeben und ablehnen im Postfach, Sprung aus dem KI-Reiter, nach der Tour mit Begründung, Leerzustand mit 13 Karten). test_peec hat 102 Prüfungen (PF für das Postfach, WW). Der Mutationstest hat P08 und P09 für das Postfach.
-- Tour (Fable): Schritt 2 zielte auf #pk-peec-a31 im KI-Reiter. Die Karte ist jetzt #card-peec-a31 unter „Offene Freigaben“, die Einzelvorschläge stehen in `.pk-teile-block`. Fable zieht die Tour nach. Bis dahin ist TR in test_peec und tour_test rot.
+- Tour: Schritt 2 zielte auf #pk-peec-a31 im KI-Reiter. Die Karte ist jetzt #card-peec-a31 unter „Offene Freigaben“, die Einzelvorschläge stehen in `.pk-teile-block`. Die Tour wird nachgezogen. Bis dahin ist TR in test_peec und tour_test rot.
 
 ## Runde 17.12. n: Tour nach dem gemeinsamen Postfach, vier Sätze aus der Satzprüfung
 
@@ -494,7 +473,7 @@ Ole, als Ja auf Bens Frage „Ein Postfach für alle Freigaben, Peec als echt ma
 
 ## Runde 17.12. n: eine Ablehnung gilt immer (Kernänderung gate_core.py)
 
-Anlass: Bens Zustandsanalyse des Gates (Stand 483840c, Branch ben/speed-u-up, docs/ben/lernen/zustaende/). Ole: „Eine Ablehnung soll auch beim Freigeben, Ausführen gelten.“
+Anlass: eine Zustandsanalyse des Gates. Eine Ablehnung soll auch beim Freigeben und Ausführen gelten.
 
 - Lücke I3a: Die Sperre (blocked_ids, blocked_hashes) wurde nur beim Anlegen geprüft. Ein offener Geschwister mit gleichem Inhalt, oder mit gleicher vorschlag_id und anderem Inhalt, ließ sich nach der Ablehnung freigeben und ausführen.
 - Lücke I3b: Ein vor der Ablehnung ausgestelltes Ticket führte den danach gesperrten Inhalt aus.
@@ -502,11 +481,11 @@ Anlass: Bens Zustandsanalyse des Gates (Stand 483840c, Branch ben/speed-u-up, do
 - Fix, fail-closed: `_sperrgrund_in_conn` prüft vorschlag_id und Inhalts-Hash. In `entscheide_proposal` läuft die Prüfung nach dem Statuswechsel auf APPROVED, also mit gehaltener Schreibsperre in derselben Transaktion, gegen den endgültigen Inhalt (nach Edit). Bei Treffer Rollback, 403 `content_blocked`, Log `decision.denied_blocked`. In `fuehre_aus` läuft sie in der BEGIN-IMMEDIATE-Transaktion vor dem Einmal-Verbrauch. Bei Treffer Rollback, 403 `content_blocked`, Log `execute.blocked_content`, nichts wird geschrieben.
 - Entscheidung zu offenen Geschwistern: Sie werden beim Ablehnen nicht automatisch mit abgelehnt. Sie antworten beim nächsten Freigabe-Versuch mit 403 und Grund und lassen sich normal ablehnen. Grund: Eine Prüfstelle direkt am Zustandswechsel deckt alle Wege ab (Geschwister, gleiche ID, Edit, altes Ticket, Rennen zweier Tabs). Ein Massen-Update beim Ablehnen müsste dieselben Fälle zusätzlich abbilden und würde Vorschläge ohne Klick eines Menschen umschreiben.
 - Tests: `test_sperre.py` (9 Prüfungen: I3a, I3a gleiche ID, I3b, F5, dazu drei Gegenproben). Gegen das alte gate_core.py sind 6 von 9 rot. Mutationstest M15 (Prüfung beim Freigeben entfernt) und M16 (beim Ausführen entfernt). `modell_gate.py` spielt das Modell durch, mit `--alt` zeigt es I3a und I3b am alten Stand. Beide laufen in der CI, test_sperre auch in testlauf.py und mutationstest.py.
-- Nicht in dieser Runde, Ole entscheidet einzeln: F4 (Commit vor Log), F2 (Verwerfen als system/gate geloggt), F6 (abgelaufenen Vorschlag kann man nicht ablehnen und damit nicht sperren).
+- Nicht in dieser Runde, Entscheidung einzeln: F4 (Commit vor Log), F2 (Verwerfen als system/gate geloggt), F6 (abgelaufenen Vorschlag kann man nicht ablehnen und damit nicht sperren).
 
 ## Runde 17.12. o: Protokoll beim Verwerfen, Ablehnen nach Fristende, Absturz zwischen Speichern und Protokoll (Kernänderung gate_core.py)
 
-Ole hat die drei Funde aus Bens Zustandsanalyse freigegeben. Je Fund ein Commit, Tests in `test_protokoll.py`, Zustände in `ZUSTAENDE.md`.
+Drei Funde aus der Zustandsanalyse. Je Fund ein Commit, Tests in `test_protokoll.py`, Zustände in `ZUSTAENDE.md`.
 
 - F2: Verwirft ein Reviewer über `/v1/live/discard`, steht er mit Grund „verworfen“ im Protokoll, dazu ein eigener `live.discard`-Eintrag. Abgelaufene Tickets ohne Menschen bleiben system/gate. Mutation M17.
 - F6: Eine Ablehnung zählt auch nach Fristende, solange der Vorschlag nie entschieden wurde, und sperrt den Inhalt. Freigeben bleibt nach der Frist 410. Mutation M18, M09 auf den neuen Anker gezogen.
@@ -515,7 +494,7 @@ Ole hat die drei Funde aus Bens Zustandsanalyse freigegeben. Je Fund ein Commit,
 
 ## Runde 17.12. p: OUTCOME_UNKNOWN (Kernänderung gate_core.py)
 
-Ole: „Ist die Überweisung rausgegangen? Dann auf jeden Fall nicht nochmal schicken. Ist sie nicht rausgegangen? Dann halt prüfen und dann kann man sie ja nochmal schicken.“ Vorlage: Kapitel 6 der Research (DIGEST auf ben/speed-u-up). Übernommen ist die Logik, nicht die Zahlen.
+Ist die Überweisung rausgegangen, wird sie nie noch einmal geschickt. Ist sie nicht rausgegangen, wird geprüft und darf dann noch einmal raus. Übernommen ist die Logik der Recherche, nicht ihre Zahlen.
 
 - Einlösen in zwei Schritten. Erste Transaktion: Ticket prüfen, Sperre und unklare Geschwister prüfen, Ticket verbrauchen, Aufruf in `dispatches` vermerken (Primärschlüssel `proposal_id`), Status `EXECUTING`, Protokoll über die Outbox. Erst danach geht genau ein Schreibaufruf raus (`ziel_schreiben`, für Tests austauschbar).
 - Ergebnis: bestätigt `EXECUTED`, eindeutig abgelehnt `FAILED_DEFINITE` (409), alles andere `OUTCOME_UNKNOWN` (504), ohne Neuversuch. Stirbt das Gate während des Aufrufs, macht der nächste Start aus `EXECUTING` ein `OUTCOME_UNKNOWN` und gleicht sofort ab.
@@ -524,7 +503,28 @@ Ole: „Ist die Überweisung rausgegangen? Dann auf jeden Fall nicht nochmal sch
 - Designfrage 2, welche Aktionen AUTO sein dürfen: unverändert nur Stufe 1 aus `rules.py`, also intern, umkehrbar, kostenlos. Stufe 1 bekommt kein Ticket und sendet nicht über diesen Weg. Alles, was an ein externes Ziel schreibt, braucht einen Menschen.
 - Gefunden vom Modell, nicht von einem Test: Zwei Geschwister gleichen Inhalts sind freigegeben, der erste wird `OUTCOME_UNKNOWN`, ohne dass etwas ankam. Dann hätte der zweite mit seinem Ticket noch einmal gesendet, weil sich der Zielzustand nicht geändert hatte. Jetzt prüft auch das Einlösen auf unklare Vorgänge gleichen Inhalts (409 `ausfuehrung_unklar`). Fester Test in `test_ausgang.py`, Mutation M22.
 - Tests: `test_ausgang.py` (11 Prüfungen). Gegen den Stand vor dem Bau ist er rot (das Gate kennt `gleiche_ab` nicht). Mutationen M20 bis M23. `modell_gate.py` hat sechs Regeln, `modell_erwartungen.json` und `pruefe_modell.py` prüfen nach dem Muster von qmd: normal ok, `--alt` verletzt I3a, I3b, I10 und I_UNKLAR, `--ohne-verbrauch` verletzt I_SENDEN. Bleibt eine erwartete Verletzung aus, ist die CI rot.
-- Nicht gebaut: eine Ansicht in `/live` und ein HTTP-Endpunkt für den Abgleich. `gleiche_ab` ist im Kern und getestet. Die VERIFICATION.md folgt erst nach Oles eigener Zeichnung.
+- Nicht gebaut: eine Ansicht in `/live` und ein HTTP-Endpunkt für den Abgleich. `gleiche_ab` ist im Kern und getestet.
+
+## Runde 21.12.: KI-Reiter als Bericht, eine Designsprache
+
+Diese Runde ersetzt die Beschreibungen der Oberfläche in den Runden davor. Regeln, Daten und Schranken sind unverändert.
+
+- KI-Sichtbarkeit und Bauweg sind Berichte: Titel mit Befund, ein Satz, das Wichtigste als Liste, dann Text, Abbildung, Text. Methode, Belege und Einschränkungen stehen gesammelt am Ende in Aufklappern.
+- Vier Bausteine für alle Reiter: Text, Abbildung mit Nummer und Unterschrift, Karte (nur für eine Entscheidung), Liste mit Aufklapper. Alles steht in einer Spalte.
+- Eine Schriftskala in `:root` (Titel, Kapitel, Text, klein, Code), zwei Schnitte. Textfarben: Haupttext, Nebentext, Marineblau, dazu Rot und Grün für Zustände. Je Reiter höchstens 10 Kombinationen aus Größe, Schnitt und Farbe.
+- Jeder Reiter beginnt mit Titel und einem Satz (`seitenkopf`).
+- Die Seite spricht nicht über Lücken in den Daten. Was nicht vorliegt, wird weggelassen, nie als 0 gezeigt. `klick_test.py` prüft das in allen Reitern und in der Tour, alles aufgeklappt.
+
+## Inhaltsrunde 21.12.: weniger Text, Bilder nur mit Aussage
+
+Diese Runde ersetzt die Beschreibung der Berichte in der Runde davor. Regeln, Schranken und Messwerte sind unverändert.
+
+- Eine Abbildung steht nur, wenn sie mindestens vier Werte vergleicht oder einen Ablauf mit mehreren Beteiligten zeigt. Tagesbalken, Strich-Balken und der Kasten zu den Wegen nach der Freigabe sind raus.
+- KI-Reiter: Titel mit Befund, ein echter Fall, vier Kapitel, Methode zugeklappt. Abbildung 1 zeigt vier der 20 eigenen Fragen, nach fester Regel die am häufigsten gelesenen (`fragen` in peec_pipeline.py). Der Kasten „Das Wichtigste“ entfällt, die Überschriften tragen die Aussage.
+- Gezählt ist „gelesen und Loadcast nicht genannt“. Welche Apps die KI in genau diesen Antworten nennt, ist nicht gezählt und steht nirgends.
+- Übersicht: zwei Belege statt Demo-Kennzahlen. Die Kennzahlen liegen zugeklappt im Protokoll, mit der Marke Demo.
+- Bauweg: Alltagswort zuerst, Fachwort in der Antwort. Testreihen, Belege und Werkzeuge stehen zugeklappt am Ende.
+- Die lokale Live-Ansicht (`gate_server.py`) markiert die erfundenen Mandanten mit Demo.
 
 ## Plan in kleinen Commits
 
@@ -533,7 +533,6 @@ Ole: „Ist die Überweisung rausgegangen? Dann auf jeden Fall nicht nochmal sch
 3. `rules.py` Werkzeug-Eintrag, `peec_regeln.py`, `peec_mapping.py`, `peec_pipeline.py`, erzeugte Daten.
 4. `index.html` Reiter „KI-Sichtbarkeit“, Diagramm als SVG ohne Bibliothek.
 5. `test_peec.py` (Kriterien 1 bis 6), alle vier alten Tests einzeln.
-6. Screenshots 1440 und 390 nach `docs/peec-bilder/`.
 7. Code-Review (high) auf den Diff, Funde fixen. Erledigt: sieben Funde, alle behoben und mit Tests belegt (Freigabe der Vergleichsseite nur mit geprüftem Text, Text fehlt ist nicht frei, Wache rechnet selbst nach, keine Weiterleitung mit Token, SEO fail-closed, weitere Preisformen, Zahlen in der Ansicht escaped).
 
 ## Offene Fragen

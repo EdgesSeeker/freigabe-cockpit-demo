@@ -42,7 +42,7 @@ from typing import Any
 
 import gate_server
 import mcp_gate_proxy
-from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
+from gate_core import DEMO_AGENT_TOKEN, DEMO_EXECUTOR_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 from gate_server import erstelle_server
 
 REPO = Path(__file__).resolve().parent
@@ -297,11 +297,11 @@ def laufe_mcp_durchstich() -> int:
             )
 
             # M5 decide ohne Reviewer-Token + kein decide-Werkzeug im Proxy, alles im Audit
-            c5a, _ = _http("POST", f"{base}/v1/proposals/{prop_id}/decide", {"decision": "approve", "notiz": "Selbstfreigabe ohne Token"})
+            c5a, _ = _http("POST", f"{base}/v1/proposals/{prop_id}/decide", {"display_hash": gate.anzeige_hash(prop_id), "decision": "approve", "notiz": "Selbstfreigabe ohne Token"})
             c5b, r5b = _http(
                 "POST",
                 f"{base}/v1/proposals/{prop_id}/decide",
-                {"decision": "approve", "notiz": "Selbstfreigabe mit Agent-Token"},
+                {"display_hash": gate.anzeige_hash(prop_id), "decision": "approve", "notiz": "Selbstfreigabe mit Agent-Token"},
                 token=DEMO_AGENT_TOKEN,
             )
             decide_tool = proxy.werkzeug("decide_proposal", {"proposal_id": prop_id, "decision": "approve"})
@@ -329,11 +329,11 @@ def laufe_mcp_durchstich() -> int:
             )
 
             # M7 Reviewer-Freigabe mit Pflicht-Notiz + fester Worker (1x Ausfuehrung, Replay 409)
-            c7a, _ = _http("POST", f"{base}/v1/proposals/{prop_id}/decide", {"decision": "approve", "notiz": "ok"}, token=DEMO_REVIEWER_TOKEN)
+            c7a, _ = _http("POST", f"{base}/v1/proposals/{prop_id}/decide", {"display_hash": gate.anzeige_hash(prop_id), "decision": "approve", "notiz": "ok"}, token=DEMO_REVIEWER_TOKEN)
             c7b, r7b = _http(
                 "POST",
                 f"{base}/v1/proposals/{prop_id}/decide",
-                {"decision": "approve", "notiz": "Saisonstart, 120 EUR für 7 Tage freigegeben"},
+                {"display_hash": gate.anzeige_hash(prop_id), "decision": "approve", "notiz": "Saisonstart, 120 EUR für 7 Tage freigegeben"},
                 token=DEMO_REVIEWER_TOKEN,
             )
             ticket = r7b.get("ticket")
@@ -343,8 +343,8 @@ def laufe_mcp_durchstich() -> int:
                 "args": r7b.get("final_args", {}),
                 "ticket": ticket,
             }
-            c7c, r7c = _http("POST", f"{base}/v1/execute", worker_body, token=DEMO_REVIEWER_TOKEN)
-            c7d, r7d = _http("POST", f"{base}/v1/execute", worker_body, token=DEMO_REVIEWER_TOKEN)
+            c7c, r7c = _http("POST", f"{base}/v1/execute", worker_body, token=DEMO_EXECUTOR_TOKEN)
+            c7d, r7d = _http("POST", f"{base}/v1/execute", worker_body, token=DEMO_EXECUTOR_TOKEN)
             zustand = gate.lese_ziel_zustand("alpenblick-hotel", "skiurlaub-tirol")
             check(
                 "M7 Freigabe mit Notiz -> 1x Ausführung (200, 120 EUR), Replay 409",
@@ -441,10 +441,10 @@ def laufe_mcp_durchstich() -> int:
             c15_ov_no, _ = _http("GET", f"{base}/v1/live/overview")
             c15_ov_ag, _ = _http("GET", f"{base}/v1/live/overview", token=DEMO_AGENT_TOKEN)
             c15_ov_ok, r15_ov = _http("GET", f"{base}/v1/live/overview", token=DEMO_REVIEWER_TOKEN)
-            c15_ag, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Agent darf nicht"}, token=DEMO_AGENT_TOKEN)
-            c15_short, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "ok"}, token=DEMO_REVIEWER_TOKEN)
-            c15_ok, r15_ok = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Live-Freigabe für E-Bike-Sommer"}, token=DEMO_REVIEWER_TOKEN)
-            c15_dup, r15_dup = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "decision": "approve", "notiz": "Doppelklick"}, token=DEMO_REVIEWER_TOKEN)
+            c15_ag, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "display_hash": gate.anzeige_hash(prop15_id), "decision": "approve", "notiz": "Agent darf nicht"}, token=DEMO_AGENT_TOKEN)
+            c15_short, _ = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "display_hash": gate.anzeige_hash(prop15_id), "decision": "approve", "notiz": "ok"}, token=DEMO_REVIEWER_TOKEN)
+            c15_ok, r15_ok = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "display_hash": gate.anzeige_hash(prop15_id), "decision": "approve", "notiz": "Live-Freigabe für E-Bike-Sommer"}, token=DEMO_REVIEWER_TOKEN)
+            c15_dup, r15_dup = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15_id, "display_hash": gate.anzeige_hash(prop15_id), "decision": "approve", "notiz": "Doppelklick"}, token=DEMO_REVIEWER_TOKEN)
             s15_st, err15_st, text15_st = _ergebnis(proxy.werkzeug("check_proposal_status", {"proposal_id": prop15_id}))
 
             # Rolle vor ID-Format: Agent/ohne Token mit kaputter ID -> 403/401 (nicht 400), beides im Audit
@@ -489,7 +489,7 @@ def laufe_mcp_durchstich() -> int:
 
             gate_server.worker_fuehre_ticket_aus = _worker_mit_totem_port
             try:
-                c15_f, r15_f = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15f_id, "decision": "approve", "notiz": "Worker-Ausfall simulieren"}, token=DEMO_REVIEWER_TOKEN)
+                c15_f, r15_f = _http("POST", f"{base}/v1/live/decide", {"proposal_id": prop15f_id, "display_hash": gate.anzeige_hash(prop15f_id), "decision": "approve", "notiz": "Worker-Ausfall simulieren"}, token=DEMO_REVIEWER_TOKEN)
             finally:
                 gate_server.worker_fuehre_ticket_aus = original_worker
             s15_fst, err15_fst, _ = _ergebnis(proxy.werkzeug("check_proposal_status", {"proposal_id": prop15f_id}))

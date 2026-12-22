@@ -1,4 +1,4 @@
-"""Zustandsmodell des Gates: Vorschlag, Ticket, Sperre, Protokoll und Ausgang (nach Bens Zustandsanalyse, Stand 483840c).
+"""Zustandsmodell des Gates: Vorschlag, Ticket, Sperre, Protokoll und Ausgang.
 
 Was es prüft: Ein kleines Modell von gate_core.py (zwei Vorschläge, ein Inhalt, eine Uhr) wird in allen Reihenfolgen
 bis zur Tiefe N durchgespielt (Breitensuche). In jedem Zustand gelten diese Regeln:

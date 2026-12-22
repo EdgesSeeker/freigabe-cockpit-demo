@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import html
 import re
-import unicodedata
 from typing import Any, Iterable
+
+from rules import sichtbarer_text
 
 # Peecs eigene Verbotsliste aus Brief A (wortgleich), Umlaute und Umschrift beide erkannt
 VERBOTSLISTE: tuple[str, ...] = ("die beste", "am besten", "führend", "Nummer eins", "garantiert", "immer", "nie", "vollständig")
@@ -56,11 +57,8 @@ _VERGLEICH = re.compile(
 _ERLAUBTE_BUCHSTABEN = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]")
 # Beleg nur als Link oder Dateiverweis (W4)
 _BELEG = re.compile(r"^(?:https://[^\s/]+\.[^\s/]+/\S*|datei:[\w./-]+\.(?:pdf|png|jpe?g|csv|xlsx?|docx?|txt|md))$", re.IGNORECASE)
-_UNSICHTBAR = re.compile("[\u00ad\u200b\u200c\u200d\u2060\ufeff\u180e]")
 _STRICHE = re.compile("[-\u2010\u2011\u2012\u2013\u2014\u2212]")
 
-# Quelle (hybridos main): .claude/plans/done/suche-sichtbar-bauen/03-vergleichsseiten.md Z. 24, 29, 36 (Vergleichsseiten 13.10.,
-# Commits ff35cdbc7f und 11c26f8bb2), bestätigt in .claude/plans/done/suche-ausbau/05-bestenliste.md Z. 10 (Bestenliste 16.10., a005734502)
 ABSICHT_KEINE_PREISE = ("Auf Vergleichsseiten steht seit 16.10. kein Preis. Loadcasts Preis wechselt je App-Store-Land, "
                         "und eine fremde Zahl kommt nur mit Beleg auf die Seite")
 UWG_WERTUNG = "Wertungssatz, braucht Beleg (UWG-Regel der Seite)"
@@ -69,8 +67,7 @@ UWG_WERTUNG = "Wertungssatz, braucht Beleg (UWG-Regel der Seite)"
 def normalisiere(text: str) -> str:
     """HTML-Entities, Unicode-Formen, unsichtbare Zeichen und Bindestriche vereinheitlichen."""
     t = html.unescape(text or "")
-    t = unicodedata.normalize("NFKC", t)
-    t = _UNSICHTBAR.sub("", t)
+    t = sichtbarer_text(t)  # Fremdprüfer 21.12.: dieselbe Normalisierung wie bei Begründungen (rules.py)
     t = _STRICHE.sub(" ", t)
     return re.sub(r"[ \t\u00a0]+", " ", t)
 

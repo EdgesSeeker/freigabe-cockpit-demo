@@ -1,6 +1,7 @@
-"""Testreihe Browser (20.12.): Angriffe, die nur ein echter Browser zeigt.
+"""Testreihe Browser: Angriffe und Ladefehler, die nur ein echter Browser zeigt.
 
 Startet gate_server.py auf einem freien Port, legt Vorschläge mit Schadcode an und öffnet /live in Chromium.
+Danach lädt sie index.html mit hängenden oder fehlenden Daten: Die Seite darf nie leer bleiben.
 Braucht Playwright mit Chromium. Fehlt es, endet die Reihe mit Exit 2 und zählt nicht als grün.
 In der CI läuft sie deshalb nicht. Lokal: python test_browser.py
 """
@@ -15,6 +16,8 @@ import sys
 import tempfile
 import threading
 import urllib.request
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
@@ -67,6 +70,53 @@ def browser_lauf(port: int, schritte: str, *, bild: str | None = None) -> dict:
         return {"fehler": lauf.stderr[-500:]}
 
 
+class StillerHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_: object) -> None:
+        pass
+
+
+class StillerServer(ThreadingHTTPServer):
+    def handle_error(self, *_: object) -> None:  # der Test bricht Abrufe absichtlich ab
+        pass
+
+
+def pruefe_laden() -> None:
+    """S5: Bei langsamer Verbindung blieb die Seite leer, nur Reiter mit 0 und Fußzeile."""
+    server = StillerServer(("127.0.0.1", 0), partial(StillerHandler, directory=str(Path(__file__).resolve().parent)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    lies = """
+          ergebnis.%s = await seite.evaluate("({zeichen: document.getElementById('view-container').innerText.trim().length, text: document.getElementById('view-container').innerText.slice(0, 200), offen: document.getElementById('cnt-offen').textContent})");
+          await seite.unrouteAll({behavior: "ignoreErrors"});
+    """
+    try:
+        r = browser_lauf(server.server_address[1], """
+          await seite.setViewportSize({width: 390, height: 844});
+          const start = {waitUntil: "commit"};
+          await seite.route("**/*.json", () => {});
+          await seite.goto(basis + "/index.html", start);
+          await seite.waitForTimeout(2000);
+        """ + lies % "json_haengt" + """
+          await seite.route("**/data/*.js", (r) => r.abort());
+          await seite.route("**/*.json", (r) => r.abort());
+          await seite.goto(basis + "/index.html", start);
+          await seite.waitForTimeout(2000);
+        """ + lies % "script_fehlt" + """
+          await seite.route("**/data/*.js", () => {});
+          await seite.goto(basis + "/index.html", start);
+          await seite.waitForTimeout(2000);
+        """ + lies % "script_haengt")
+    finally:
+        server.shutdown()
+        server.server_close()
+    leer = {"zeichen": 0, "text": "", "offen": ""}
+    a, b, c = (r.get(k, leer) for k in ("json_haengt", "script_fehlt", "script_haengt"))
+    check("S5 JSON-Abrufe hängen: nach 2 s steht Inhalt da und 13 am Reiter Offene Freigaben",
+          a["zeichen"] > 200 and a["offen"] == "13", f"{a} {r.get('fehler', '')}")
+    for name, d in (("fehlen", b), ("hängen", c)):
+        check(f"S5 Daten-Skripte {name}: eine lesbare Meldung sagt, was zu tun ist",
+              "neu laden" in d["text"] and "python" not in d["text"], str(d))
+
+
 def main() -> int:
     if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode != 0:
         print("Node mit Playwright fehlt. Diese Reihe braucht Chromium.")
@@ -112,6 +162,8 @@ def main() -> int:
     finally:
         server.shutdown()
         server.server_close()
+    print("Laden: index.html bei hängenden und fehlenden Daten")
+    pruefe_laden()
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
     print(f"\nErgebnis (Browser): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")
     return 0 if bestanden == len(ergebnisse) else 1

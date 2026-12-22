@@ -49,7 +49,7 @@ HTTP_TIMEOUT_SEKUNDEN = 5.0
 UNTERSTUETZTE_PROTOKOLLE = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 STANDARD_PROTOKOLL = "2025-06-18"
 
-PROPOSAL_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+PROPOSAL_ID_PATTERN = re.compile(r"[a-zA-Z0-9_-]{1,64}")  # nur mit fullmatch: $ ließe ein \n am Ende durch
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}  # gleich wie die Host-Prüfung im Gate (Senior-Review n7)
 ERLAUBTE_PROPOSAL_FELDER = (
     "mandant_id",
@@ -185,7 +185,7 @@ class GateClient:
                 "error": "gate_unreachable",
                 "grund": (
                     f"Freigabe-Gate auf {self.anzeige} nicht erreichbar. Bitte zuerst "
-                    "'python gate_server.py' starten. Es wurde nichts eingereicht und nichts ausgeführt."
+                    "'GATE_DEMO=1 python gate_server.py' starten. Es wurde nichts eingereicht und nichts ausgeführt."
                 ),
                 "ausgefuehrt": False,
             }
@@ -267,7 +267,7 @@ def check_proposal_status(gate: GateClient, argumente: dict[str, Any]) -> dict[s
     if unbekannt:
         raise ToolFehler(f"Unbekannte Felder: {', '.join(unbekannt)}.")
     proposal_id = argumente.get("proposal_id")
-    if not isinstance(proposal_id, str) or not PROPOSAL_ID_PATTERN.match(proposal_id):
+    if not isinstance(proposal_id, str) or not PROPOSAL_ID_PATTERN.fullmatch(proposal_id):
         raise ToolFehler("'proposal_id' muss aus 1-64 Zeichen a-z, A-Z, 0-9, '_' oder '-' bestehen.")
 
     status, antwort = gate.anfrage("GET", f"/v1/proposals/{proposal_id}/status")
@@ -371,7 +371,7 @@ class McpServer:
     def verarbeite_zeile(self, zeile: str) -> Any:
         try:
             nachricht = json.loads(zeile)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             return _fehler(None, PARSE_ERROR, "Ungültiges JSON.")
         if isinstance(nachricht, list):
             if not nachricht:
@@ -382,7 +382,7 @@ class McpServer:
 
 
 def _schreibe(ausgabe: BinaryIO, nachricht: Any) -> None:
-    ausgabe.write(json.dumps(nachricht, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n")
+    ausgabe.write(json.dumps(nachricht, separators=(",", ":")).encode("ascii") + b"\n")
     ausgabe.flush()
 
 

@@ -259,8 +259,7 @@ window.PEEC_DATA = {
       "begruendung": "Intern, voll umkehrbar, keine Kosten, geprüft. Entwurf intern, voll umkehrbar, kostet nichts. Live-Schaltung ist ein eigener Vorschlag auf Stufe 3.",
       "ausfuehrbar_durch_agent": true,
       "brief": {
-        "fehlt": true,
-        "hinweis": "Peecs Brief zu dieser Aktion liegt nicht vor."
+        "fehlt": true
       },
       "pruefungen": [
         {
@@ -311,8 +310,7 @@ window.PEEC_DATA = {
       "begruendung": "Intern, voll umkehrbar, keine Kosten, geprüft. Entwurf intern, voll umkehrbar, kostet nichts. Live-Schaltung ist ein eigener Vorschlag auf Stufe 3.",
       "ausfuehrbar_durch_agent": true,
       "brief": {
-        "fehlt": true,
-        "hinweis": "Peecs Brief zu dieser Aktion liegt nicht vor."
+        "fehlt": true
       },
       "pruefungen": [
         {
@@ -347,7 +345,7 @@ window.PEEC_DATA = {
       "wirkung_de": "sehr hoch",
       "peec_titel": "Create 'Hybrid training apps for running, strength work and race preparation' article (DE)",
       "ziel": "owned",
-      "was_er_tut": "Entwurf: deutscher Artikel zu Hybrid-Trainings-Apps für Laufen, Kraft und Wettkampf. Peecs Brief liegt vor.",
+      "was_er_tut": "Entwurf: deutscher Artikel zu Hybrid-Trainings-Apps für Laufen, Kraft und Wettkampf.",
       "quelle": "data/peec/list_actions.json",
       "handoff": false,
       "werkzeug": "cms.save_draft",
@@ -559,8 +557,7 @@ window.PEEC_DATA = {
       "begruendung": "Intern, voll umkehrbar, keine Kosten, geprüft. Entwurf intern, voll umkehrbar, kostet nichts. Live-Schaltung ist ein eigener Vorschlag auf Stufe 3.",
       "ausfuehrbar_durch_agent": true,
       "brief": {
-        "fehlt": true,
-        "hinweis": "Peecs Brief zu dieser Aktion liegt nicht vor."
+        "fehlt": true
       },
       "pruefungen": [
         {
@@ -611,8 +608,7 @@ window.PEEC_DATA = {
       "begruendung": "Intern, voll umkehrbar, keine Kosten, geprüft. Entwurf intern, voll umkehrbar, kostet nichts. Live-Schaltung ist ein eigener Vorschlag auf Stufe 3.",
       "ausfuehrbar_durch_agent": true,
       "brief": {
-        "fehlt": true,
-        "hinweis": "Peecs Brief zu dieser Aktion liegt nicht vor."
+        "fehlt": true
       },
       "pruefungen": [
         {
@@ -660,7 +656,7 @@ window.PEEC_DATA = {
       "stufe_text": "Stufe 2",
       "modus": "ein_klick",
       "label": "Stufe 2, Freigabe per Klick",
-      "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
+      "begruendung": "Geht danach an Kunden oder an die Öffentlichkeit. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
       "ausfuehrbar_durch_agent": true,
       "pruefungen": [
         {
@@ -750,7 +746,7 @@ window.PEEC_DATA = {
       "stufe_text": "Stufe 2",
       "modus": "ein_klick",
       "label": "Stufe 2, Freigabe per Klick",
-      "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
+      "begruendung": "Geht danach an Kunden oder an die Öffentlichkeit. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
       "ausfuehrbar_durch_agent": true,
       "pruefungen": [
         {
@@ -785,7 +781,7 @@ window.PEEC_DATA = {
       "wirkung_de": "hoch",
       "peec_titel": "Publish a Universal Commerce Protocol profile",
       "ziel": "loadcast.app",
-      "was_er_tut": "Veröffentlicht ein Profil im Universal Commerce Protocol. Es enthält Kauf- und Preisdaten.",
+      "was_er_tut": "Veröffentlicht Kauf- und Preisdaten für KI-Dienste.",
       "quelle": "data/peec/list_actions.json",
       "handoff": false,
       "werkzeug": "cms.update_site_meta",
@@ -814,15 +810,24 @@ window.PEEC_DATA = {
           "bestanden": true,
           "dauer_s": 0.0,
           "detail": "Argumente passen zum festen Schema."
+        },
+        {
+          "label": "Genaue Änderung",
+          "bestanden": false,
+          "dauer_s": 0.0,
+          "status": "text_fehlt",
+          "detail": "Peec nennt nur die Änderung. Freigeben geht erst, wenn die genaue Zeile oder der JSON-Block vorliegt."
         }
       ],
       "vorpruefung": {
-        "alle_bestanden": true,
+        "alle_bestanden": false,
         "anzahl_bestanden": 2,
-        "anzahl_gesamt": 2,
+        "anzahl_gesamt": 3,
         "gesamt_dauer_s": 0.0,
-        "fehlgeschlagen": [],
-        "grund": "Alle 2/2 automatischen Vorprüfungen bestanden."
+        "fehlgeschlagen": [
+          "Genaue Änderung"
+        ],
+        "grund": "Vorprüfung nicht bestanden: Genaue Änderung."
       }
     },
     {
@@ -862,15 +867,24 @@ window.PEEC_DATA = {
           "bestanden": true,
           "dauer_s": 0.0,
           "detail": "Argumente passen zum festen Schema."
+        },
+        {
+          "label": "Genaue Änderung",
+          "bestanden": false,
+          "dauer_s": 0.0,
+          "status": "text_fehlt",
+          "detail": "Peec nennt nur die Änderung. Freigeben geht erst, wenn die genaue Zeile oder der JSON-Block vorliegt."
         }
       ],
       "vorpruefung": {
-        "alle_bestanden": true,
+        "alle_bestanden": false,
         "anzahl_bestanden": 2,
-        "anzahl_gesamt": 2,
+        "anzahl_gesamt": 3,
         "gesamt_dauer_s": 0.0,
-        "fehlgeschlagen": [],
-        "grund": "Alle 2/2 automatischen Vorprüfungen bestanden."
+        "fehlgeschlagen": [
+          "Genaue Änderung"
+        ],
+        "grund": "Vorprüfung nicht bestanden: Genaue Änderung."
       }
     },
     {
@@ -883,7 +897,7 @@ window.PEEC_DATA = {
       "wirkung_de": "hoch",
       "peec_titel": "Create 'Apps for Combining Running and Strength Training' article",
       "ziel": "owned",
-      "was_er_tut": "Entwurf: Artikel über Apps, die Laufen und Krafttraining verbinden. Peecs Brief liegt vor.",
+      "was_er_tut": "Entwurf: Artikel über Apps, die Laufen und Krafttraining verbinden.",
       "quelle": "data/peec/list_actions.json",
       "handoff": false,
       "werkzeug": "cms.save_draft",
@@ -986,8 +1000,7 @@ window.PEEC_DATA = {
       "begruendung": "Intern, voll umkehrbar, keine Kosten, geprüft. Entwurf intern, voll umkehrbar, kostet nichts. Live-Schaltung ist ein eigener Vorschlag auf Stufe 3.",
       "ausfuehrbar_durch_agent": true,
       "brief": {
-        "fehlt": true,
-        "hinweis": "Peecs Brief zu dieser Aktion liegt nicht vor."
+        "fehlt": true
       },
       "pruefungen": [
         {
@@ -1080,8 +1093,7 @@ window.PEEC_DATA = {
       "begruendung": "Intern, voll umkehrbar, keine Kosten, geprüft. Entwurf intern, voll umkehrbar, kostet nichts. Live-Schaltung ist ein eigener Vorschlag auf Stufe 3.",
       "ausfuehrbar_durch_agent": true,
       "brief": {
-        "fehlt": true,
-        "hinweis": "Peecs Brief zu dieser Aktion liegt nicht vor."
+        "fehlt": true
       },
       "pruefungen": [
         {
@@ -1129,7 +1141,7 @@ window.PEEC_DATA = {
       "stufe_text": "Stufe 2",
       "modus": "ein_klick",
       "label": "Stufe 2, Freigabe per Klick",
-      "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
+      "begruendung": "Geht danach an Kunden oder an die Öffentlichkeit. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
       "ausfuehrbar_durch_agent": true,
       "pruefungen": [
         {
@@ -1180,8 +1192,7 @@ window.PEEC_DATA = {
       "begruendung": "Intern, voll umkehrbar, keine Kosten, geprüft. Entwurf intern, voll umkehrbar, kostet nichts. Live-Schaltung ist ein eigener Vorschlag auf Stufe 3.",
       "ausfuehrbar_durch_agent": true,
       "brief": {
-        "fehlt": true,
-        "hinweis": "Peecs Brief zu dieser Aktion liegt nicht vor."
+        "fehlt": true
       },
       "pruefungen": [
         {
@@ -1481,7 +1492,7 @@ window.PEEC_DATA = {
       "stufe_text": "Stufe 2",
       "modus": "ein_klick",
       "label": "Stufe 2, Freigabe per Klick",
-      "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
+      "begruendung": "Geht danach an Kunden oder an die Öffentlichkeit. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
       "ausfuehrbar_durch_agent": true,
       "pruefungen": [
         {
@@ -1529,7 +1540,7 @@ window.PEEC_DATA = {
       "stufe_text": "Stufe 2",
       "modus": "ein_klick",
       "label": "Stufe 2, Freigabe per Klick",
-      "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
+      "begruendung": "Geht danach an Kunden oder an die Öffentlichkeit. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
       "ausfuehrbar_durch_agent": true,
       "pruefungen": [
         {
@@ -1619,7 +1630,7 @@ window.PEEC_DATA = {
       "stufe_text": "Stufe 2",
       "modus": "ein_klick",
       "label": "Stufe 2, Freigabe per Klick",
-      "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
+      "begruendung": "Geht danach an Kunden oder an die Öffentlichkeit. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
       "ausfuehrbar_durch_agent": true,
       "pruefungen": [
         {
@@ -1767,15 +1778,24 @@ window.PEEC_DATA = {
           "bestanden": true,
           "dauer_s": 0.0,
           "detail": "Argumente passen zum festen Schema."
+        },
+        {
+          "label": "Genaue Änderung",
+          "bestanden": false,
+          "dauer_s": 0.0,
+          "status": "text_fehlt",
+          "detail": "Peec nennt nur die Änderung. Freigeben geht erst, wenn die genaue Zeile oder der JSON-Block vorliegt."
         }
       ],
       "vorpruefung": {
-        "alle_bestanden": true,
+        "alle_bestanden": false,
         "anzahl_bestanden": 2,
-        "anzahl_gesamt": 2,
+        "anzahl_gesamt": 3,
         "gesamt_dauer_s": 0.0,
-        "fehlgeschlagen": [],
-        "grund": "Alle 2/2 automatischen Vorprüfungen bestanden."
+        "fehlgeschlagen": [
+          "Genaue Änderung"
+        ],
+        "grund": "Vorprüfung nicht bestanden: Genaue Änderung."
       }
     },
     {
@@ -1848,7 +1868,7 @@ window.PEEC_DATA = {
           "peec_text": "",
           "pruefungen": [],
           "status": "text_fehlt",
-          "grund": "Peec beschreibt nur, was fehlt. Der Text wird erst entworfen, dann geprüft."
+          "grund": "Peec beschreibt das Thema. Der Text wird erst entworfen, dann geprüft."
         },
         {
           "nr": 3,
@@ -1857,7 +1877,7 @@ window.PEEC_DATA = {
           "peec_text": "",
           "pruefungen": [],
           "status": "text_fehlt",
-          "grund": "Peec beschreibt nur, was fehlt. Der Text wird erst entworfen, dann geprüft."
+          "grund": "Peec beschreibt das Thema. Der Text wird erst entworfen, dann geprüft."
         },
         {
           "nr": 4,
@@ -1866,7 +1886,7 @@ window.PEEC_DATA = {
           "peec_text": "",
           "pruefungen": [],
           "status": "text_fehlt",
-          "grund": "Peec beschreibt nur, was fehlt. Der Text wird erst entworfen, dann geprüft."
+          "grund": "Peec beschreibt das Thema. Der Text wird erst entworfen, dann geprüft."
         },
         {
           "nr": 5,
@@ -1875,7 +1895,7 @@ window.PEEC_DATA = {
           "peec_text": "",
           "pruefungen": [],
           "status": "text_fehlt",
-          "grund": "Peec beschreibt nur, was fehlt. Der Text wird erst entworfen, dann geprüft."
+          "grund": "Peec beschreibt das Thema. Der Text wird erst entworfen, dann geprüft."
         },
         {
           "nr": 6,
@@ -1884,7 +1904,7 @@ window.PEEC_DATA = {
           "peec_text": "",
           "pruefungen": [],
           "status": "text_fehlt",
-          "grund": "Peec beschreibt nur, was fehlt. Der Text wird erst entworfen, dann geprüft."
+          "grund": "Peec beschreibt das Thema. Der Text wird erst entworfen, dann geprüft."
         },
         {
           "nr": 7,
@@ -1893,7 +1913,7 @@ window.PEEC_DATA = {
           "peec_text": "",
           "pruefungen": [],
           "status": "text_fehlt",
-          "grund": "Peec beschreibt nur, was fehlt. Der Text wird erst entworfen, dann geprüft."
+          "grund": "Peec beschreibt das Thema. Der Text wird erst entworfen, dann geprüft."
         },
         {
           "nr": 8,
@@ -1972,7 +1992,7 @@ window.PEEC_DATA = {
       "wirkung_de": "sehr niedrig",
       "peec_titel": "Render page content in the initial HTML",
       "ziel": "loadcast.app",
-      "was_er_tut": "Liefert den Seiteninhalt schon im ersten HTML, ohne JavaScript. Das ist die eine offene Prüfung für Readiness Stufe 3.",
+      "was_er_tut": "Macht den Seiteninhalt auch ohne JavaScript lesbar. Das ist die eine offene Prüfung für Readiness Stufe 3.",
       "quelle": "data/peec/list_actions.json",
       "handoff": false,
       "werkzeug": "cms.update_site_meta",
@@ -1985,7 +2005,7 @@ window.PEEC_DATA = {
       "stufe_text": "Stufe 2",
       "modus": "ein_klick",
       "label": "Stufe 2, Freigabe per Klick",
-      "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
+      "begruendung": "Geht danach an Kunden oder an die Öffentlichkeit. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
       "ausfuehrbar_durch_agent": true,
       "pruefungen": [
         {
@@ -2557,8 +2577,7 @@ window.PEEC_DATA = {
       "begruendung": "Intern, voll umkehrbar, keine Kosten, geprüft. Entwurf intern, voll umkehrbar, kostet nichts. Live-Schaltung ist ein eigener Vorschlag auf Stufe 3.",
       "ausfuehrbar_durch_agent": true,
       "brief": {
-        "fehlt": true,
-        "hinweis": "Peecs Brief zu dieser Aktion liegt nicht vor."
+        "fehlt": true
       },
       "pruefungen": [
         {
@@ -2606,7 +2625,7 @@ window.PEEC_DATA = {
       "stufe_text": "Stufe 2",
       "modus": "ein_klick",
       "label": "Stufe 2, Freigabe per Klick",
-      "begruendung": "Sichtbar für Kunden oder öffentlich auf der Website. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
+      "begruendung": "Geht danach an Kunden oder an die Öffentlichkeit. Öffentlich für Crawler und KI, ohne Preis und ohne Werbeaussage, mit einem Deploy zurückzunehmen.",
       "ausfuehrbar_durch_agent": true,
       "pruefungen": [
         {
@@ -2724,21 +2743,59 @@ window.PEEC_DATA = {
       "antworten": 693,
       "quelle": "data/peec/get_brand_report.json#je_tag (Tage vor dem Stichtag)"
     },
-    "kontrolle_hinweis": "Eine Kontrolle fehlt. Wie oft die anderen Marken vorher und nachher genannt wurden, steht im Peec-Export nur für die ganze Woche, nicht je Tag. Ob alle Marken gestiegen sind, lässt sich darum nicht prüfen.",
+    "kontrolle_hinweis": "Die Zahlen der anderen Apps gelten für die ganze Woche. Ob in den letzten Tagen alle öfter genannt wurden, zeigt diese Messung nicht.",
     "nachher": {
       "tage": "09.-13.11.",
       "genannt": 24,
       "antworten": 1194,
       "quelle": "data/peec/get_brand_report.json#vorher_nachher.nachher"
     },
-    "einordnung_woertlich": "24 Nennungen sind wenig, Randmarken wechseln laut Allsopp an 65 Prozent der Tage, und der 13.11. fällt wieder auf 3. Ein Trend ist das noch nicht.",
+    "einordnung_woertlich": "24 Nennungen sind wenig, und der 13.11. fällt wieder auf 3. Ein Trend ist das noch nicht.",
     "grafik_hinweis": "Die Balkenhöhe ist der Anteil der Antworten mit Nennung, nicht die Rohzahl. Am 07.11. lief jede Frage dreimal, darum ist der Nenner dort größer. Der 08.11. ist Übergangstag: Er zählt ganz zu vorher, auch nach 13:41.",
     "gelesen_gegen_genannt": {
       "gelesen": 192,
       "genannt": 30,
       "nenner": 2118,
-      "satz": "In mindestens 162 Antworten hat die KI unsere Seite gelesen und andere Apps genannt.",
+      "satz": "In mindestens 162 Antworten hat die KI meine Seite gelesen und Loadcast nicht genannt.",
       "quelle": "data/peec/get_brand_report.json#gelesen_aber_nicht_genannt"
+    },
+    "fragen": {
+      "gesamt": 20,
+      "zeilen": [
+        {
+          "frage": "Gibt es eine gute Alternative zu Runna, die auch Krafttraining einplant?",
+          "ebene": "2",
+          "antworten": 9,
+          "gelesen": 8,
+          "genannt": 0,
+          "zitiert": 1
+        },
+        {
+          "frage": "Can I do a hard run the day after leg day? Is there an app that tells me what to do each day?",
+          "ebene": "1",
+          "antworten": 9,
+          "gelesen": 8,
+          "genannt": 0,
+          "zitiert": 2
+        },
+        {
+          "frage": "What is the best hybrid training app for running and lifting?",
+          "ebene": "2",
+          "antworten": 9,
+          "gelesen": 7,
+          "genannt": 0,
+          "zitiert": 0
+        },
+        {
+          "frage": "Welche App sagt mir jeden Tag, was ich trainieren soll, Laufen und Kraft zusammen?",
+          "ebene": "1",
+          "antworten": 9,
+          "gelesen": 7,
+          "genannt": 3,
+          "zitiert": 1
+        }
+      ],
+      "quelle": "data/peec/get_brand_report.json#unsere20_fragen"
     },
     "mit_namen_in_der_frage": {
       "genannt": 134,

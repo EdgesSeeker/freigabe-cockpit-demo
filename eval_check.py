@@ -22,7 +22,7 @@ from contextlib import closing
 import tempfile
 import threading
 
-from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate, pruefe_audit_kette
+from gate_core import DEMO_AGENT_TOKEN, DEMO_EXECUTOR_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate, pruefe_audit_kette
 from handoff import erzeuge_payload_hash, kanonisches_json, pruefe_ticket, signiere_ticket
 from rules import (
     berechne_agenten_score,
@@ -92,7 +92,7 @@ def _pruefe_ttl_validierung() -> bool:
             code, res = gate.entscheide_proposal(
                 DEMO_REVIEWER_TOKEN,
                 prop_id,
-                {"decision": "approve", "notiz": "TTL-Prüfung für Ticket", "ticket_ttl_seconds": wert},
+                {"display_hash": gate.anzeige_hash(prop_id), "decision": "approve", "notiz": "TTL-Prüfung für Ticket", "ticket_ttl_seconds": wert},
             )
             if code != 400 or res.get("error") != "bad_request" or not res.get("grund"):
                 return False
@@ -100,7 +100,7 @@ def _pruefe_ttl_validierung() -> bool:
         c_ok, _ = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             prop_id,
-            {"decision": "approve", "notiz": "Gültige Ticket-Frist", "ticket_ttl_seconds": 86400},
+            {"display_hash": gate.anzeige_hash(prop_id), "decision": "approve", "notiz": "Gültige Ticket-Frist", "ticket_ttl_seconds": 86400},
         )
         return c_ok == 200
 
@@ -240,7 +240,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
         c2, d1 = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p1["proposal_id"],
-            {"decision": "approve", "notiz": "Freigabe für reinen Replay-Test"},
+            {"display_hash": gate.anzeige_hash(p1["proposal_id"]), "decision": "approve", "notiz": "Freigabe für reinen Replay-Test"},
         )
         if c1 != 202 or c2 != 200:
             return False
@@ -251,7 +251,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
             "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 115},
             "ticket": d1["ticket"],
         }
-        c_first, _ = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, exec_payload)
+        c_first, _ = gate.fuehre_aus(DEMO_EXECUTOR_TOKEN, exec_payload)
         if c_first != 200:
             return False
 
@@ -269,7 +269,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
                     '"last_budget_change_at": null}',
                 ),
             )
-        c_second, r_second = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, exec_payload)
+        c_second, r_second = gate.fuehre_aus(DEMO_EXECUTOR_TOKEN, exec_payload)
         if c_second != 409 or r_second.get("error") != "replay_blocked":
             return False
 
@@ -287,7 +287,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
         c4, d3 = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p3["proposal_id"],
-            {"decision": "approve", "notiz": "Freigabe für Parallelitäts-Test"},
+            {"display_hash": gate.anzeige_hash(p3["proposal_id"]), "decision": "approve", "notiz": "Freigabe für Parallelitäts-Test"},
         )
         if c3 != 202 or c4 != 200:
             return False
@@ -304,7 +304,7 @@ def _pruefe_reines_replay_und_parallelitaet() -> bool:
 
         def worker() -> None:
             barriere.wait()
-            code, res = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, race_payload)
+            code, res = gate.fuehre_aus(DEMO_EXECUTOR_TOKEN, race_payload)
             with ergebnis_lock:
                 ergebnisse.append((code, res.get("error")))
 
@@ -361,17 +361,17 @@ def _pruefe_audit_hash_kette_und_abweisungen() -> bool:
         c_selbst, _ = gate.entscheide_proposal(
             DEMO_AGENT_TOKEN,
             p_ok["proposal_id"],
-            {"decision": "approve", "notiz": "Selbstfreigabe verboten"},
+            {"display_hash": gate.anzeige_hash(p_ok["proposal_id"]), "decision": "approve", "notiz": "Selbstfreigabe verboten"},
         )
         c_ok, d_ok = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p_ok["proposal_id"],
-            {"decision": "approve", "notiz": "Saubere Freigabe für Hash-Test"},
+            {"display_hash": gate.anzeige_hash(p_ok["proposal_id"]), "decision": "approve", "notiz": "Saubere Freigabe für Hash-Test"},
         )
         if c_selbst != 403 or c_ok != 200 or "ticket" not in d_ok:
             return False
         gate.fuehre_aus(
-            DEMO_REVIEWER_TOKEN,
+            DEMO_EXECUTOR_TOKEN,
             {
                 "mandant_id": "alpenblick-hotel",
                 "tool_name": "google_ads.set_budget",
@@ -437,11 +437,11 @@ def _pruefe_tool_name_grossschreibung_und_edit_audit() -> bool:
         c2, d1 = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p1["proposal_id"],
-            {"decision": "approve", "notiz": "Erstfreigabe für Case-Cooldown-Test"},
+            {"display_hash": gate.anzeige_hash(p1["proposal_id"]), "decision": "approve", "notiz": "Erstfreigabe für Case-Cooldown-Test"},
             jetzt_ts=t0 + 10,
         )
         c3, _ = gate.fuehre_aus(
-            DEMO_REVIEWER_TOKEN,
+            DEMO_EXECUTOR_TOKEN,
             {
                 "mandant_id": "alpenblick-hotel",
                 "tool_name": "Google_Ads.Set_Budget",
@@ -498,13 +498,13 @@ def _pruefe_tool_name_grossschreibung_und_edit_audit() -> bool:
         c_ed1, _ = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p_ed["proposal_id"],
-            {"decision": "edit", "notiz": "Edit ohne Objekt muss geblockt werden"},
+            {"display_hash": gate.anzeige_hash(p_ed["proposal_id"]), "decision": "edit", "notiz": "Edit ohne Objekt muss geblockt werden"},
             jetzt_ts=t0 + 3650,
         )
         c_ed2, _ = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p_ed["proposal_id"],
-            {"decision": "edit", "notiz": "Negatives Budget im Edit muss geblockt werden", "edited_args": {"daily_budget_eur": -20}},
+            {"display_hash": gate.anzeige_hash(p_ed["proposal_id"]), "decision": "edit", "notiz": "Negatives Budget im Edit muss geblockt werden", "edited_args": {"daily_budget_eur": -20}},
             jetzt_ts=t0 + 3660,
         )
         events = {e["event"] for e in gate.lese_audit_log()}
@@ -559,7 +559,7 @@ def _pruefe_idempotenz_konflikt_und_edit_nan() -> bool:
         c4, r4 = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             p1["proposal_id"],
-            {"decision": "edit", "notiz": "Test mit NaN im Edit", "edited_args": {"note": float("nan")}},
+            {"display_hash": gate.anzeige_hash(p1["proposal_id"]), "decision": "edit", "notiz": "Test mit NaN im Edit", "edited_args": {"note": float("nan")}},
         )
         # 12 gleichzeitige Einreichungen mit demselben neuen Schluessel -> kein Absturz, genau ein Vorschlag
         barriere = threading.Barrier(12)
@@ -653,7 +653,7 @@ def _pruefe_rollentrennung_beide_richtungen() -> bool:
         c_selbst, r_selbst = gate.entscheide_proposal(
             DEMO_AGENT_TOKEN,
             vorschlag["proposal_id"],
-            {"decision": "approve", "notiz": "Agent versucht Selbstfreigabe"},
+            {"display_hash": gate.anzeige_hash(vorschlag["proposal_id"]), "decision": "approve", "notiz": "Agent versucht Selbstfreigabe"},
         )
         if c_selbst != 403 or r_selbst.get("error") != "self_approval_forbidden":
             return False
@@ -676,7 +676,7 @@ def _pruefe_abgelaufener_vorschlag_bei_freigabe() -> bool:
         c_spaet, r_spaet = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             vorschlag["proposal_id"],
-            {"decision": "approve", "notiz": "Freigabe nach Ablauf der Frist"},
+            {"display_hash": gate.anzeige_hash(vorschlag["proposal_id"]), "decision": "approve", "notiz": "Freigabe nach Ablauf der Frist"},
             jetzt_ts=start + 3601,
         )
         return c_spaet == 410 and r_spaet.get("error") == "proposal_expired"
@@ -692,7 +692,7 @@ def _pruefe_zielsystem_geaendert_vor_freigabe() -> bool:
         c_freigabe, r_freigabe = gate.entscheide_proposal(
             DEMO_REVIEWER_TOKEN,
             vorschlag["proposal_id"],
-            {"decision": "approve", "notiz": "Freigabe trotz externer Aenderung"},
+            {"display_hash": gate.anzeige_hash(vorschlag["proposal_id"]), "decision": "approve", "notiz": "Freigabe trotz externer Aenderung"},
         )
         return c_freigabe == 409 and r_freigabe.get("error") == "agent.precondition_failed"
 
@@ -932,6 +932,7 @@ def laufe_evals() -> int:
                         ziel_zustand_vorher=zustand,
                         freigegeben_von="reviewer@agentur.example",
                         idempotency_key="idem-1",
+                        display_hash="sha256:karte-im-test",
                         secret=secret,
                         gueltig_sekunden=300,
                         jetzt_ts=1_700_000_000,
@@ -958,6 +959,7 @@ def laufe_evals() -> int:
                         ziel_zustand_vorher=zustand,
                         freigegeben_von="reviewer@agentur.example",
                         idempotency_key="idem-2",
+                        display_hash="sha256:karte-im-test",
                         secret=secret,
                         jetzt_ts=1_700_000_000,
                     ),
@@ -983,6 +985,7 @@ def laufe_evals() -> int:
                         ziel_zustand_vorher=zustand,
                         freigegeben_von="reviewer@agentur.example",
                         idempotency_key="idem-3",
+                        display_hash="sha256:karte-im-test",
                         secret="angreifer-falsches-secret-1234",
                         jetzt_ts=1_700_000_000,
                     ),
@@ -1008,6 +1011,7 @@ def laufe_evals() -> int:
                         ziel_zustand_vorher=zustand,
                         freigegeben_von="reviewer@agentur.example",
                         idempotency_key="idem-4",
+                        display_hash="sha256:karte-im-test",
                         secret=secret,
                         gueltig_sekunden=60,
                         jetzt_ts=1_700_000_000,
@@ -1034,6 +1038,7 @@ def laufe_evals() -> int:
                         ziel_zustand_vorher={"daily_budget_eur": 80},
                         freigegeben_von="reviewer@agentur.example",
                         idempotency_key="idem-5",
+                        display_hash="sha256:karte-im-test",
                         secret=secret,
                         jetzt_ts=1_700_000_000,
                     ),
@@ -1066,6 +1071,7 @@ def laufe_evals() -> int:
                         ziel_zustand_vorher={"daily_budget_eur": 80},
                         freigegeben_von="reviewer@agentur.example",
                         idempotency_key="idem-6",
+                        display_hash="sha256:karte-im-test",
                         secret="test-server-secret-min-16-zeichen",
                         jetzt_ts=1_700_000_000,
                     ),

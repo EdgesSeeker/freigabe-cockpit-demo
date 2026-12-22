@@ -1,14 +1,13 @@
 """Testreihe Angriffe (20.12.): jeder Angriff läuft wirklich gegen das Gate.
 
-Jeder Test führt den Angriff aus und prüft, dass er scheitert. Am Stand 7845cd70f2 waren alle rot,
-die Ausgabe von damals liegt in docs/haertung-rot/. Erklärt in einfachem Deutsch in ANGRIFFE.md.
+Jeder Test führt den Angriff aus und prüft, dass er scheitert. Am Stand 7845cd70f2 waren alle rot.
+Erklärt in einfachem Deutsch in ANGRIFFE.md.
 Läuft ohne Zusatzpakete: python test_angriffe.py
 """
 
 from __future__ import annotations
 
 import json
-import socket
 import sqlite3
 import sys
 import tempfile
@@ -18,6 +17,7 @@ import urllib.request
 from pathlib import Path
 
 from gate_core import DEMO_AGENT_TOKEN as AGENT
+from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
 
@@ -32,9 +32,12 @@ def check(name: str, ok: bool, detail: str = "") -> None:
         print(f"          {detail}")
 
 
+ZWEITER = "demo-zweiter-agent-token-02"  # Lücke 1: Grenze je Agent, die Grenze je Mandant prüfen zwei Agenten zusammen
+
+
 def neues_gate() -> FreigabeGate:
     t = Path(tempfile.mkdtemp(prefix="angriff-"))
-    return FreigabeGate(db_pfad=t / "gate.sqlite", audit_pfad=t / "audit.jsonl")
+    return FreigabeGate(db_pfad=t / "gate.sqlite", audit_pfad=t / "audit.jsonl", weitere_agent_tokens={ZWEITER: "zweiter-agent"})
 
 
 def vorschlag(g: FreigabeGate, tool: str, args: dict, vid: str, *, mandant: str = MANDANT, token: str = AGENT,
@@ -77,7 +80,7 @@ def angriff_flut() -> None:
     codes = []
     for i in range(50):  # harmlose Füller, schön verteilt über die Zeit, damit kein Rate-Limit greift
         codes.append(vorschlag(g, "google_ads.set_budget", {"campaign_id": f"fueller-{i}", "daily_budget_eur": 10}, f"a3-f{i}",
-                               jetzt=t0 + i * 61)[0])
+                               token=AGENT if i % 2 else ZWEITER, jetzt=t0 + i * 61)[0])
     jetzt = t0 + 50 * 61
     c_boese, d_boese = vorschlag(g, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 900}, "a3-boese",
                                  jetzt=jetzt)
@@ -91,7 +94,7 @@ def angriff_flut() -> None:
     g = neues_gate()
     for i in range(50):
         vorschlag(g, "google_ads.set_budget", {"campaign_id": f"fremd-{i}", "daily_budget_eur": 10}, f"a3-m{i}",
-                  mandant="bergwerk-sport", jetzt=t0 + i * 61)
+                  mandant="bergwerk-sport", token=AGENT if i % 2 else ZWEITER, jetzt=t0 + i * 61)
     c_eigen, d_eigen = vorschlag(g, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 90}, "a3-eigen",
                                  jetzt=t0 + 50 * 61)
     sichtbar = {p["proposal_id"] for p in gate_server.liste_offene_proposals(g, jetzt_ts=t0 + 50 * 61)}
@@ -145,7 +148,7 @@ def angriff_karte() -> None:
 def angriff_rolle() -> None:
     g = neues_gate()
     _, p = vorschlag(g, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 95}, "a5-1")
-    _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "geprüft"})
+    _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "geprüft"})
     c, r = g.fuehre_aus(AGENT, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
     budget = g.lese_ziel_zustand(MANDANT, "skiurlaub-tirol")["daily_budget_eur"]
     check("A5.1 Agent-Token mit gültigem Ticket darf nicht ausführen (403)", c == 403 and budget == 80, f"{c} {r.get('error')}, Budget {budget}")
@@ -154,8 +157,8 @@ def angriff_rolle() -> None:
     conn.close()
     check("A5.2 Das Ticket bleibt dabei unverbraucht und der Versuch steht im Protokoll",
           ticket_status == "APPROVED" and "execute.forbidden_role" in events(g), f"{ticket_status}, {events(g)[-1]}")
-    c2, _ = g.fuehre_aus(REVIEWER, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
-    check("A5.3 Gegenprobe: mit Reviewer-Token läuft dasselbe Ticket (200)", c2 == 200, str(c2))
+    c2, _ = g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
+    check("A5.3 Gegenprobe: mit Executor-Token läuft dasselbe Ticket (200)", c2 == 200, str(c2))
 
 
 # Punkt 6: Herkunftsprüfung auch für GET
@@ -199,13 +202,13 @@ def angriff_herkunft() -> None:
 def eskaliert(g: FreigabeGate, budget: int = 111) -> str:
     from gate_core import UNKNOWN_FRIST_SEK, ZielUnklar
     _, p = vorschlag(g, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": budget}, f"a7-{budget}")
-    _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "geprüft"})
+    _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "geprüft"})
 
     def unklar(**kw):
         raise ZielUnklar("Zeitüberschreitung")
 
     alt, g.ziel_schreiben = g.ziel_schreiben, unklar
-    g.fuehre_aus(REVIEWER, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
+    g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
     g.ziel_schreiben = alt
     jetzt = g.lese_ziel_zustand(MANDANT, "skiurlaub-tirol")["daily_budget_eur"]
     g.simuliere_externe_aenderung(MANDANT, "skiurlaub-tirol", jetzt + 1)  # Kollege ändert parallel: weder alt noch neu, Abgleich bleibt unklar
@@ -282,13 +285,13 @@ def angriff_eskalation() -> None:
     g = neues_gate()
     from gate_core import ZielUnklar
     _, p = vorschlag(g, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 99}, "a7-u")
-    _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "geprüft"})
+    _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "geprüft"})
 
     def unklar(**kw):
         raise ZielUnklar("Zeitüberschreitung")
 
     alt, g.ziel_schreiben = g.ziel_schreiben, unklar
-    g.fuehre_aus(REVIEWER, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
+    g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
     g.ziel_schreiben = alt
     server = gate_server.erstelle_server(g, port=0)
     threading.Thread(target=server.serve_forever, daemon=True).start()

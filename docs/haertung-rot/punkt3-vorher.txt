@@ -1,9 +1,0 @@
-  FEHLER  A3.1 Vorschlag 51 wird nicht still versteckt (abgelehnt oder sichtbar)
-          Vorschlag 51: 202, sichtbar 50 von 51
-  FEHLER  A3.2 Vorschlag 51 bekommt 429 und steht im Protokoll
-          202 None
-  FEHLER  A3.3 Rate-Limit je Agent: 25 Vorschläge in einer Sekunde, ab dem 21. kommt 429
-          [202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202]
-  ok      A3.4 Gegenprobe: nach einer Minute geht es weiter (202)
-
-Ergebnis (Angriffe): 11/14 Prüfungen bestanden.

@@ -1,8 +1,0 @@
-  FEHLER  A7.9 Audit-Flut: 10 Aufrufe mit 60 KB proposal_id werden mit 400 abgewiesen, das Log wächst kaum
-          [403], Log +603585 Byte
-  ok      A7.10a Aufbau: zweiter Vorgang steht auf ESCALATED_MANUAL
-  FEHLER  A7.10 Notiz beim Klären: Bidi-Zeichen und 5.000 Zeichen werden abgelehnt (400)
-          200 409
-  ok      A7.8 HTTP /v1/reconcile gleicht OUTCOME_UNKNOWN ab (200, RECONCILED_NOT_EXECUTED)
-
-Ergebnis (Angriffe): 43/45 Prüfungen bestanden.

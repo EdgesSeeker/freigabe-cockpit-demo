@@ -20,12 +20,12 @@ HIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(HIER))
 
 import peec_connector as pc  # noqa: E402
-from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate  # noqa: E402
+from gate_core import DEMO_AGENT_TOKEN, FreigabeGate  # noqa: E402
 from peec_mapping import fuehre_aus, mappe_aktion  # noqa: E402
 from peec_pipeline import baue_peec_daten  # noqa: E402
-from peec_regeln import pruefe_live_text, pruefe_verbotsliste, gesamt_status  # noqa: E402
+from peec_regeln import _BELEG, pruefe_live_text, pruefe_verbotsliste, gesamt_status  # noqa: E402
 
-ERWARTETE_ANZAHL = 1 + 5 + 37 + 29 + 6 + 1 + 5 + 4 + 1 + 3 + 3 + 4 + 1 + 1 + 1  # 1 Wort-Wächter, 5 Ein Postfach (F20), 4 Arounda-Runde, 1 Heute zuerst, 1 Klick-Test, 1 Vorgehen; 1 Spar-Rechner entfernt (vorher 2 Rechner-Prüfungen), 3 Lesertest-Funde, 3 Tour und statisches Hosting; 37 Kriterien- und UI-Prüfungen, 29 Angriffe aus dem Senior-Review (review-bilder/angriffe.py), 6 Funde aus dem zweiten Code-Review, 1 Fund aus Antigravitys Prüfung, 5 Sammelbericht-Prüfungen, 4 Stempel-Alarm-Prüfungen
+ERWARTETE_ANZAHL = 1 + 5 + 37 + 29 + 6 + 1 + 5 + 4 + 1 + 3 + 3 + 4 + 1 + 1 + 1 + 2 + 1 + 1 + 4  # 4 Inhaltsrunde (Fragen, Änderungen, andere Apps, Studienzahlen), 1 Beleg-Muster, 1 Stufe-3-Sperre, 2 Peec-Kartenmuster, 1 Wort-Wächter, 5 Ein Postfach (F20), 4 Design-Runde, 1 Heute zuerst, 1 Klick-Test, 1 Vorgehen; 1 Spar-Rechner entfernt (vorher 2 Rechner-Prüfungen), 3 Lesertest-Funde, 3 Tour und statisches Hosting; 37 Kriterien- und UI-Prüfungen, 29 Angriffe aus dem Senior-Review, 6 Funde aus dem zweiten Code-Review, 1 Fund aus einer zweiten Prüfung, 5 Sammelbericht-Prüfungen, 4 Stempel-Alarm-Prüfungen
 HAUPTFRAGE_A = "Welche App eignet sich am besten für hybrides Training, bei dem Laufen und Kraftsport gleichermaßen wichtig sind?"
 BELEG = {"beleg": "https://example.org/testbericht-11-2026", "freigegeben_von": "Prüferin Demo"}
 GEHEIM = "peec-test-token-" + uuid.uuid4().hex
@@ -100,7 +100,7 @@ class _FakePeec(BaseHTTPRequestHandler):
 
 
 
-# ---------- Angriffe aus dem Senior-Review (review-bilder/angriffe.py), je ein Test ----------
+# ---------- Angriffe aus dem Senior-Review, je ein Test ----------
 # Jeder Fall läuft für sich in try/except, damit derselbe Test auch gegen den alten Stand (8e29ab5) Fall für Fall
 # rot oder grün zeigt, statt beim ersten Importfehler abzubrechen.
 def angriffe(check: Any) -> None:
@@ -316,6 +316,16 @@ def main() -> int:
         ergebnisse.append(bool(ok))
         print(f"  {'ok' if ok else 'FEHLER':7} {name}\n          {detail}")
 
+    ohne_browser = "--ohne-browser" in sys.argv[1:]  # für die CI: dort gibt es kein Playwright
+    nicht_geprueft: list[str] = []
+
+    def check_browser(name: str, ok: bool, detail: str) -> None:
+        if ohne_browser:
+            nicht_geprueft.append(name)
+            print(f"  {'offen':7} {name}\n          nicht geprüft (--ohne-browser)")
+        else:
+            check(name, ok, detail)
+
     # ---------- Kriterium 1: ohne PEEC_MCP_URL nur data/peec, jede Zahl zurückführbar ----------
     client = pc.erstelle_client({"PEEC_MCP_TOKEN": "egal"})
     check("K1 ohne PEEC_MCP_URL Replay", isinstance(client, pc.ReplayClient), f"Modus {client.modus}")
@@ -435,9 +445,15 @@ def main() -> int:
           all((v["stufe"] in (1, 2, 3)) != v["handoff"] and v["was_er_tut"] and "noch keine deutsche Zeile" not in v["was_er_tut"] for v in vs), "alle 46")
     ohne_freigabe = [v["peec_id"] for v in vs if fuehre_aus(v)["ausgefuehrt"] and v["stufe"] != 1]
     check("K3 ohne Freigabe läuft nur Stufe 1", not ohne_freigabe, f"{ohne_freigabe}" if ohne_freigabe else "Stufe 2 und 3 brauchen Freigabe")
-    s3 = next(v for v in vs if v["stufe"] == 3 and v["vorpruefung"]["alle_bestanden"])
-    check("K3 Stufe 3 braucht Begründung",
-          not fuehre_aus(s3, {"entscheidung": "freigegeben", "notiz": ""})["ausgefuehrt"] and fuehre_aus(s3, {"entscheidung": "freigegeben", "notiz": "Preisdaten geprüft"})["ausgefuehrt"],
+    # Kein Stufe-3-Vorschlag ist ohne genaue Änderung grün; die Wache lehnt ihn auch mit Begründung ab
+    from peec_mapping import pruefe_freigabe_entscheidung
+    s3 = next(v for v in vs if v["stufe"] == 3 and v["werkzeug"] != "cms.publish_page")
+    mit_notiz = fuehre_aus(s3, {"entscheidung": "freigegeben", "notiz": "Preisdaten geprüft"})
+    check("K3 Stufe 3 braucht Begründung und die genaue Änderung",
+          not fuehre_aus(s3, {"entscheidung": "freigegeben", "notiz": ""})["ausgefuehrt"]
+          and not mit_notiz["ausgefuehrt"] and mit_notiz.get("code") == "text_fehlt"
+          and not pruefe_freigabe_entscheidung(3, "freigegeben", "", "")["erlaubt"]
+          and pruefe_freigabe_entscheidung(3, "freigegeben", "Preisdaten geprüft", "")["erlaubt"],
           s3["peec_titel"])
     with tempfile.TemporaryDirectory() as t:
         gate = FreigabeGate(Path(t) / "g.sqlite", Path(t) / "audit.jsonl", erlaubte_mandanten=("loadcast",))
@@ -481,31 +497,41 @@ def main() -> int:
     hz_ids = {h["id"] for h in daten["heute_zuerst"]}
     karten_code = index[index.index("function peecKarten"):index.index("function alleFreigabeKarten")]
     check("U3 Schon live: eigene Gruppe, keine Karte bei den Freigaben", set(gruppen.get("schon_live", [])) == live_ids and len(live_ids) == 4
-          and not (live_ids & hz_ids) and "peecData.heute_zuerst" in karten_code and "Schon live laut Peec. Keine Freigabe nötig." in index,
+          and not (live_ids & hz_ids) and "peecData.heute_zuerst" in karten_code and 'liste("schon_live", "Schon live")' in index,
           f"{sorted(live_ids)}")
     handoff_ids = {v["id"] for v in vs if v["handoff"]}
     check("K4 Handoff wird nie eine Karte und hat keinen Knopf", not (handoff_ids & hz_ids) and "!v.handoff" in karten_code
-          and "data-peec-handoff" not in index and "Macht ein Mensch. Der Agent sendet nichts" in index,
+          and "data-peec-handoff" not in index and "Macht ein Mensch, der Agent sendet nichts" in index,
           "nur ein Mensch handelt")
 
-    # ---------- Ein Postfach (Ole 17.12., F20) ----------
-    ki_code = index[index.index("function renderPeecAktion"):index.index("function peecJetzt")]
+    # ---------- Ein Postfach (F20) ----------
+    ki_code = index[index.index("function renderKiSichtbarkeit"):index.index("function peecJetzt")]
     knoepfe = [k for k in ("data-action=", "data-peec-frei", "data-peec-ab", "data-auflage", "Freigeben<", "Ablehnen<") if k in ki_code]
     check("PF Reiter KI-Sichtbarkeit hat keinen Freigabe-Knopf, nur den Sprung zu den Freigaben", not knoepfe
-          and 'data-peec-zur-karte="${escapeHtml(erste.id)}">Zu den Freigaben' in ki_code
-          and "Vorschläge daraus warten" in ki_code, f"Knöpfe {knoepfe}")
+          and 'data-peec-zur-karte="${escapeHtml(wartend[0].id)}">Zu den Freigaben' in ki_code
+          and ki_code.count("<button") == 2, f"Knöpfe {knoepfe}")
     check("PF die Wartenden sind Karten im selben Postfach, genau die heute_zuerst-Liste",
           "...baseData.freigabe_karten, ...peecKarten()" in index and len(hz_ids) == z["brauchen_freigabe"]
           and 'herkunft: "peec"' in karten_code, f"{len(hz_ids)} Karten")
     marke = index[index.index("function herkunftMarke"):index.index("function herkunftMarke") + 700]
-    check("PF Demo-Karten tragen die Marke Demo, Loadcast-Karten keine Echt-Marke (Ole 20.12.)",
+    check("PF Demo-Karten tragen die Marke Demo, Loadcast-Karten keine Echt-Marke",
           "Echte Daten" not in marke and ">Demo<" in marke and "karte-echt" not in index and index.count("${herkunftMarke(k)}") >= 3
           and "herkunftMarke(k, true)" in index and "herkunftMarke(p, true)" in index, "Karte, Warteschlange, Protokoll")
     fakten = index[index.index("function renderPeecFakten"):index.index("function peecBelegFuer")]
-    reihe = [fakten.index(x) for x in ('"Diff"', "Einzelvorschläge", ">Wirkung<", "renderPruefungenZeile", '"Verlauf"', ">Empfehlung<")]
-    check("PF Peec-Karte nach derselben Vorlage, Fehlendes steht als Fehlt da", reihe == sorted(reihe)
-          and fakten.index(">Änderung<") < reihe[0] and 'fehlt("Diff"' in fakten and 'fehlt("Verlauf"' in fakten,
-          "Änderung, Diff, Einzelvorschläge, Wirkung, Prüfungen, Verlauf, Empfehlung")
+    reihe = [fakten.index(x) for x in (">Wirkung<", "renderPruefungenZeile", ">Empfehlung<", 'class="karte-alles"', "Einzelvorschläge</span>")]
+    check("PF Peec-Karte nach derselben Vorlage, ohne Zeile für das, was Peec nicht liefert, Einzelliste hinter Alles ansehen", reihe == sorted(reihe)
+          and fakten.index(">Änderung<") < reihe[0] and "fehlt(" not in fakten and "Fehlt" not in fakten,
+          "Änderung, Wirkung, Prüfungen, Empfehlung, dann karte-alles mit Einzelvorschlägen")
+    # Kartenmuster vom 20.12. auch für die Peec-Karte. Satz und Zählung kommen aus den Teilen, nicht aus festem Text
+    karte_code = index[index.index("const PEEC_REGEL_KURZ"):index.index("function renderPeecFakten")]
+    check("PF Peec-Karte: card-satz und Kern nach Grund aus den Daten, Satz warum eine Karte",
+          "Peec schlägt ${n} Änderungen an einer Seite vor" in karte_code and "abgelehnt (${" in karte_code
+          and "brauchen erst einen Entwurf" in karte_code and "wartet auf Beleg" in karte_code
+          and "alle Teile ändern dieselbe öffentliche Seite" in karte_code and "die höchste Stufe der Teile" in karte_code
+          and "Peec schlägt 8" not in index, "")
+    knopf = index[index.index("const keinTeilFrei"):index.index("const fokusKarte = alleKarten.find")]
+    check("PF Peec-Karte ohne freigebbaren Teil: kein Begründungsfeld, kein Hauptknopf, Ablehnen bleibt",
+          "isS3 && !keinTeilFrei ?" in knopf and '${keinTeilFrei ? "" : `<button' in knopf and 'data-action="abgelehnt"' in knopf, "")
     ent = index[index.index("function entscheide("):index.index("function schalteObserveRegelScharf")]
     check("PF Peec-Entscheidung läuft über entscheide() ins Protokoll, mit Text und Belegen, nur wenn freigebbar",
           'if (istPeec && typ !== "abgelehnt" && !peecFreigebbar(karte.peec)) return;' in ent and "peec_belege: istPeec ? peecBelegFuer(karte.peec)" in ent
@@ -556,16 +582,44 @@ def main() -> int:
 
     # ---------- Kriterium 6: Nenner, Einordnungssatz wörtlich, kein „Erfolg“ ----------
     np_ = daten["nachpruefung"]
-    satz = "24 Nennungen sind wenig, Randmarken wechseln laut Allsopp an 65 Prozent der Tage, und der 13.11. fällt wieder auf 3. Ein Trend ist das noch nicht."
-    check("K6 Einordnungssatz wörtlich, direkt unter der Zahl", np_["einordnung_woertlich"] == satz and 'id="pk-einordnung"' in funktion
-          and funktion.index("Nachher, ") < funktion.index('id="pk-einordnung"') < funktion.index("renderPeecChart(np)}"), "Satz und Reihenfolge")
+    satz = "24 Nennungen sind wenig, und der 13.11. fällt wieder auf 3. Ein Trend ist das noch nicht."
+    # Die Einordnung steht im selben Abschnitt direkt hinter vorher und nachher
+    nach_zahl = funktion[funktion.index("vonN(nachher.genannt, nachher.antworten)"):]
+    check("K6 Einordnung steht direkt hinter der Zahl", np_["einordnung_woertlich"] == satz
+          and "<h2>Öfter genannt, aber noch kein Trend</h2>" in funktion and "sind wenig" in nach_zahl[:300] and "wieder nur" in nach_zahl[:300],
+          "Satz und Reihenfolge")
+    # Abbildung 1: vier von 20 eigenen Fragen, Auswahl nach fester Regel, Summen wie im Export, keine interne Kennung
+    bericht = json.loads((HIER / "data" / "peec" / "get_brand_report.json").read_text(encoding="utf-8"))
+    zeilen, summe = bericht["unsere20_fragen"]["zeilen"], bericht["unsere20_chatgpt"]
+    gezeigt = np_["fragen"]["zeilen"]
+    check("K6 vier Fragen: dieselben Zahlen wie im Export, die am häufigsten gelesenen, Seite liest sie aus den Daten",
+          len(zeilen) == np_["fragen"]["gesamt"] == 20 and len(gezeigt) == 4 and all(f in zeilen for f in gezeigt)
+          and {k: sum(f[k] for f in zeilen) for k in summe} == summe
+          and min(f["gelesen"] for f in gezeigt) > max(f["gelesen"] for f in zeilen if f not in gezeigt)
+          and all(0 <= f["genannt"] <= f["antworten"] and f["gelesen"] <= f["antworten"] == 9 for f in zeilen)
+          and gezeigt[0]["frage"].startswith("Gibt es eine gute Alternative zu Runna") and gezeigt[0]["genannt"] == 0
+          and "np.fragen.zeilen" in funktion and "renderFragen(fragen)" in funktion and not any(f["frage"] in index for f in zeilen)
+          and "prompt_id" not in json.dumps(bericht["unsere20_fragen"]), f"{[(f['gelesen'], f['genannt']) for f in gezeigt]}, Summen {summe}")
+    # Der Text nennt die drei obersten der Warteliste. Ändert sich die Reihenfolge, muss auch der Text neu
+    # Studienzahlen auf der Übersicht: jede steht mit dem Wortlaut der Quelle in docs/RECHERCHE.md, die von der Recherche selbst gerechnete Zahl nirgends
+    studie = index[index.index("const STUDIE = ["):index.index("return `", index.index("const STUDIE = ["))]
+    recherche = (HIER / "docs" / "RECHERCHE.md").read_text(encoding="utf-8")
+    check("K6 Studienzahlen stehen mit Wortlaut und Quelle in der Recherche",
+          all(a in studie and b in recherche for a, b in (("97 Prozent", "approve 97%"), ("143 von 1.053", "143 of 1,053"), ("rund 5 Prozent", "about 5%"), ("rund 17 Prozent", "about 17%")))
+          and "auto-mode-default-in-claude-code" in index and "auto-mode-default-in-claude-code" in recherche and "86,4" not in index, "vier Zahlen")
+    kurz_ids = re.findall(r'"(peec-a\d+)": \[', index[index.index("const VORSCHLAG_KURZ"):index.index("const ZAHLWORT")])
+    check("K6 die drei genannten Änderungen sind die obersten drei der Warteliste", kurz_ids == [h["id"] for h in daten["heute_zuerst"]][:3], f"{kurz_ids}")
+    # Gelesen und nicht genannt ist gezählt. Ob dabei andere Apps genannt wurden, ist es nicht
+    ueberall = "".join((HIER / d).read_text(encoding="utf-8") for d in ("index.html", "data/peec-cockpit.json", "data/peec/get_brand_report.json", "docs/PEEC_SPEC.md"))
+    check("K6 kein Satz behauptet, die KI habe dabei andere Apps genannt", "andere Apps genannt" not in ueberall
+          and np_["gelesen_gegen_genannt"]["satz"].endswith("gelesen und Loadcast nicht genannt."), np_["gelesen_gegen_genannt"]["satz"])
     nenner_ok = all("antworten" in t for t in np_["je_tag"]) and np_["vorher"] == {**np_["vorher"], "genannt": 6, "antworten": 924} \
         and np_["nachher"]["genannt"] == 24 and np_["nachher"]["antworten"] == 1194 and np_["gelesen_gegen_genannt"]["nenner"] == 2118
-    check("K6 jede Zahl mit Nenner in den Daten", nenner_ok and "von ${zahlDe(t.antworten)}" in funktion and funktion.count("vonN(") >= 5,
+    check("K6 jede Zahl mit Nenner in den Daten", nenner_ok and "je ${fall.antworten} Antworten" in funktion and "zahlDe(np.marken_nenner)" in funktion and funktion.count("vonN(") >= 5,
           "je Tag, vorher, nachher, gelesen, Marken, Readiness")
     texte = json.dumps(daten, ensure_ascii=False) + re.sub(r'style="[^"]*"|\.toFixed\(2\)\}%', "", funktion)
     verbotene = [w for w in ("Erfolg", "erfolgreich", "stark", "Stark") if w in texte]
-    prozent = [m for m in re.findall(r"[^.]{0,40}(?:\d+\s*(?:%|Prozent))[^.]{0,20}", texte) if "Allsopp" not in m]
+    prozent = [m for m in re.findall(r"[^.]{0,60}(?:\d+\s*(?:%|Prozent))[^.]{0,20}", texte)]
     check("K6 kein Urteil, keine Prozentzahl ohne Nenner", not verbotene and not prozent, f"Wörter {verbotene}, Prozent {prozent[:2]}")
     check("K6 Zeitplan 7 und 14 Tage, fehlend statt 0",
           [z["tage_nach_freigabe"] for z in np_["zeitplan"]] == [7, 14] and all(z["status"] == "daten_fehlen" for z in np_["zeitplan"])
@@ -613,7 +667,7 @@ def main() -> int:
           and text_leer.endswith("Schau dir die nächsten genauer an, wenn neue kommen.")
           and "Annahme" in index and "keine Studie" in index, text_py)
 
-    # ---------- Sammelbericht: Vertrauenszahl nur aus der Historie (Runde 16.12., Ole) ----------
+    # ---------- Sammelbericht: Vertrauenszahl nur aus der Historie ----------
     import stufe1_historie as sh
 
     hist = json.loads((HIER / "data" / "stufe1-historie.json").read_text(encoding="utf-8"))
@@ -624,8 +678,8 @@ def main() -> int:
     regeln_sb = {e["regel_id"] for e in cockpit["wochen_sammelbericht"]}
     check("SB jede Regel im Sammelbericht hat eine Historie", regeln_sb <= set(hist["je_regel"]), f"{sorted(regeln_sb - set(hist['je_regel']))}")
     peec_spuren = [l for l in hist["laeufe"] if l["regel_id"].startswith("peec-") or "loadcast" in json.dumps(l).lower()]
-    check("SB keine erfundenen Läufe für Peec, dort steht 'noch keine Läufe'", not peec_spuren and "noch keine Läufe" in index
-          and "vertrauenFuer(v.id)" in index, f"{len(peec_spuren)} Peec-Läufe")
+    check("SB keine erfundenen Läufe für Peec, die Seite nennt für sie keine Vertrauenszahl", not peec_spuren and 'text: "neu"' in index
+          and "vertrauenFuer(v.id)" not in index, f"{len(peec_spuren)} Peec-Läufe")
     sb_code = index[index.index("function vertrauenFuer"):index.index("function renderProtokoll")]
     fest = re.findall(r"\d+\s+von\s+\d+", re.sub(r"\$\{[^}]*\}", "", sb_code))
     try:
@@ -650,7 +704,7 @@ def main() -> int:
     check("LT Zählung geht auf: allein + schon live + braucht Ja + Mensch = gesamt (10+4+9+23=46)",
           z["stufe_1"] + z["laut_peec_umgesetzt"] + z["brauchen_freigabe"] + z["handoff"] == z["gesamt"]
           and z["stufe_2"] + z["stufe_3"] - z["laut_peec_umgesetzt"] == z["brauchen_freigabe"]
-          and "also warten ${z.brauchen_freigabe} auf dein Ja" in index,
+          and "${z.brauchen_freigabe} davon ändern meine öffentliche Seite" in index,
           f"{z['stufe_1']}+{z['laut_peec_umgesetzt']}+{z['brauchen_freigabe']}+{z['handoff']}={z['gesamt']}")
     brand = json.loads((HIER / "data" / "peec" / "get_brand_report.json").read_text(encoding="utf-8"))
     np2 = pcj["nachpruefung"]
@@ -658,13 +712,13 @@ def main() -> int:
     stichtag_tag = brand["stichtag"]["zeit"][:10]
     vor_stichtag = [t for t in brand["je_tag"] if t["datum"] < stichtag_tag]
     vorher_fenster = [t for t in brand["je_tag"] if t["datum"] <= stichtag_tag]
-    check("LT Tomi: Vorher-Fenster enthält den Stichtag, die Zahl ohne Übergangstag steht daneben",
+    check("LT Vorher-Fenster enthält den Stichtag, die Zahl ohne Übergangstag steht daneben",
           (sum(t["genannt"] for t in vorher_fenster), sum(t["antworten"] for t in vorher_fenster)) == (np2["vorher"]["genannt"], np2["vorher"]["antworten"]) == (6, 924)
           and (vo["genannt"], vo["antworten"]) == (sum(t["genannt"] for t in vor_stichtag), sum(t["antworten"] for t in vor_stichtag)) == (3, 693)
           and "Ohne den Übergangstag" in index, f"vorher {np2['vorher']['genannt']}/{np2['vorher']['antworten']}, ohne Übergang {vo['genannt']}/{vo['antworten']}")
-    check("LT Alexander: Kontrolle fehlt und wird offen benannt, erste Zeile sagt 'kein Trend'",
-          "Eine Kontrolle fehlt" in np2["kontrolle_hinweis"] and "kontrolle_hinweis" in index
-          and re.search(r'pk-zeile1">[^<]*Ein Trend ist das noch nicht\.', index) is not None, np2["kontrolle_hinweis"][:60])
+    check("LT Grenze des Vergleichs steht in der Methode, bei der Zahl steht 'kein Trend'",
+          "gelten für die ganze Woche" in np2["kontrolle_hinweis"] and "zeigt diese Messung nicht" in np2["kontrolle_hinweis"] and "kontrolle_hinweis" in index
+          and "sind wenig" in index[index.index("<h2>Öfter genannt, aber noch kein Trend"):index.index('<div class="ki-entscheiden">')], np2["kontrolle_hinweis"][:60])
 
     tour_code = index[index.index("const TOUR = ["):index.index("let tour = {")]
     belege = re.findall(r'beleg: "([^"]+)"', tour_code)
@@ -672,10 +726,10 @@ def main() -> int:
           f"{len(belege)} Schritte")
     try:
         import tour_test as tt
-        tour_erg = tt.pruefe_tour()
+        tour_erg = {} if ohne_browser else tt.pruefe_tour()
     except Exception as fehler:  # Playwright oder Browser fehlen: ehrlich als nicht geprüft melden
         tour_erg = {"ok": False, "grund": f"nicht ausführbar: {fehler}"}
-    check("TR jeder Tour-Schritt findet sein Element, sichtbar und nicht vom Tour-Feld verdeckt (390 und 1440)", tour_erg.get("ok") is True,
+    check_browser("TR jeder Tour-Schritt findet sein Element, sichtbar und nicht vom Tour-Feld verdeckt (390 und 1440)", tour_erg.get("ok") is True,
           tour_erg.get("grund", ""))
     vercel = json.loads((HIER / "vercel.json").read_text(encoding="utf-8"))
     pfade = re.findall(r'(?:src|href)="(/[^"]*)"', index)
@@ -684,20 +738,20 @@ def main() -> int:
           and "window.claude" not in index, f"absolute Pfade {pfade}")
 
 
-    # ---------- Runde 17.12. b: Arounda-Vorlage (Form übernommen, nur echte oder als Demo beschriftete Zahlen) ----------
-    auto_code = index[index.index("function renderAutomatik"):index.index("// ---------- Kurz-Tour")]
-    check("AR Strich-Balken: ein Strich je Peec-Vorschlag, Farben aus der echten Zählung (10 allein, 4 schon live, 9 Ja, 23 Mensch)",
-          "Array(z.stufe_1)" in auto_code and "Array(live)" in auto_code and "Array(ja)" in auto_code and "Array(z.handoff)" in auto_code
-          and "const ja = z.brauchen_freigabe" in auto_code and "const live = z.laut_peec_umgesetzt" in auto_code
+    # ---------- Runde 17.12. b: Design-Vorlage (Form übernommen, nur echte oder als Demo beschriftete Zahlen) ----------
+    auto_code = index[index.index("function renderKiSichtbarkeit"):index.index("function peecJetzt")]
+    check("AR Bericht: Gesamtzahl und die mit Ja kommen aus der Zählung, der Rest steht vollständig in den Listen",
+          "${z.gesamt} Vorschläge gemacht. ${z.brauchen_freigabe} davon" in auto_code
+          and all(f'liste("{g}"' in auto_code for g in ("schon_live", "stufe1", "handoff"))
           and z["stufe_1"] + z["laut_peec_umgesetzt"] + z["brauchen_freigabe"] + z["handoff"] == z["gesamt"]
           and "confidence" not in index.lower(), f"{z['stufe_1']}+{z['stufe_2'] + z['stufe_3']}+{z['handoff']}={z['gesamt']}")
     tests_text = {d: (HIER / d).read_text(encoding="utf-8") for d in ("eval_check.py", "test_peec.py", "demo_connector.py")}
     nw = re.findall(r'test: "([^"]+)", fall: "([^"]+)"', index[index.index("const NACHWEISE"):index.index("function renderNachweise")])
     fehlend = [f for d, f in nw if f not in tests_text.get(d, "")]
     check("AR jeder Punkt 'nachweislich' nennt einen Test, den es gibt", len(nw) == 5 and not fehlend, f"{len(nw)} Punkte, fehlend {fehlend}")
-    schluss_code = index[index.index("const SCHLUSS_FRAGE"):index.index("// Automatisierungs-Kachel")]
-    check("AR Schluss: eine Frage, vier Haken, eine Aktion, Oles Mailadresse als Weg zu ihm",
-          schluss_code.count("?") >= 1 and len(re.findall(r'^      "', schluss_code, re.M)) == 4
+    schluss_code = index[index.index("const SCHLUSS_FRAGE"):index.index("// ---------- Kurz-Tour")]
+    check("AR Schluss: eine Frage, eine Aktion, Mailadresse als Weg zu ihm",
+          schluss_code.count("?") == 1 and schluss_code.count("btn-primary") == 1 and "<li>" not in schluss_code
           and 'href="mailto:ole.fiegenbaum@gmx.de"' in schluss_code and "Platzhalter" not in schluss_code, "")
     sichtbar = re.sub(r"<style.*?</style>", "", index, flags=re.S)
     check("AR kein ' · ' als Trenner, auch nicht in den Demo-Daten", " · " not in sichtbar
@@ -712,10 +766,9 @@ def main() -> int:
     warten = [nach_id[i] for g in pcj["gruppen"] if g["schluessel"] in ("stufe2", "stufe3") for i in g["ids"]]
     soll_hz = [v["id"] for v in sorted(warten, key=lambda v: (rang_hz.get(v["wirkung"], 99), -v["stufe"], v["peec_id"]))]
     ist_hz = [h["id"] for h in pcj["heute_zuerst"]]
-    ki_kopf = index[index.index('<section class="pk-kopf"'):index.index("${renderPeecNachpruefung(np)}")]
+    ki_kopf = index[index.index('<article class="bericht" aria-label="Bericht KI-Sichtbarkeit"'):index.index('aufklapper("Methode"')]
     check("HZ Reihenfolge der Peec-Karten: nach Peecs Wirkung, dann Stufe, genau die 9 Wartenden, ein Sprung zu den Freigaben",
-          ist_hz == soll_hz and len(ist_hz) == z["brauchen_freigabe"] and "renderHeuteZuerst" in ki_kopf
-          and "btn-primary" not in ki_kopf and "Diesen Vorschlag prüfen" not in index and index.count(">Zu den Freigaben</button>") == 1,
+          ist_hz == soll_hz and len(ist_hz) == z["brauchen_freigabe"] and ki_kopf.count("btn-primary") == 2 and "Diesen Vorschlag prüfen" not in index and index.count(">Zu den Freigaben</button>") == 1,
           f"zuerst {ist_hz[:3]}")
 
 
@@ -728,27 +781,51 @@ def main() -> int:
     # ---------- Klick-Runde 17.12.: nach jeder Entscheidung bleibt der Nutzer, wo er ist ----------
     try:
         import klick_test as kt
-        kl = kt.pruefe_klicks()
+        kl = {} if ohne_browser else kt.pruefe_klicks()
     except Exception as fehler:
         kl = {"ok": False, "grund": f"nicht ausführbar: {fehler}"}
-    check("KL je Aktion kein Reiterwechsel, Bestätigung an der Karte, nächste Aktion sichtbar (390 und 1440, 10 Aktionen und Kennzahlen-Vorschau)",
+    check_browser("KL je Aktion kein Reiterwechsel, Bestätigung an der Karte, nächste Aktion sichtbar (390 und 1440, 10 Aktionen und Kennzahlen)",
           kl.get("ok") is True, kl.get("grund", ""))
 
 
     # ---------- Vorgehen-Karte (Runde 17.12. f): Zahlen nur aus den Läufen, Recherche-Auszug ohne Fall- und Personennamen ----------
     vg_code = index[index.index("function renderVorgehen"):index.index("function renderNachweise")]
     recherche = (HIER / "docs" / "RECHERCHE.md").read_text(encoding="utf-8")
-    check("VG Vorgehen: fünf Schritte, Prüf- und Mutationszahlen aus testlauf/mutationstest, Recherche als ungeprüft markiert",
+    check("VG Vorgehen: fünf Schritte in den Belegen, Prüf- und Mutationszahlen aus testlauf/mutationstest, Recherche als ungeprüft markiert",
           vg_code.count("titel:") == 5 and "ev.bestanden" in vg_code and "mt.erkannt" in vg_code
           and "Die wichtigsten Entscheidungen, eine Auswahl" in vg_code and "ENTSCHEIDUNGEN.length" not in vg_code
           and all((HIER / q).exists() for q in ("docs/PEEC_SPEC.md", "docs/BAUWEG.md"))
           and not re.search(r"\b(49|20 von 21|21)\b", re.sub(r"\$\{[^}]*\}", "", vg_code))
-          and "nicht einzeln geprüft" in recherche and not re.search(r"Loadcast|Ole|Lackmann", recherche)
+          and "nicht einzeln geprüft" in recherche and not re.search(r"Loadcast|Ole", recherche)
           and "neueste" not in vg_code, "")
+
+    # ---------- Stufe 3 ohne genaue Änderung bleibt gesperrt, Regel an einer Stelle ----------
+    import peec_mapping as pm
+    pcd = json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))
+    pv = {v["id"]: v for v in pcd["vorschlaege"]}
+    drei = [pv.get(i) for i in ("peec-a10", "peec-a11", "peec-a30")]
+    def _offen_genau(v):
+        return any(p_["label"] == "Genaue Änderung" and not p_["bestanden"] for p_ in (v or {}).get("pruefungen", []))
+    map_code = Path(pm.__file__).read_text(encoding="utf-8")
+    # Seit 22.12. steht der Grund oben auf der Karte (renderHalt), nicht mehr in der Zeile Wirkung
+    halt_code = index[index.index("function renderHalt"):index.index("function renderPeecKern")]
+    check("S3 Stufe 3 ohne genaue Änderung: a10, a11, a30 gesperrt, Regel nur in peec_mapping, Grund oben auf der Karte",
+          all(_offen_genau(v) for v in drei) and map_code.count("pruefe_genaue_aenderung(") == 3
+          and 'elif risiko["stufe"] == 3:' in map_code and "Freigeben kannst du nur, was du Wort für Wort gesehen hast" in halt_code
+          and "${gesperrt ? renderHalt(k) :" in index
+          and pm.pruefe_genaue_aenderung({"inhalt": "Disallow: /x"})["bestanden"] is True,
+          f"{[bool(v) and _offen_genau(v) for v in drei]}")
+
+    # Das Beleg-Muster steht im Browser und in Python. Laufen die beiden auseinander, wird das hier rot.
+    js_muster = re.search(r"const PEEC_BELEG = /(.+)/i;", index)
+    check("Beleg-Muster im Browser und in peec_regeln sind gleich",
+          bool(js_muster) and js_muster[1].replace("\\/", "/") == _BELEG.pattern, js_muster[1] if js_muster else "fehlt")
 
     bestanden = sum(ergebnisse)
     print(f"\nErgebnis (Peec-Anbindung): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")
-    return 0 if bestanden == len(ergebnisse) == ERWARTETE_ANZAHL else 1
+    if nicht_geprueft:
+        print(f"Nicht geprüft (--ohne-browser): {len(nicht_geprueft)} Browser-Prüfungen. Sie laufen lokal mit Playwright.")
+    return 0 if bestanden == len(ergebnisse) == ERWARTETE_ANZAHL - len(nicht_geprueft) else 1
 
 
 if __name__ == "__main__":

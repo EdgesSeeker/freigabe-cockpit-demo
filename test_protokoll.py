@@ -1,4 +1,4 @@
-"""Testreihe Protokoll und Sperre, Teil 2 (17.12.): die drei kleineren Funde aus Bens Zustandsanalyse.
+"""Testreihe Protokoll und Sperre, Teil 2 (17.12.): die drei kleineren Funde aus der Zustandsanalyse.
 
 F2  Verwerfen über /v1/live/discard steht mit dem Reviewer im Protokoll, nicht als system/gate, dazu live.discard.
 F6  Ein abgelaufener Vorschlag lässt sich ablehnen, die Ablehnung sperrt den Inhalt. Freigeben bleibt 410.
@@ -17,6 +17,7 @@ import urllib.request
 from pathlib import Path
 
 from gate_core import DEMO_AGENT_TOKEN as AGENT
+from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
 
@@ -62,7 +63,7 @@ def main() -> int:
 
     g = neues_gate()
     _, p = vorschlag(g, "d1", 110)
-    g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "Worker fällt aus"})
+    g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Worker fällt aus"})
     server = gate_server.erstelle_server(g, port=0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -97,7 +98,7 @@ def main() -> int:
     _, p = g.erstelle_proposal(AGENT, {
         "mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "vorschlag_id": "z1", "idempotency_key": "z1",
         "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 145}, "proposal_ttl_seconds": 60}, jetzt_ts=alt)
-    c_app, _ = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "zu spät"})
+    c_app, _ = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "zu spät"})
     c_rej, _ = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "reject", "notiz": "dann eben nein"})
     c_neu, _ = vorschlag(g, "z2", 145)
     check("F6 Freigeben nach Fristende bleibt 410, ein Ablehnen danach sperrt trotzdem",
@@ -105,13 +106,13 @@ def main() -> int:
 
     g = neues_gate()
     _, p = vorschlag(g, "w1", 111)
-    g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "gleich verwerfen"})
+    g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "gleich verwerfen"})
     g.verwerfe_abgelaufene_freigaben(nur_id=p["proposal_id"], sofort=True, akteur=("reviewer", "test"))
     c_rej, _ = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "reject", "notiz": "nachträglich"})
     check("F6 Gegenprobe: eine schon freigegebene, dann verworfene Freigabe bleibt entschieden (409), die Kette ist gültig",
           c_rej == 409 and g.pruefe_audit_kette()["gueltig"], f"reject {c_rej}")
 
-    # F4: Absturz zwischen Commit und Log, wie in Bens repro.py
+    # F4: Absturz zwischen Commit und Log
     import sqlite3
 
     def absturz_bei(gate: FreigabeGate, ereignis: str) -> None:
@@ -128,7 +129,7 @@ def main() -> int:
     _, p = vorschlag(g, "c1", 125)
     absturz_bei(g, "decision.approved")
     try:
-        g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "Absturz-Test"})
+        g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Absturz-Test"})
         abgestuerzt = False
     except OSError:
         abgestuerzt = True
@@ -149,10 +150,10 @@ def main() -> int:
     ordner = Path(tempfile.mkdtemp(prefix="absturz-"))
     g = neues_gate(ordner)
     _, p = vorschlag(g, "c2", 126)
-    _, frei = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "Absturz beim Ausführen"})
+    _, frei = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Absturz beim Ausführen"})
     absturz_bei(g, "execute.succeeded")
     try:
-        g.fuehre_aus(REVIEWER, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget",
+        g.fuehre_aus(EXECUTOR, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget",
                                 "args": frei["final_args"], "ticket": frei["ticket"]})
     except OSError:
         pass

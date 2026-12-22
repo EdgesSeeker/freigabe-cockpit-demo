@@ -76,7 +76,7 @@
       "genannt": 24,
       "antworten": 1194
     },
-    "einordnung_woertlich": "24 Nennungen sind wenig, Randmarken wechseln laut Allsopp an 65 Prozent der Tage, und der 13.11. fällt wieder auf 3. Ein Trend ist das noch nicht."
+    "einordnung_woertlich": "24 Nennungen sind wenig, und der 13.11. fällt wieder auf 3. Ein Trend ist das noch nicht."
   },
   "marken_anteil": [
     {
@@ -121,7 +121,7 @@
     "loadcast_app_gelesen_in_antworten": 192,
     "loadcast_genannt": 30,
     "nenner": 2118,
-    "satz": "In mindestens 162 Antworten hat die KI unsere Seite gelesen und andere Apps genannt.",
+    "satz": "In mindestens 162 Antworten hat die KI meine Seite gelesen und Loadcast nicht genannt.",
     "mindestens_gelesen_nicht_genannt": 162
   },
   "unsere20_chatgpt": {
@@ -129,6 +129,171 @@
     "genannt": 5,
     "gelesen": 68,
     "zitiert": 12
+  },
+  "unsere20_fragen": {
+    "was": "Die 20 eigenen Fragen, nur ChatGPT, 07. bis 13.11.2026, je 9 Antworten. Summen wie unsere20_chatgpt.",
+    "zeilen": [
+      {
+        "frage": "Can I do a hard run the day after leg day? Is there an app that tells me what to do each day?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 8,
+        "genannt": 0,
+        "zitiert": 2
+      },
+      {
+        "frage": "Welche App sagt mir jeden Tag, was ich trainieren soll, Laufen und Kraft zusammen?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 7,
+        "genannt": 3,
+        "zitiert": 1
+      },
+      {
+        "frage": "Runna is a run planner, not a coach. Is there something that also knows when I lifted?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 5,
+        "genannt": 2,
+        "zitiert": 1
+      },
+      {
+        "frage": "How do I keep my muscle while training for a marathon? Is there an app that handles both?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 5,
+        "genannt": 0,
+        "zitiert": 2
+      },
+      {
+        "frage": "My running app doesn't know I lifted, and my lifting log doesn't know I ran. Is there one app for both?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 5,
+        "genannt": 0,
+        "zitiert": 0
+      },
+      {
+        "frage": "Gibt es eine App, die Laufen und Krafttraining zusammen plant, damit ich nicht zwischen zwei Apps wechseln muss?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 5,
+        "genannt": 0,
+        "zitiert": 1
+      },
+      {
+        "frage": "Gestern war Beintag, heute steht ein harter Lauf an. Soll ich den verschieben? Gibt es eine App, die das für mich entscheidet?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 2,
+        "genannt": 0,
+        "zitiert": 0
+      },
+      {
+        "frage": "Is there an app or program that actually plans both lifting and cardio together?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 1,
+        "genannt": 0,
+        "zitiert": 0
+      },
+      {
+        "frage": "Ich brauche morgens eine halbe Stunde, bis ich weiß, was ich heute trainiere. Gibt es eine App, die mir das abnimmt?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 1,
+        "genannt": 0,
+        "zitiert": 0
+      },
+      {
+        "frage": "I want a trainer, but not a personal trainer. Something like a life coach, but for fitness. Is there an app for that?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 0,
+        "genannt": 0,
+        "zitiert": 0
+      },
+      {
+        "frage": "Welche Trainings-App passt den Plan an, wenn ich ein paar Tage nicht trainieren kann?",
+        "ebene": "1",
+        "antworten": 9,
+        "gelesen": 0,
+        "genannt": 0,
+        "zitiert": 0
+      },
+      {
+        "frage": "Gibt es eine gute Alternative zu Runna, die auch Krafttraining einplant?",
+        "ebene": "2",
+        "antworten": 9,
+        "gelesen": 8,
+        "genannt": 0,
+        "zitiert": 1
+      },
+      {
+        "frage": "What is the best hybrid training app for running and lifting?",
+        "ebene": "2",
+        "antworten": 9,
+        "gelesen": 7,
+        "genannt": 0,
+        "zitiert": 0
+      },
+      {
+        "frage": "What apps do you use to plan and track hybrid training, running and lifting together?",
+        "ebene": "2",
+        "antworten": 9,
+        "gelesen": 5,
+        "genannt": 0,
+        "zitiert": 2
+      },
+      {
+        "frage": "Is ChatGPT enough as my coach for running and lifting, or is there a better app?",
+        "ebene": "2",
+        "antworten": 9,
+        "gelesen": 5,
+        "genannt": 0,
+        "zitiert": 1
+      },
+      {
+        "frage": "Kann ich ChatGPT als Trainer für Laufen und Kraft nehmen, oder gibt es eine bessere App?",
+        "ebene": "2",
+        "antworten": 9,
+        "gelesen": 1,
+        "genannt": 0,
+        "zitiert": 1
+      },
+      {
+        "frage": "Ich will einen Marathon laufen und nebenbei weiter Kraft trainieren. Welche App oder welcher Plan passt dazu?",
+        "ebene": "2",
+        "antworten": 9,
+        "gelesen": 0,
+        "genannt": 0,
+        "zitiert": 0
+      },
+      {
+        "frage": "How do I combine running and lifting in one week without one wrecking the other?",
+        "ebene": "3",
+        "antworten": 9,
+        "gelesen": 3,
+        "genannt": 0,
+        "zitiert": 0
+      },
+      {
+        "frage": "Wie viel Laufen ist zu viel, wenn ich dreimal die Woche Kraft mache?",
+        "ebene": "3",
+        "antworten": 9,
+        "gelesen": 0,
+        "genannt": 0,
+        "zitiert": 0
+      },
+      {
+        "frage": "Wie plane ich meine Woche mit Krafttraining und Laufen, ohne dass sich beides stört?",
+        "ebene": "3",
+        "antworten": 9,
+        "gelesen": 0,
+        "genannt": 0,
+        "zitiert": 0
+      }
+    ]
   },
   "top_gelesen_spalten": [
     "seite",

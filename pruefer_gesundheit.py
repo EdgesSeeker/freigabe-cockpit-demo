@@ -1,6 +1,6 @@
 """Stempel-Alarm: Selbstüberwachung des Prüfers (reine Logik, keine Dateien, kein Netz).
 
-Idee aus einer Recherche (hybridos, jobs/recherche/2026-12-15-gemini-spec-leitstand-KONZEPTE.md, Punkt 6):
+Idee aus einer Recherche:
 Werden die Freigaben einer Klasse in Folge sehr schnell erteilt und keine abgelehnt, ist das eher Stempeln als Prüfen.
 
 Was gemessen wird: die Zeit bis zum Klick, ab dem späteren von "Karte wurde sichtbar" und "vorige Entscheidung"

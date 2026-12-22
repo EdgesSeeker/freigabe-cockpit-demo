@@ -19,6 +19,7 @@ from pathlib import Path
 
 from gate_core import DEMO_AGENT_TOKEN as AGENT
 from gate_core import DEMO_HMAC_SECRET, UNKNOWN_FRIST_SEK, FreigabeGate, ZielAbgelehnt, ZielUnklar
+from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from handoff import erzeuge_payload_hash, signiere_ticket
 
@@ -81,12 +82,12 @@ def bringe_in_zustand(g: FreigabeGate, ziel: str) -> tuple[str, dict | None]:
     if ziel == "PENDING_APPROVAL":
         return pid, None
     if ziel == "EXPIRED":
-        g.entscheide_proposal(REVIEWER, pid, {"decision": "approve", "notiz": "zu spät"}, jetzt_ts=T0 + 61)
+        g.entscheide_proposal(REVIEWER, pid, {"display_hash": g.anzeige_hash(pid), "decision": "approve", "notiz": "zu spät"}, jetzt_ts=T0 + 61)
         return pid, None
     if ziel == "REJECTED":
         g.entscheide_proposal(REVIEWER, pid, {"decision": "reject", "notiz": "nein danke"}, jetzt_ts=T0)
         return pid, None
-    _, d = g.entscheide_proposal(REVIEWER, pid, {"decision": "approve", "notiz": "geprüft"}, jetzt_ts=T0)
+    _, d = g.entscheide_proposal(REVIEWER, pid, {"display_hash": g.anzeige_hash(pid), "decision": "approve", "notiz": "geprüft"}, jetzt_ts=T0)
     if ziel == "APPROVED":
         return pid, d
     original = g.ziel_schreiben
@@ -102,7 +103,7 @@ def bringe_in_zustand(g: FreigabeGate, ziel: str) -> tuple[str, dict | None]:
         raise ZielUnklar("Zeitüberschreitung")
 
     g.ziel_schreiben = {"EXECUTED": original, "FAILED_DEFINITE": ablehnen, "RECONCILED_OK": ok_dann_unklar}.get(ziel, unklar)
-    g.fuehre_aus(REVIEWER, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]},
+    g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]},
                  jetzt_ts=T0)
     g.ziel_schreiben = original
     if ziel in ("RECONCILED_OK", "RECONCILED_NOT_EXECUTED"):
@@ -128,14 +129,15 @@ def fremdes_ticket(g: FreigabeGate, pid: str) -> tuple[dict, dict]:
     args = json.loads(row["args_json"])
     return signiere_ticket(proposal_id=pid, mandant_id=row["mandant_id"], tool_name=row["tool_name"], args=args,
                            ziel_zustand_vorher=g.lese_ziel_zustand(row["mandant_id"], str(args.get("campaign_id", ""))),
-                           freigegeben_von="angreifer", idempotency_key=row["idempotency_key"], secret=DEMO_HMAC_SECRET,
+                           freigegeben_von="angreifer", idempotency_key=row["idempotency_key"], display_hash=g.anzeige_hash(pid) or "",
+                           secret=DEMO_HMAC_SECRET,
                            gueltig_sekunden=300, jetzt_ts=T0), args
 
 
 def loese_aus(g: FreigabeGate, pid: str, ereignis: str, freigabe: dict | None) -> int:
     jetzt = T0 + 2
     if ereignis in ("approve", "edit", "reject"):
-        daten = {"decision": ereignis, "notiz": "Grenzfall geprüft"}
+        daten = {"decision": ereignis, "notiz": "Grenzfall geprüft", "display_hash": g.anzeige_hash(pid)}
         if ereignis == "edit":
             daten["edited_args"] = {"daily_budget_eur": 95}
         return g.entscheide_proposal(REVIEWER, pid, daten, jetzt_ts=jetzt)[0]
@@ -147,7 +149,7 @@ def loese_aus(g: FreigabeGate, pid: str, ereignis: str, freigabe: dict | None) -
         conn = sqlite3.connect(g.db_pfad)
         tool = conn.execute("SELECT tool_name FROM proposals WHERE proposal_id = ?", (pid,)).fetchone()[0]
         conn.close()
-        return g.fuehre_aus(REVIEWER, {"mandant_id": MANDANT, "tool_name": tool, "args": args, "ticket": ticket}, jetzt_ts=jetzt)[0]
+        return g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": tool, "args": args, "ticket": ticket}, jetzt_ts=jetzt)[0]
     if ereignis == "verwerfen":
         return 200 if g.verwerfe_abgelaufene_freigaben(jetzt_ts=jetzt, nur_id=pid, sofort=True, akteur=("reviewer", "r")) else 409
     if ereignis == "klaeren":
@@ -204,7 +206,7 @@ def teste_begruendung() -> None:
     for notiz, erlaubt in (("abcd", False), ("abcde", True), ("         ", False)):
         g = neues_gate()
         _, p = vorschlag(g)
-        code, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": notiz}, jetzt_ts=T0)
+        code, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": notiz}, jetzt_ts=T0)
         ok = (code == 200) if erlaubt else (code == 400 and d.get("error") == "note_required")
         check(f"Begründung Stufe 3 {notiz!r}: {'frei' if erlaubt else '400 note_required'}", ok, f"{code} {d.get('error')}")
 
@@ -214,14 +216,14 @@ def teste_fristen() -> None:
     for plus, erwartet in ((3600, 200), (3601, 410)):
         g = neues_gate()
         _, p = vorschlag(g)
-        code, _ = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "geprüft"}, jetzt_ts=T0 + plus)
+        code, _ = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "geprüft"}, jetzt_ts=T0 + plus)
         check(f"Vorschlagsfrist +{plus} s ergibt {erwartet}", code == erwartet, f"{code}")
     # Ticket: 300 s gültig, bei 300 noch einlösbar, bei 301 410
     for plus, erwartet in ((300, 200), (301, 410)):
         g = neues_gate()
         _, p = vorschlag(g)
-        _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "geprüft"}, jetzt_ts=T0)
-        code, _ = g.fuehre_aus(REVIEWER, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"],
+        _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "geprüft"}, jetzt_ts=T0)
+        code, _ = g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"],
                                           "ticket": d["ticket"]}, jetzt_ts=T0 + plus)
         check(f"Ticketfrist +{plus} s ergibt {erwartet}", code == erwartet, f"{code}")
     # Eskalation: 900 s unklar bleibt OUTCOME_UNKNOWN (202), 901 s wird ESCALATED_MANUAL
@@ -240,10 +242,12 @@ def teste_gleichzeitig() -> None:
         _, p = vorschlag(g)
         codes: dict[str, int] = {}
         start = threading.Barrier(2)
+        hash_vorab = g.anzeige_hash(p["proposal_id"])
 
         def los(art: str) -> None:
             start.wait()
-            codes[art] = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": art, "notiz": "gleichzeitig"}, jetzt_ts=T0)[0]
+            codes[art] = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": art, "notiz": "gleichzeitig",
+                                                                         "display_hash": hash_vorab}, jetzt_ts=T0)[0]
 
         th = [threading.Thread(target=los, args=(a,)) for a in ("approve", "reject")]
         for t in th:
@@ -264,8 +268,9 @@ def teste_kat() -> None:
 
 
 # Von Hand nachgerechnet: sha256 über
-# {"args":{"campaign_id":"skiurlaub-tirol","daily_budget_eur":{"__t__":"int","v":120}},"mandant_id":"alpenblick-hotel","policy_version":"v3","tool_name":"google_ads.set_budget"}
-KAT_HASH = "5b30afc74c49891a8df12ed7ad6bc0e8534b1b96039f6ad2b3bd2c981aae4f4c"
+# {"args":{"campaign_id":"skiurlaub-tirol","daily_budget_eur":120},"mandant_id":"alpenblick-hotel","policy_version":"v3","tool_name":"google_ads.set_budget"}
+# Seit Lücke 2 (21.12.) ist das die JCS-Form nach RFC 8785. Vorher stand 120 typ-markiert als {"__t__":"int","v":120}.
+KAT_HASH = "9f3a954196c75dcf50bd10f1deb459a227b1968025c2f7bc99cbb97dd6e8187e"
 
 
 def main() -> int:

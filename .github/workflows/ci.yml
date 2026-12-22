@@ -52,5 +52,23 @@ jobs:
       - name: Angriffe (jeder Angriff läuft echt gegen das Gate)
         run: python test_angriffe.py
 
+      - name: Lücken (faire Warteschlange, Kanonisierung, Ausführende Rolle, display_hash)
+        run: python test_luecken.py
+
+      - name: Funde des fremden Prüfers (A bis H)
+        run: python test_pruefer.py
+
+      - name: Not-Aus
+        run: python test_not_aus.py
+
+      - name: Funde des zweiten fremden Prüfers
+        run: python test_fremdpruefer.py
+
+      - name: Peec-Anbindung (Replay, nur lesende Werkzeuge, ohne die zwei Browser-Prüfungen)
+        run: python test_peec.py --ohne-browser
+
+      - name: Wort-Wächter für UI-Text
+        run: python wort_waechter.py
+
       - name: Zustandsmodell des Gates gegen die Erwartungen (normal ok, --alt und --ohne-verbrauch müssen verletzen)
         run: python pruefe_modell.py

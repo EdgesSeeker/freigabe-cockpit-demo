@@ -3,7 +3,7 @@
 Das Ticket wird verbraucht, bevor der Schreibaufruf rausgeht. Kommt keine klare Antwort, steht der Vorgang auf
 OUTCOME_UNKNOWN, ohne Neuversuch. Ein reiner Lese-Abgleich führt zu RECONCILED_OK, RECONCILED_NOT_EXECUTED oder,
 nach der Frist, ESCALATED_MANUAL. Erst nach RECONCILED_NOT_EXECUTED darf derselbe Inhalt neu vorgeschlagen werden.
-Die Abläufe im Stil von Bens repro.py: das Zielsystem wird für den Test ausgetauscht (Zeitüberschreitung vor oder nach
+Die Abläufe: das Zielsystem wird für den Test ausgetauscht (Zeitüberschreitung vor oder nach
 dem Schreiben, Ablehnung, Absturz zwischen Aufruf und Ergebnis).
 Läuft ohne Zusatzpakete: python test_ausgang.py
 """
@@ -17,6 +17,7 @@ from pathlib import Path
 
 import gate_core
 from gate_core import DEMO_AGENT_TOKEN as AGENT
+from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
 
@@ -44,12 +45,12 @@ def freigabe(g: FreigabeGate, vid: str, budget: int) -> dict:
     _, p = g.erstelle_proposal(AGENT, {
         "mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "vorschlag_id": vid,
         "idempotency_key": vid, "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": budget}})
-    _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "Budget geprüft"})
+    _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Budget geprüft"})
     return d
 
 
 def ausfuehren(g: FreigabeGate, d: dict) -> tuple[int, dict]:
-    return g.fuehre_aus(REVIEWER, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget",
+    return g.fuehre_aus(EXECUTOR, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget",
                                    "args": d["final_args"], "ticket": d["ticket"]})
 
 

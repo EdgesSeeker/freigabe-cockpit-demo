@@ -1,7 +1,6 @@
 """Testreihe Sperre (17.12.): eine Ablehnung gilt immer, beim Anlegen, Freigeben und Ausführen.
 
-Die Abläufe stammen aus Bens Zustandsanalyse des Gates (Stand 483840c, docs/ben/lernen/zustaende/ auf ben/speed-u-up,
-repro.py und repro3.py). Ohne den Fix in gate_core.py sind I3a, I3a mit gleicher ID, I3b und F5 rot.
+Die Abläufe stammen aus einer Zustandsanalyse des Gates. Ohne den Fix in gate_core.py sind I3a, I3a mit gleicher ID, I3b und F5 rot.
 Dazu Gegenproben, dass der Fix nichts anderes sperrt: fremder Inhalt geht weiter durch, die Audit-Kette bleibt gültig.
 Läuft ohne Zusatzpakete: python test_sperre.py
 """
@@ -14,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 from gate_core import DEMO_AGENT_TOKEN as AGENT
+from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
 
@@ -41,11 +41,11 @@ def vorschlag(g: FreigabeGate, vid: str, budget: int, schluessel: str | None = N
 
 
 def entscheide(g: FreigabeGate, pid: str, art: str, notiz: str = "geprüft", **extra) -> tuple[int, dict]:
-    return g.entscheide_proposal(REVIEWER, pid, {"decision": art, "notiz": notiz, **extra})
+    return g.entscheide_proposal(REVIEWER, pid, {"decision": art, "notiz": notiz, "display_hash": g.anzeige_hash(pid), **extra})
 
 
 def fuehre_aus(g: FreigabeGate, freigabe: dict) -> tuple[int, dict]:
-    return g.fuehre_aus(REVIEWER, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget",
+    return g.fuehre_aus(EXECUTOR, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget",
                                    "args": freigabe["final_args"], "ticket": freigabe["ticket"]})
 
 

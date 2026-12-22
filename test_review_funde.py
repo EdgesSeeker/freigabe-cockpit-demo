@@ -2,7 +2,7 @@
 
 Aufruf: python test_review_funde.py  (Exit 0 nur, wenn alle 29 Prüfungen grün (W6 braucht node und Playwright, sonst übersprungen) sind)
 Jede Prüfung war gegen den Stand 419ac58 rot und ist nach dem Fix grün.
-Nicht automatisch prüfbar und darum nur in docs/POLITUR.md begründet: k1 (SQLite-Timeout von 10 s), k2 (Reihenfolge Commit vor Audit), k4 (Text).
+Nicht automatisch prüfbar und darum am Code geprüft: k1 (SQLite-Timeout von 10 s), k2 (Reihenfolge Commit vor Audit), k4 (Text).
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 
 HIER = Path(__file__).resolve().parent  # Senior-Review n6: unabhängig vom Arbeitsverzeichnis
 
-from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
+from gate_core import DEMO_AGENT_TOKEN, DEMO_EXECUTOR_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 
 ERWARTETE_ANZAHL = 29
 
@@ -113,7 +113,7 @@ def main() -> int:
         os.environ.pop("no_proxy", None)
         try:
             _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120})
-            code, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Proxy-Test ok"})
+            code, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"display_hash": gate.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Proxy-Test ok"})
             gate_server.worker_fuehre_ticket_aus(server_port=port, token=DEMO_REVIEWER_TOKEN, ticket=d["ticket"], final_args=d["final_args"])
             import mcp_gate_proxy as _proxy
 
@@ -151,7 +151,7 @@ def main() -> int:
 
         def klick() -> None:
             try:
-                codes.append(gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "zwei Tabs offen"})[0])
+                codes.append(gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"display_hash": gate.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "zwei Tabs offen"})[0])
             except Exception as err:  # noqa: BLE001
                 codes.append(type(err).__name__)
 
@@ -165,11 +165,11 @@ def main() -> int:
         # W3: Signatur mit Umlaut wird abgewiesen statt abzustürzen
         gate = _neu(tmp)
         _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 120})
-        _, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Signatur-Test"})
+        _, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"display_hash": gate.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Signatur-Test"})
         ticket = dict(d["ticket"], hmac_signature="ä")
         try:
             c, _ = gate.fuehre_aus(
-                DEMO_REVIEWER_TOKEN,
+                DEMO_EXECUTOR_TOKEN,
                 {"mandant_id": ticket["mandant_id"], "tool_name": ticket["tool_name"], "args": d["final_args"], "ticket": ticket},
             )
             detail = f"HTTP {c}"
@@ -201,16 +201,16 @@ def main() -> int:
         # W4: pause_campaign pausiert wirklich, Werkzeug ohne Ziel legt keine Phantom-Zeile an
         gate = _neu(tmp)
         _, p = _vorschlag(gate, "google_ads.pause_campaign", {"campaign_id": "winter-spa-tirol"})
-        _, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Pause geprüft"})
-        c_pause, r_pause = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.pause_campaign", "args": d["final_args"], "ticket": d["ticket"]})
+        _, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"display_hash": gate.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Pause geprüft"})
+        c_pause, r_pause = gate.fuehre_aus(DEMO_EXECUTOR_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.pause_campaign", "args": d["final_args"], "ticket": d["ticket"]})
         status_neu = gate.lese_ziel_zustand("alpenblick-hotel", "winter-spa-tirol").get("campaign_status")
         _, p2 = _vorschlag(gate, "cms.publish_page", {"slug": "hallo"})
         phantom = True  # 20.12.: ohne Vorschlag, Freigabe und Ausführung gilt der Test als rot, nicht still grün
         if p2.get("proposal_id"):
-            _, d2 = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p2["proposal_id"], {"decision": "approve", "notiz": "Seite geprüft"})
+            _, d2 = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p2["proposal_id"], {"display_hash": gate.anzeige_hash(p2["proposal_id"]), "decision": "approve", "notiz": "Seite geprüft"})
             c_cms = 0
             if d2.get("ticket"):
-                c_cms, _ = gate.fuehre_aus(DEMO_REVIEWER_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page", "args": d2["final_args"], "ticket": d2["ticket"]})
+                c_cms, _ = gate.fuehre_aus(DEMO_EXECUTOR_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page", "args": d2["final_args"], "ticket": d2["ticket"]})
             import sqlite3
             from contextlib import closing
             with closing(sqlite3.connect(gate.db_pfad)) as conn:
@@ -225,7 +225,7 @@ def main() -> int:
         try:
             # W5: hängende Freigabe erscheint in der Übersicht und lässt sich erneut ausführen
             _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 110})
-            gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Worker fiel aus"})
+            gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"display_hash": gate.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Worker fiel aus"})
             _, ov = http(port, "GET", "/v1/live/overview", token=DEMO_REVIEWER_TOKEN)
             haengt = [h["proposal_id"] for h in ov.get("haengend", [])]
             c_retry, r_retry = http(port, "POST", "/v1/live/retry", {"proposal_id": p["proposal_id"]}, token=DEMO_REVIEWER_TOKEN)
@@ -329,13 +329,13 @@ def main() -> int:
         gate = _neu(tmp)
         _, p = _vorschlag(gate, "cms.publish_page", {"slug": "winter"})
         gate.simuliere_externe_aenderung("alpenblick-hotel", "skiurlaub-tirol", 999)
-        c_r2, _ = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Seite geprüft"})
+        c_r2, _ = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"display_hash": gate.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Seite geprüft"})
         check("R2 kein Default-Ziel skiurlaub-tirol für Werkzeuge ohne Kampagne", c_r2 == 200, f"Freigabe der Seite nach Budget-Änderung: HTTP {c_r2} (vorher 409)")
 
         # R3: hängende Freigabe mit abgelaufenem Ticket wird verworfen, nicht ewig angezeigt
         gate = _neu(tmp)
         _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 115})
-        gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Worker fiel aus"})
+        gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"display_hash": gate.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Worker fiel aus"})
         verworfen = gate.verwerfe_abgelaufene_freigaben(jetzt_ts=__import__("time").time() + 3600)
         haengt_noch = [h["proposal_id"] for h in gate_server.liste_haengende_freigaben(gate)]
         audit_r3 = any(e.get("event") == "approval.expired_unexecuted" for e in gate.lese_audit_log())
@@ -363,7 +363,7 @@ def main() -> int:
 
         gate = _neu(tmp)
         _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 101})
-        _, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Sperr-Test"})
+        _, d = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"display_hash": gate.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Sperr-Test"})
         echt_connect = gate_core.sqlite3.connect
 
         class GesperrteVerbindung:
@@ -386,7 +386,7 @@ def main() -> int:
 
         gate_core.sqlite3.connect = lambda *a, **kw: GesperrteVerbindung(echt_connect(*a, **kw))  # type: ignore[assignment]
         try:
-            gate.fuehre_aus(DEMO_REVIEWER_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
+            gate.fuehre_aus(DEMO_EXECUTOR_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
             fehler_k1 = "keine Ausnahme"
         except Exception as err:  # noqa: BLE001
             fehler_k1 = str(err)
@@ -438,7 +438,7 @@ def main() -> int:
             args = beispiel(schema)
             if "campaign_id" in args:
                 args["campaign_id"] = "skiurlaub-tirol"
-            if tool == "cms.save_draft":
+            if tool in ("cms.save_draft", "qa.mark_draft_links"):  # Fund G: beide nur unter entwurf/
                 args["page"] = "entwurf/wert-a"  # Ziel-Allowlist (20.12.): Entwürfe nur unter entwurf/
             if tool == "reporting.send_client_report":
                 args["empfaenger"] = "marketing@alpenblick-hotel.example"  # Ziel-Allowlist (20.12.): nur hinterlegte Empfänger
@@ -469,7 +469,7 @@ def main() -> int:
         try:
             port = server.server_address[1]
             _, p = _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 104})
-            gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"decision": "approve", "notiz": "Worker fiel aus"})
+            gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, p["proposal_id"], {"display_hash": gate.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "Worker fiel aus"})
             c_ag, _ = http(port, "POST", "/v1/live/discard", {"proposal_id": p["proposal_id"]}, token=DEMO_AGENT_TOKEN)
             c_v, _ = http(port, "POST", "/v1/live/discard", {"proposal_id": p["proposal_id"]}, token=DEMO_REVIEWER_TOKEN)
             _, ov = http(port, "GET", "/v1/live/overview", token=DEMO_REVIEWER_TOKEN)

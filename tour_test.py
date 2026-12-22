@@ -3,7 +3,7 @@
 Läuft mit Playwright (node, require('playwright')) gegen index.html über einen lokalen Server auf einem freien Port.
 Geprüft bei 390 (iPhone 13) und 1440, dazu einmal bei 390 mit prefers-reduced-motion.
 Die Schritte folgen Abbildung 1 (SEQ). Schritt 1 und 2 zeigen auf eine große Karte, nicht auf eine Textzeile.
-Schritt 3 bittet um ein Ja und nutzt dieselbe Karte wie das Cockpit: Datenqualität, Änderung, Diff mit Vorschau, Wirkung, Prüfungen, Verlauf (zu), Empfehlung.
+Schritt 3 bittet um ein Ja und nutzt dieselbe Karte wie das Cockpit: Diff mit Vorschau, Wirkung, Prüfungen, Verlauf (zu), Empfehlung.
 Diff und Prüfungen klappen auf einen Klick auf. Ist die Karte höher als der Streifen, steht ihr Anfang oben und Freigeben ist nach eigenem Scrollen frei erreichbar. Je Zustand (Schritt 1, 2, 3 vor und nach dem Klick, 4 vor und nach dem zweiten Versuch,
 5 mit heiler Kette und nach "Ein Zeichen ändern"):
   das Ziel wird gefunden, seine Bounding-Box liegt ganz zwischen Reiterleiste und Tour-Feld, kein fremdes Element verdeckt es,
@@ -119,12 +119,12 @@ const KARTE = '#card-monatsbericht-nov-alpenblick';
     };
     if (!lesepause) await stillKlick('1');
     out.karten.push({ groesse: name, schritt: 1, ...(await p.evaluate(() => { const z = document.querySelector('.tour-ziel'), x = document.querySelector('#tour .tour-text').innerText, n = peecData.zaehlung;
-      return { ist: z.classList.contains('heute'), hoehe: z.getBoundingClientRect().height, teile: !!z.querySelector('.heute-titel') && !!z.querySelector('.heute-grund') && z.querySelector('.heute-grund').offsetHeight > 0,
-        zahlen: x.includes(`Von ${n.gesamt} Vorschlägen warten nur ${n.brauchen_freigabe} auf dein Ja`) }; })) });
+      return { ist: z.classList.contains('ki-entscheiden'), hoehe: z.getBoundingClientRect().height, teile: z.querySelectorAll('li').length === 3 && [...z.querySelectorAll('li')].every((l) => l.offsetHeight > 0) && z.querySelector('p').innerText.includes(`${n.gesamt} Vorschläge gemacht. ${n.brauchen_freigabe} davon`),
+        zahlen: x.includes(`Von ${n.gesamt} Vorschlägen entscheidest du ${n.brauchen_freigabe},`) }; })) });
     await p.click('[data-tour="weiter"]');
     await pruefe('2'); await pause();
     out.karten.push({ groesse: name, schritt: 2, ...(await p.evaluate(() => { const z = document.querySelector('.tour-ziel');
-      const karte = document.getElementById('card-peec-a31'), teile = [...karte.querySelectorAll('.pk-teile li')].filter((l) => l.offsetHeight > 0);
+      const karte = document.getElementById('card-peec-a31'), teile = [...karte.querySelectorAll('.pk-sum li')].filter((l) => l.checkVisibility());
       return { ist: activeTab === 'offen' && (z === karte || (karte.contains(z) && z === teile[0])), hoehe: z.getBoundingClientRect().height, zahlen: true,
         teile: teile.length === 1 && !!teile[0].querySelector('.pk-chip.ab') && /abgelehnt/.test(teile[0].innerText) && /Preis/.test(teile[0].innerText) && !karte.querySelector('.actions button:not(.tour-still)')?.offsetHeight }; })) });
     await p.click('[data-tour="weiter"]');
@@ -133,8 +133,9 @@ const KARTE = '#card-monatsbericht-nov-alpenblick';
       // Die Tour bittet um ein Ja: dieselbe Karte wie im Cockpit. Erst die Fakten, dann die Empfehlung, Diff mit Vorschau, Verlauf zu, kein Schalter
       const vorher = await p.evaluate(() => { const z = document.querySelector('.tour-ziel');
         const zeilen = [...z.querySelectorAll('.fact-row, .fact-details > .fact-summary')].filter((e) => e.offsetHeight > 0 && e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }));
-        const kern = z.querySelector('.kern-warn'), kd = alleFreigabeKarten().find((k) => k.id === 'monatsbericht-nov-alpenblick').daten_check;
-        const kernOk = !!kern && kern.checkVisibility() && kern.innerText.includes(kd.anzeige) && kern.innerText.includes(kd.grund);
+        // Der Satz oben nennt dieselbe Zahl wie der Diff
+        const satz = z.querySelector('.card-satz'), zahl = '5.013';
+        const kernOk = !!satz && satz.checkVisibility() && satz.innerText.includes(zahl) && alleFreigabeKarten().find((k) => k.id === 'monatsbericht-nov-alpenblick').diff.hinzugefuegt[0].includes(zahl);
         const alles = z.querySelector('.karte-alles'), allesZu = !!alles && !alles.open && alles.innerText.includes('Verlauf');
         const hoch = (sel) => { const e = z.querySelector(sel); return !!e && e.offsetHeight > 0; };
         const k = alleFreigabeKarten().find((k) => k.id === 'monatsbericht-nov-alpenblick'), vor = z.querySelector('.diff-vorschau');
@@ -162,7 +163,7 @@ const KARTE = '#card-monatsbericht-nov-alpenblick';
       out.belege.push({ groesse: name, vorher, zeile, knopf });
       if (!lesepause) { await stillKlick('3'); out.still[out.still.length - 1].auflage_weg = await p.evaluate(() => { const e = document.querySelector('.tour-ziel .tools-row'); return !e || e.offsetHeight === 0; }); }
     }
-    await p.click('.tour-klick');
+    await p.fill('#note-monatsbericht-nov-alpenblick', 'Zahlen geprüft, Versand ok'); await p.click('.tour-klick');
     await pruefe('3 nach Klick', KARTE + ' .tour-beleg');
     const belegHash = await p.evaluate(() => ({ hash: tour.hash, gezeigt: document.querySelector('.tour-beleg').innerText }));
     await p.click('[data-tour="weiter"]');
@@ -212,11 +213,11 @@ const KARTE = '#card-monatsbericht-nov-alpenblick';
     await p.click('[data-tour="ende-aktion"]'); await sauber('Schluss-Aktion', 'offen');
     // Zweiter Weg: mitten in der Tour beenden, nach dem eigenen Klick
     await p.click('.tab[data-tab="uebersicht"]'); await p.click('[data-tour-start]'); await ruhe();
-    await p.click('[data-tour="weiter"]'); await p.click('[data-tour="weiter"]'); await ruhe(); await p.click('.tour-klick'); await ruhe();
+    await p.click('[data-tour="weiter"]'); await p.click('[data-tour="weiter"]'); await ruhe(); await p.fill('#note-monatsbericht-nov-alpenblick', 'Zahlen geprüft, Versand ok'); await p.click('.tour-klick'); await ruhe();
     await p.click('[data-tour="beenden"]'); await sauber('Tour beenden', 'uebersicht');
     // Dritter Weg: Esc im letzten Schritt, mit geänderter Kette
     await p.click('[data-tour-start]'); await ruhe();
-    await p.click('[data-tour="weiter"]'); await p.click('[data-tour="weiter"]'); await ruhe(); await p.click('.tour-klick'); await ruhe();
+    await p.click('[data-tour="weiter"]'); await p.click('[data-tour="weiter"]'); await ruhe(); await p.fill('#note-monatsbericht-nov-alpenblick', 'Zahlen geprüft, Versand ok'); await p.click('.tour-klick'); await ruhe();
     await p.click('[data-tour="weiter"]'); await p.click('[data-tour="replay"]'); await p.click('[data-tour="weiter"]'); await ruhe(); await ketteFertig();
     await p.click('[data-kette="aendern"]'); await p.waitForTimeout(60); await ketteFertig();
     await p.keyboard.press('Escape'); await sauber('Esc', 'uebersicht');
@@ -285,8 +286,8 @@ def pruefe_tour() -> dict:
     for b in d["belege"]:
         v = b["vorher"]
         f = v["faktoren"]
-        wirkung = ("Lässt sich nicht zurücknehmen." if f["unumkehrbar"] else "Lässt sich zurücknehmen.") + " " + ("Sichtbar für Kunden oder öffentlich." if f["oeffentlich_oder_kunde"] else "Bleibt intern.")
-        # Kartenmuster 20.12.: Datenlücke steht als Kern oben, Befund und Verlauf liegen unter "Alles ansehen"
+        wirkung = ("Lässt sich nicht zurücknehmen." if f["unumkehrbar"] else "Lässt sich zurücknehmen.") + " " + ("Nach außen sichtbar." if f["oeffentlich_oder_kunde"] else "Bleibt intern.")
+        # Kartenmuster 20.12.: die Zahl steht im Satz oben, Befund und Verlauf liegen unter "Alles ansehen"
         gut = (v["sichtbar"] == ["Diff", "Wirkung", "Prüfungen", "Empfehlung"] and v["kern"] and v["alles_zu"] and v["vorschau"] and v["diff_zu"] and v["verlauf_zu"] and not v["schalter"]
                and wirkung in v["wirkung"] and b["zeile"]
                and f"dass {v['gruen']} Prüfungen grün sind" in v["text"])
@@ -299,7 +300,7 @@ def pruefe_tour() -> dict:
           and len(d["aufraeumen"]) == 9 and not unsauber and not d["fehler"])
     grund = (f"{len(s)} Zustände geprüft (8 je Größe, 390, 1440, 390 ohne Bewegung), nicht ganz sichtbar oder verdeckt: {schlecht}, "
              f"Freigeben nach eigenem Scrollen nicht frei im Streifen: {klick_fehlt}, Ergebnis nicht an der Karte: {ohne_ergebnis}, Trenner im Text: {trenner}, "
-             f"nicht zwei Sätze, Fachwort, Leiste oder Frage falsch: {text_schlecht}, Kette falsch gerechnet oder gezeigt: {kette_schlecht}, Schritt 1 oder 2 nicht auf der großen Karte: {karte_schlecht}, Karte in Schritt 3 nicht nach Konzept (Datenlücke als Kern, Diff-Vorschau, Wirkung, Prüfungen, Empfehlung, Befund und Verlauf unter Alles ansehen, Diff und Prüfungen aufklappbar): {belege_schlecht}, "
+             f"nicht zwei Sätze, Fachwort, Leiste oder Frage falsch: {text_schlecht}, Kette falsch gerechnet oder gezeigt: {kette_schlecht}, Schritt 1 oder 2 nicht auf der großen Karte: {karte_schlecht}, Karte in Schritt 3 nicht nach Konzept (Zahl im Satz oben, Diff-Vorschau, Wirkung, Prüfungen, Empfehlung, Befund und Verlauf unter Alles ansehen, Diff und Prüfungen aufklappbar): {belege_schlecht}, "
              f"toter oder zweiter werbender Knopf im Ziel: {tote}, ruhig gestellter Knopf tut doch etwas: {still_schlecht}, Textzeile unter der Rahmenkante: {angeschnitten}, Textzeile halb unter der Reiterleiste: {halb}, Sekundenzahl in Knopf oder Tour: {sekunden}, "
              f"Ticket ohne 5 Minuten: {ticket}, Einladung in Schritt 5 fehlt: {einladung}, "
              f"Schluss mit Fehler: {schluss_schlecht}, nicht aufgeräumt ({len(d['aufraeumen'])} Wege): {unsauber}, JS-Fehler: {d['fehler']}")

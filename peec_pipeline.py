@@ -28,9 +28,10 @@ EINORDNUNG_HINWEIS = (
 )
 PRUEFUNG_DE = {"page.render_without_javascript": "Inhalt ohne JavaScript"}
 KONTROLLE_HINWEIS = (
-    "Eine Kontrolle fehlt. Wie oft die anderen Marken vorher und nachher genannt wurden, steht im Peec-Export nur "
-    "für die ganze Woche, nicht je Tag. Ob alle Marken gestiegen sind, lässt sich darum nicht prüfen."
+    "Die Zahlen der anderen Apps gelten für die ganze Woche. "
+    "Ob in den letzten Tagen alle öfter genannt wurden, zeigt diese Messung nicht."
 )
+FRAGEN_GEZEIGT = 4  # so viele der 20 eigenen Fragen zeigt der Bericht, die am häufigsten gelesenen
 GRAFIK_HINWEIS = (
     "Die Balkenhöhe ist der Anteil der Antworten mit Nennung, nicht die Rohzahl. Am 07.11. lief jede Frage dreimal, "
     "darum ist der Nenner dort größer. Der 08.11. ist Übergangstag: Er zählt ganz zu vorher, auch nach 13:41."
@@ -79,7 +80,7 @@ def baue_nachpruefung(report: dict[str, Any], readiness: dict[str, Any]) -> dict
         "stichtag": {**report["stichtag"], "quelle": _q(rd, "stichtag")},
         "je_tag": [{**t, "quelle": _q(rd, f"je_tag[{i}]")} for i, t in enumerate(report["je_tag"])],
         "vorher": {**vn["vorher"], "quelle": _q(rd, "vorher_nachher.vorher")},
-        # Lesertest (Tomi): das Vorher-Fenster enthält den Stichtag. Sauberes Vorher nur aus Tagen vor dem Stichtag-Tag.
+        # Lesertest: das Vorher-Fenster enthält den Stichtag. Sauberes Vorher nur aus Tagen vor dem Stichtag-Tag.
         "vorher_ohne_uebergang": {
             "tage": ", ".join(t["tag"] for t in report["je_tag"] if t["datum"] < stichtag.date().isoformat()),
             "genannt": sum(t["genannt"] for t in report["je_tag"] if t["datum"] < stichtag.date().isoformat()),
@@ -96,6 +97,13 @@ def baue_nachpruefung(report: dict[str, Any], readiness: dict[str, Any]) -> dict
             "nenner": gl["nenner"],
             "satz": gl["satz"],
             "quelle": _q(rd, "gelesen_aber_nicht_genannt"),
+        },
+        # Auswahl nach fester Regel: am häufigsten gelesen, bei Gleichstand seltener genannt, dann seltener zitiert
+        "fragen": {
+            "gesamt": len(report["unsere20_fragen"]["zeilen"]),
+            "zeilen": sorted(report["unsere20_fragen"]["zeilen"],
+                             key=lambda f: (-f["gelesen"], f["genannt"], f["zitiert"]))[:FRAGEN_GEZEIGT],
+            "quelle": _q(rd, "unsere20_fragen"),
         },
         "mit_namen_in_der_frage": {**report["mit_namen_in_der_frage"], "quelle": _q(rd, "mit_namen_in_der_frage")},
         "marken_anteil": [{**m, "quelle": _q(rd, f"marken_anteil[{i}]")} for i, m in enumerate(report["marken_anteil"])],
@@ -154,7 +162,7 @@ def baue_peec_daten(client=None) -> dict[str, Any]:
             b = detail["brief"]
             brief = {**b, "texte_geprueft": pruefe_brief_texte(b), "quelle": detail.get("_datei", "Peec-MCP live: get_action")}
         elif a["type"] == "CONTENT_BRIEF":
-            brief = {"fehlt": True, "hinweis": "Peecs Brief zu dieser Aktion liegt nicht vor."}
+            brief = {"fehlt": True}
         vorschlaege.append(mappe_aktion(a, quelle=quelle, teilvorschlaege=teil, brief=brief, erlaubte_fragen=fragen))
 
     rang = {w: i for i, w in enumerate(WIRKUNG_REIHENFOLGE)}

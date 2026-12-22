@@ -17,31 +17,74 @@ import time
 from typing import Any
 
 
-def _normalisiere_wert(wert: Any) -> Any:
-    """Prüft und normalisiert Werte strikt gegen Typ-Tricks (z. B. bool vs. int, NaN/Infinity)."""
-    if wert is None:
-        return None
+# Lücke 2 (21.12.): RFC 8785 (JCS) ohne neue Abhängigkeit. Auf dieser Teilmenge ergibt json.dumps mit sort_keys und
+# kompakten Trennern dasselbe wie JCS: str, int im sicheren Bereich, bool, null, Listen, Objekte mit str-Schlüsseln.
+# Keine floats (JCS formatiert Zahlen nach ECMAScript, Python nicht). Schlüssel nur aus der BMP: dort ist die Sortierung
+# nach Codepunkten gleich der nach UTF-16-Einheiten, die JCS verlangt. Keine einzelnen Surrogate (kein gültiges UTF-8).
+JCS_MAX_INT = 2**53 - 1
+
+
+def _hat_einzelnes_surrogat(text: str) -> bool:
+    return any(0xD800 <= ord(z) <= 0xDFFF for z in text)
+
+
+def pruefe_jcs_teilmenge(wert: Any, pfad: str = "$") -> None:
+    """Wirft ValueError, wenn der Wert außerhalb der Teilmenge liegt, auf der json.dumps gleich JCS ist."""
+    if wert is None or isinstance(wert, bool):
+        return
+    if isinstance(wert, int):
+        if not -JCS_MAX_INT <= wert <= JCS_MAX_INT:
+            raise ValueError(f"{pfad}: Ganzzahl außerhalb von ±(2^53 - 1).")
+        return
+    if isinstance(wert, float):
+        raise ValueError(f"{pfad}: Kommazahlen sind in kanonischen Freigabe-Daten verboten (auch NaN und Infinity).")
+    if isinstance(wert, str):
+        if _hat_einzelnes_surrogat(wert):
+            raise ValueError(f"{pfad}: Text mit einzelnem Surrogat.")
+        return
+    if type(wert) is list:
+        for i, el in enumerate(wert):
+            pruefe_jcs_teilmenge(el, f"{pfad}[{i}]")
+        return
+    if type(wert) is dict:
+        for k, v in wert.items():
+            if not isinstance(k, str):
+                raise ValueError(f"{pfad}: Schlüssel muss Text sein, nicht {type(k).__name__}.")
+            if _hat_einzelnes_surrogat(k) or any(ord(z) > 0xFFFF for z in k):
+                raise ValueError(f"{pfad}: Schlüssel nur aus Zeichen der BMP (Sortierung wie RFC 8785).")
+            pruefe_jcs_teilmenge(v, f"{pfad}.{k}")
+        return
+    raise ValueError(f"{pfad}: Nicht unterstützter Datentyp für Kanonisierung: {type(wert).__name__}")
+
+
+def kanonisches_json(daten: Any) -> str:
+    """RFC 8785 (JCS) für die Teilmenge aus pruefe_jcs_teilmenge. Alles andere wirft ValueError."""
+    pruefe_jcs_teilmenge(daten)
+    return json.dumps(daten, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+
+def _typ_markierter_wert(wert: Any) -> Any:
+    """Nur für das Audit-Log: markiert bool, int und float, damit 1, 1.0 und true verschieden hashen."""
     if isinstance(wert, bool):
         return {"__t__": "bool", "v": wert}
     if isinstance(wert, int):
         return {"__t__": "int", "v": wert}
     if isinstance(wert, float):
         if math.isnan(wert) or math.isinf(wert):
-            raise ValueError("NaN oder Infinity sind in kanonischen Freigabe-Daten verboten.")
+            raise ValueError("NaN oder Infinity sind im Audit-Log verboten.")
         return {"__t__": "float", "v": wert}
-    if isinstance(wert, str):
-        return wert
     if isinstance(wert, list):
-        return [_normalisiere_wert(el) for el in wert]
+        return [_typ_markierter_wert(el) for el in wert]
     if isinstance(wert, dict):
-        return {str(k): _normalisiere_wert(v) for k, v in sorted(wert.items(), key=lambda kv: str(kv[0]))}
-    raise ValueError(f"Nicht unterstützter Datentyp für Kanonisierung: {type(wert).__name__}")
+        return {str(k): _typ_markierter_wert(v) for k, v in wert.items()}
+    if wert is None or isinstance(wert, str):
+        return wert
+    raise ValueError(f"Nicht unterstützter Datentyp im Audit-Log: {type(wert).__name__}")
 
 
-def kanonisches_json(daten: Any) -> str:
-    """Erzeugt deterministisches, sortiertes JSON ohne Leerzeichen (im Geist von RFC 8785)."""
-    normalisiert = _normalisiere_wert(daten)
-    return json.dumps(normalisiert, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+def audit_json(daten: Any) -> str:
+    """Kanonische Form für Audit-Einträge. Die dürfen Kommazahlen enthalten (etwa aenderung_pct), darum nicht JCS."""
+    return json.dumps(_typ_markierter_wert(daten), sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
 def erzeuge_sha256_hash(daten: Any) -> str:
@@ -84,6 +127,7 @@ def signiere_ticket(
     ziel_zustand_vorher: dict[str, Any],
     freigegeben_von: str,
     idempotency_key: str,
+    display_hash: str,
     secret: str,
     gueltig_sekunden: int = 300,
     jetzt_ts: float | None = None,
@@ -99,6 +143,7 @@ def signiere_ticket(
         "state_witness_hash": erzeuge_state_witness(ziel_zustand_vorher),
         "freigegeben_von": freigegeben_von,
         "idempotency_key": idempotency_key,
+        "display_hash": display_hash,  # Lücke 4: welche Karte der Reviewer freigegeben hat, unter dem Siegel
         "policy_version": policy_version,
         "approved_at": start_ts,
         "ticket_expires_at": start_ts + int(gueltig_sekunden),
@@ -144,6 +189,7 @@ def pruefe_ticket(
         "state_witness_hash",
         "freigegeben_von",
         "idempotency_key",
+        "display_hash",
         "policy_version",
         "approved_at",
         "ticket_expires_at",

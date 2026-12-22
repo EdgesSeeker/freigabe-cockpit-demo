@@ -1,7 +1,8 @@
 """Dünner lokaler HTTP-Server rund um FreigabeGate (100 % Python-Standardbibliothek).
 
 Start lokal ohne pip install:
-    python gate_server.py
+    GATE_DEMO=1 python gate_server.py
+    (ohne GATE_DEMO=1 nur mit eigenen Schlüsseln, siehe main)
 
 Endpunkte:
     (Alle Routen, auch GET, verlangen einen Loopback-Host und keinen fremden Origin.)
@@ -17,7 +18,7 @@ Endpunkte:
     GET  /v1/proposals/<proposal_id>/status     (AGENT_TOKEN oder REVIEWER_TOKEN, nie ein Ticket)
     POST /v1/proposals
     POST /v1/proposals/<proposal_id>/decide
-    POST /v1/execute                            (nur REVIEWER_TOKEN)
+    POST /v1/execute                            (nur EXECUTOR_TOKEN: wer freigibt, führt nicht selbst aus)
     POST /v1/reconcile                          (nur REVIEWER_TOKEN: Lese-Abgleich eines OUTCOME_UNKNOWN)
     POST /v1/resolve                            (nur REVIEWER_TOKEN: Mensch klärt ESCALATED_MANUAL, mit Begründung)
 
@@ -44,13 +45,21 @@ from typing import Any, Iterator
 from urllib.parse import urlsplit
 
 
-from rules import baue_karte
-from gate_core import DEMO_AGENT_TOKEN, DEMO_HMAC_SECRET, DEMO_REVIEWER_TOKEN, MAX_OFFENE_VORSCHLAEGE, FreigabeGate
+from rules import baue_karte, berechne_display_hash, trockenlauf_anzeige
+from gate_core import (
+    DEMO_AGENT_TOKEN,
+    DEMO_AUDIT_SECRET,
+    DEMO_EXECUTOR_TOKEN,
+    DEMO_HMAC_SECRET,
+    DEMO_REVIEWER_TOKEN,
+    MAX_OFFENE_VORSCHLAEGE,
+    FreigabeGate,
+)
 
 # Nie über HTTP_PROXY: Tokens und Tickets bleiben auf Loopback (Senior-Review W1)
 _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-DECIDE_PATTERN = re.compile(r"^/v1/proposals/([a-zA-Z0-9_-]+)/decide$")
+DECIDE_PATTERN = re.compile(r"^/v1/proposals/([a-zA-Z0-9_-]{1,64})/decide$")
 SCHRIFT_ORDNER = Path(__file__).resolve().parent / "fonts"
 SCHRIFTEN = frozenset({
     "instrument-serif-latin-400-normal.woff2",
@@ -131,9 +140,13 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
             """
             SELECT proposal_id, vorschlag_id, mandant_id, agent_id, tool_name, args_json, risiko_json,
                    stufe, validate_only_json, created_at, proposal_expires_at
-            FROM proposals
-            WHERE status = 'PENDING_APPROVAL' AND proposal_expires_at >= ?
-            ORDER BY created_at ASC, proposal_id ASC
+            FROM (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY agent_id ORDER BY created_at ASC, proposal_id ASC) AS platz_im_agenten
+                FROM proposals
+                WHERE status = 'PENDING_APPROVAL' AND proposal_expires_at >= ?
+            )
+            -- Lücke 1 (21.12.): reihum zwischen Agenten, innerhalb eines Agenten der Reihe nach
+            ORDER BY platz_im_agenten ASC, created_at ASC, proposal_id ASC
             LIMIT ?
             """,
             (jetzt, MAX_OFFENE_PROPOSALS * max(1, len(gate.erlaubte_mandanten))),  # Liste fasst jede volle Warteschlange
@@ -149,6 +162,10 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
             "args": json.loads(r["args_json"]),
             # Karte nur aus Gate-Daten (20.12.): feste Reihenfolge aus dem Werkzeug-Schema, Ziel und Wirkung zuerst
             "karte": baue_karte(r["tool_name"], json.loads(r["args_json"])),
+            # Lücke 4 (21.12.): die Oberfläche schickt ihn beim Freigeben mit, das Gate vergleicht
+            "display_hash": berechne_display_hash(r["mandant_id"], r["tool_name"], json.loads(r["args_json"]),
+                                                  json.loads(r["validate_only_json"])),
+            "trockenlauf_anzeige": trockenlauf_anzeige(json.loads(r["validate_only_json"])),
             "stufe": int(r["stufe"]),
             "risiko": json.loads(r["risiko_json"]),
             "validate_only": json.loads(r["validate_only_json"]),
@@ -330,7 +347,8 @@ def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> Non
             text, farbe = "Abgelehnt  Vorschlag dauerhaft gesperrt", "2"
         else:
             grund = (payload.get("entscheidung") or {}).get("grund") or (payload.get("ausfuehrung") or {}).get("grund") or payload.get("grund", "")
-            text, farbe = f"Nicht ausgeführt  {grund}", "31"
+            unklar = (payload.get("ausfuehrung") or {}).get("error") == "outcome_unknown"
+            text, farbe = f"{'Ausgang unklar' if unklar else 'Nicht ausgeführt'}  {grund}", "31"
     elif pfad == "/v1/execute":
         return  # der Worker-Aufruf steckt schon in der Zeile von /v1/live/decide
     else:
@@ -352,7 +370,7 @@ def _baue_live_html(nonce: str = "") -> str:
     @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/inter-tight-latin-400-normal.woff2) format("woff2"); }
     @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 600 700; font-display: swap; src: url(/fonts/inter-tight-latin-600-normal.woff2) format("woff2"); }
     /* Eine Schrift, ein Blau, viel Luft */
-    :root { color-scheme: light; --bg:#F7F8FA; --card:#FFFFFF; --line:#E3E7ED; --ink:#141A24; --ink2:#4A5463; --mute:#7A8494;
+    :root { color-scheme: light; --bg:#F7F8FA; --card:#FFFFFF; --line:#E3E7ED; --ink:#141A24; --ink2:#4A5463; --mute:#5F6A79;
       --blau:#173456; --blau-h:#0F2742; --tint:#EDF1F6;
       --ok:#2F6B47; --err:#9E2B25; --err-bg:#FBEFED;
       --sans:"Inter Tight", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -362,8 +380,7 @@ def _baue_live_html(nonce: str = "") -> str:
     header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
     h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; color: var(--ink); }
     h2 { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin: 32px 0 10px; }
-    .eyebrow { display: none; }
-    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 12px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(20,26,36,.04); }
     .card h2 { margin-top: 0; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .between { justify-content: space-between; }
@@ -374,8 +391,8 @@ def _baue_live_html(nonce: str = "") -> str:
     button { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; background: #fff; color: var(--ink2); transition: background .15s, border-color .15s, color .15s; }
     button:hover:not(:disabled) { border-color: var(--ink2); }
     button:disabled { opacity: .5; cursor: progress; }
-    .btn-primary, .btn-approve { background: var(--tint); color: var(--blau); border-color: #C9D4E2; }
-    .btn-primary:hover:not(:disabled), .btn-approve:hover:not(:disabled) { background: var(--blau); color: #fff; border-color: var(--blau); }
+    .btn-primary, .btn-approve { background: var(--blau); color: #fff; border-color: var(--blau); }
+    .btn-primary:hover:not(:disabled), .btn-approve:hover:not(:disabled) { background: var(--blau-h); color: #fff; border-color: var(--blau-h); }
     .btn-reject { color: var(--err); }
     .btn-ghost { }
     .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--tint); color: var(--blau); }
@@ -395,10 +412,11 @@ def _baue_live_html(nonce: str = "") -> str:
     .felder dt:first-of-type + dd { font-weight: 600; }
     .diff .alt { color: var(--mute); text-decoration: line-through; font-variant-numeric: tabular-nums; }
     .diff .neu { font-size: 28px; font-weight: 700; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
-    .banner { padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-weight: 600; display: none; border: 1px solid var(--line); background: var(--card); }
-    .banner.ok { display: block; color: var(--ok); border-left: 4px solid var(--ok); animation: blitz .9s ease; }
-    .banner.err { display: block; color: var(--err); border-left: 4px solid var(--err); animation: blitz .9s ease; }
-    .banner.info { display: block; color: var(--ink2); border-left: 4px solid var(--mute); }
+    /* Klebt oben, damit die Rückmeldung auch bei einer Karte weiter unten zu sehen ist */
+    .banner { position: sticky; top: 12px; z-index: 5; padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-weight: 600; display: none; border: 1px solid var(--line); background: var(--card); }
+    .banner.ok { display: block; color: var(--ok); border-color: currentColor; background: #EEF5F0; animation: blitz .9s ease; }
+    .banner.err { display: block; color: var(--err); border-color: currentColor; background: var(--err-bg); animation: blitz .9s ease; }
+    .banner.info { display: block; color: var(--ink2); }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     th { text-align: left; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); padding: 0 0 8px; border-bottom: 1px solid var(--line); }
@@ -407,6 +425,7 @@ def _baue_live_html(nonce: str = "") -> str:
     td.r, th.r { text-align: right; }
     td.wert { font-weight: 600; font-size: 15px !important; }
     td .tag { font-weight: 600; }
+    .demo-marke { display: inline-block; padding: 0 7px; border: 1px dashed currentColor; border-radius: 6px; font-size: 14px; font-weight: 400; color: #475569; white-space: nowrap; }
     footer { margin-top: 40px; font-size: 13px; color: var(--mute); }
     tr.frisch td { animation: frisch 2.4s ease; }
     .karte-neu { animation: rein .45s ease, frischkarte 2.4s ease; }
@@ -427,7 +446,6 @@ def _baue_live_html(nonce: str = "") -> str:
 <main>
   <header>
     <div>
-      <div class="eyebrow">Lokal auf 127.0.0.1</div>
       <h1>Freigabe-Gate</h1>
       <div class="muted">Lokal auf 127.0.0.1. Vorschläge prüfen, begründet freigeben, einmal ausführen.</div>
     </div>
@@ -473,13 +491,19 @@ def _baue_live_html(nonce: str = "") -> str:
   let timerId = null;
   const notizen = new Map();
   const beschaeftigt = new Set();
-  const STATUS_TEXT = { EXECUTED: "Ausgeführt", REJECTED: "Abgelehnt", EXPIRED: "Abgelaufen", APPROVED: "Freigegeben", PENDING: "Wartet" };
+  const STATUS_TEXT = { EXECUTED: "Ausgeführt", REJECTED: "Abgelehnt", EXPIRED: "Abgelaufen", APPROVED: "Freigegeben",
+    AUTO_APPROVED: "Routine", EXECUTING: "Läuft", OUTCOME_UNKNOWN: "Ausgang unklar", FAILED_DEFINITE: "Fehlgeschlagen",
+    RECONCILED_OK: "Ausgeführt, geprüft", RECONCILED_NOT_EXECUTED: "Nicht ausgeführt, geprüft", ESCALATED_MANUAL: "Mensch klärt" };
   const bekannteBudgets = new Map();
   const bekannteEntscheidungen = new Set();
   let ersterLauf = true;
 
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+
+  // Die Mandanten der Demo sind erfunden, das steht an jeder Stelle, an der ihr Name steht
+  const ERFUNDEN = new Set(["alpenblick-hotel", "bergwerk-sport"]);
+  const marke = (m) => (ERFUNDEN.has(m) ? ' <span class="demo-marke" title="Erfundener Demo-Mandant, erfundene Zahlen">Demo</span>' : "");
 
   function zeigeBanner(text, art) {
     const el = $("banner");
@@ -511,15 +535,17 @@ def _baue_live_html(nonce: str = "") -> str:
     const card = document.createElement("div");
     card.className = ersterLauf ? "card" : "card karte-neu";
     card.dataset.proposalId = p.proposal_id;
-    const vo = p.validate_only || {};
-    const diffHtml = (vo.alt_budget_eur !== undefined && vo.neu_budget_eur !== undefined)
-      ? `<span class="mono">${esc(p.args?.campaign_id || "")}</span><span class="alt">${esc(vo.alt_budget_eur)} EUR</span><span aria-hidden="true">&rarr;</span><span class="neu">${esc(vo.neu_budget_eur)} EUR</span><span class="muted num">${Number(vo.aenderung_pct) > 0 ? "+" : ""}${esc(Number(vo.aenderung_pct).toLocaleString("de-DE"))} %</span>`
+    card.dataset.displayHash = p.display_hash || "";  // Hash genau dieser gezeichneten Karte
+    // Nur was im display_hash steckt: alt, neu und die Änderung als fertiger Text vom Gate
+    const vo = p.trockenlauf_anzeige;
+    const diffHtml = vo
+      ? `<span class="mono">${esc(p.args?.campaign_id || "")}</span><span class="alt">${esc(vo.alt_budget_eur)} EUR</span><span aria-hidden="true">&rarr;</span><span class="neu">${esc(vo.neu_budget_eur)} EUR</span><span class="muted num">${esc(vo.aenderung_text)}</span>`
       : null;
     const felderHtml = (p.karte || []).map((f) => `<dt>${esc(f.label)}</dt><dd>${esc(f.wert)}</dd>`).join("");
 
     card.innerHTML = `
       <div class="row between">
-        <div><strong>${esc(p.mandant_id)}</strong> <span class="muted">schlägt vor:</span> <span class="mono">${esc(p.tool_name)}</span></div>
+        <div><strong>${esc(p.mandant_id)}</strong>${marke(p.mandant_id)} <span class="muted">schlägt vor:</span> <span class="mono">${esc(p.tool_name)}</span></div>
         <span class="pill pill-warn puls">Wartet auf dich, Stufe ${esc(p.stufe)}</span>
       </div>
       ${diffHtml ? `<div class="diff">${diffHtml}</div>` : `<dl class="felder">${felderHtml}</dl>`}
@@ -567,7 +593,7 @@ def _baue_live_html(nonce: str = "") -> str:
       const wert = `${s.daily_budget_eur} ${s.currency || "EUR"}`;
       const frisch = !ersterLauf && bekannteBudgets.has(key) && bekannteBudgets.get(key) !== wert;
       bekannteBudgets.set(key, wert);
-      return `<tr class="${frisch ? "frisch" : ""}"><td><span class="tag">${esc(t.mandant_id)}</span><br><span class="mono muted">${esc(s.campaign_id || t.resource_key)}</span></td><td class="r wert num">${esc(wert)}</td></tr>`;
+      return `<tr class="${frisch ? "frisch" : ""}"><td><span class="tag">${esc(t.mandant_id)}</span>${marke(t.mandant_id)}<br><span class="mono muted">${esc(s.campaign_id || t.resource_key)}</span></td><td class="r wert num">${esc(wert)}</td></tr>`;
     }).join("") || '<tr><td colspan="2" class="muted">Keine Einträge.</td></tr>';
   }
 
@@ -588,8 +614,8 @@ def _baue_live_html(nonce: str = "") -> str:
     items.forEach((h) => {
       const card = document.createElement("div");
       card.className = "card";
-      card.style.borderLeft = "4px solid var(--err)";
-      card.innerHTML = `<div class="row between"><div><strong>${esc(h.mandant_id)}</strong> <span class="muted">freigegeben, aber nicht ausgeführt</span></div><span class="pill pill-err">Hängt</span></div>
+      card.style.borderColor = "var(--err)";
+      card.innerHTML = `<div class="row between"><div><strong>${esc(h.mandant_id)}</strong>${marke(h.mandant_id)} <span class="muted">freigegeben, aber nicht ausgeführt</span></div><span class="pill pill-err">Hängt</span></div>
         <div class="muted" style="margin:8px 0 12px">Vorschlag ${esc(h.proposal_id)}. Der Worker hat das Ziel nicht erreicht.</div>
         <div class="row"><button type="button" class="btn-approve" data-h="retry">Erneut ausführen</button><button type="button" class="btn-reject" data-h="discard">Verwerfen</button></div>`;
       const b = card.querySelector('[data-h="retry"]');
@@ -656,7 +682,7 @@ def _baue_live_html(nonce: str = "") -> str:
     try {
       const { status, daten } = await api("/v1/live/decide", {
         method: "POST",
-        body: JSON.stringify({ proposal_id: proposalId, decision, notiz }),
+        body: JSON.stringify({ proposal_id: proposalId, decision, notiz, display_hash: card.dataset.displayHash }),
       });
       if (status === 200 && daten.ausgefuehrt) {
         const neu = daten.ausfuehrung?.neuer_zustand?.daily_budget_eur;
@@ -670,7 +696,8 @@ def _baue_live_html(nonce: str = "") -> str:
         zeigeBanner(`Abgelehnt. Derselbe Vorschlag ist ab jetzt gesperrt.`, "info");
       } else {
         const grund = daten.entscheidung?.grund || daten.ausfuehrung?.grund || daten.grund || `HTTP ${status}`;
-        zeigeBanner(`Nicht ausgeführt: ${grund}`, false);
+        const unklar = daten.ausfuehrung?.error === "outcome_unknown";
+        zeigeBanner(`${unklar ? "Ausgang unklar" : "Nicht ausgeführt"}: ${grund}`, false);
         // Senior-Review W6: Karte bleibt bedienbar, solange der Vorschlag noch offen gelistet ist
         buttons.forEach((b) => { b.disabled = false; });
         btn.textContent = alterText;
@@ -735,6 +762,8 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
     """Erstellt einen ThreadingHTTPServer, der direkt mit dem übergebenen FreigabeGate spricht."""
 
     class GateHandler(BaseHTTPRequestHandler):
+        # Fund G (21.12.): Zeitlimit je Verbindung. Eine Anfrage, die weniger Bytes schickt als angekündigt, hält keinen Thread fest.
+        timeout = 10
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             # Ruhige Ausgabe bei automatisierten Durchlaeufen
             if os.environ.get("GATE_VERBOSE") == "1":
@@ -776,10 +805,17 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 return None, "Request-Body überschreitet die zulässige Größe."
             if laenge == 0:
                 return {}, None
-            raw = self.rfile.read(laenge)
+            try:
+                raw = self.rfile.read(laenge)
+            except (TimeoutError, OSError):
+                self.close_connection = True
+                return None, "Request-Body kam nicht vollständig (Zeitlimit)."
+            if len(raw) != laenge:
+                return None, "Request-Body kürzer als Content-Length."
             try:
                 daten = json.loads(raw.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
+                json.dumps(daten, ensure_ascii=False).encode("utf-8")  # halbe Surrogate lassen sich nicht speichern
+            except (ValueError, RecursionError):
                 return None, "Ungültiges JSON im Request-Body."
             if not isinstance(daten, dict):
                 return None, "Request-Body muss ein JSON-Objekt sein."
@@ -846,7 +882,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     event_prefix="live.overview",
                     pfad=pfad,
                     erlaubte_rollen=("reviewer",),
-                    grund="Live-Uebersicht erfordert ein gültiges Reviewer-Token.",
+                    grund="Live-Übersicht erfordert ein gültiges Reviewer-Token.",
                 ):
                     return
                 gate.verwerfe_abgelaufene_freigaben()
@@ -887,6 +923,11 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     self._sende_json(404, {"error": "not_found", "grund": f"Proposal '{proposal_id}' nicht gefunden."})
                     return
                 self._sende_json(200, status)
+                return
+            if pfad == "/v1/not-aus":
+                if self._rolle_oder_abweisen(event_prefix="not_aus.status", pfad=pfad, erlaubte_rollen=("reviewer", "executor", "agent"),
+                                             grund="Not-Aus-Status nur mit gültigem Token."):
+                    self._sende_json(200, gate.not_aus_status())
                 return
             if pfad == "/health":
                 self._sende_json(200, {"status": "ok", "service": "freigabe-gate"})
@@ -1002,7 +1043,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     return
                 ticket, final_args = gefunden
                 exec_code, exec_res = worker_fuehre_ticket_aus(
-                    server_port=int(self.server.server_address[1]), token=token or "", ticket=ticket, final_args=final_args
+                    server_port=int(self.server.server_address[1]), token=gate.executor_token, ticket=ticket, final_args=final_args
                 )
                 gate._log_audit(
                     event="live.retry",
@@ -1043,7 +1084,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 server_port = int(self.server.server_address[1])
                 exec_code, exec_res = worker_fuehre_ticket_aus(
                     server_port=server_port,
-                    token=token or "",
+                    token=gate.executor_token,  # Lücke 3: der Worker hat ein eigenes Token, nicht das des Reviewers
                     ticket=decide_res["ticket"],
                     final_args=decide_res["final_args"],
                 )
@@ -1099,6 +1140,20 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 self._sende_json(code, res)
                 return
 
+            # Not-Aus (21.12.): nur Reviewer, mit Grund. Der MCP-Proxy hält nur das Agent-Token und bietet ihn nicht an.
+            if pfad == "/v1/not-aus":
+                aktion = str(daten.get("aktion", "")).strip().lower()
+                if aktion not in ("ausloesen", "aufheben"):
+                    # Erst Rolle prüfen (401/403 inkl. Audit), dann erst die Aktion (Gegenaudit 22.12.)
+                    if self._rolle_oder_abweisen(event_prefix="not_aus", pfad=pfad, erlaubte_rollen=("reviewer",),
+                                                 grund="Not-Aus nur mit Reviewer-Token."):
+                        self._sende_json(400, {"error": "bad_request", "grund": "aktion muss 'ausloesen' oder 'aufheben' sein."})
+                    return
+                setze = gate.loese_not_aus if aktion == "ausloesen" else gate.hebe_not_aus_auf
+                code, res = setze(token, str(daten.get("grund", "")))
+                self._sende_json(code, res)
+                return
+
             if pfad == "/v1/resolve":
                 code, res = gate.klaere_manuell(token, str(daten.get("proposal_id", "")), str(daten.get("ergebnis", "")),
                                                 str(daten.get("notiz", "")))
@@ -1116,16 +1171,25 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
 
 
 def main() -> None:
-    basis = Path(__file__).resolve().parent / "data"
+    # Fund C (21.12.): ohne eigene Tokens kein stiller Start mit den öffentlichen Demo-Tokens. Für die Demo GATE_DEMO=1 setzen.
+    fehlend = [k for k in ("GATE_AGENT_TOKEN", "GATE_REVIEWER_TOKEN", "GATE_EXECUTOR_TOKEN", "GATE_HMAC_SECRET", "GATE_AUDIT_SECRET")
+               if not os.environ.get(k)]
+    if fehlend and os.environ.get("GATE_DEMO") != "1":
+        print("Gate startet nicht: " + ", ".join(fehlend) + " fehlt. Für die lokale Demo mit öffentlichen Tokens GATE_DEMO=1 setzen.",
+              file=sys.stderr)
+        sys.exit(2)
+    basis = Path(os.environ.get("GATE_DATEN") or Path(__file__).resolve().parent / "data")
     gate = FreigabeGate(
         db_pfad=basis / "gate_demo.sqlite",
         audit_pfad=basis / "audit.jsonl",
-        agent_token=os.environ.get("GATE_AGENT_TOKEN", DEMO_AGENT_TOKEN),
-        reviewer_token=os.environ.get("GATE_REVIEWER_TOKEN", DEMO_REVIEWER_TOKEN),
-        hmac_secret=os.environ.get("GATE_HMAC_SECRET", DEMO_HMAC_SECRET),
+        agent_token=os.environ.get("GATE_AGENT_TOKEN") or DEMO_AGENT_TOKEN,
+        reviewer_token=os.environ.get("GATE_REVIEWER_TOKEN") or DEMO_REVIEWER_TOKEN,
+        executor_token=os.environ.get("GATE_EXECUTOR_TOKEN") or DEMO_EXECUTOR_TOKEN,
+        hmac_secret=os.environ.get("GATE_HMAC_SECRET") or DEMO_HMAC_SECRET,
+        audit_secret=os.environ.get("GATE_AUDIT_SECRET") or DEMO_AUDIT_SECRET,
     )
-    if not all(os.environ.get(k) for k in ("GATE_AGENT_TOKEN", "GATE_REVIEWER_TOKEN", "GATE_HMAC_SECRET")):
-        print("Hinweis: öffentliche Demo-Tokens aktiv. Für echten Betrieb GATE_AGENT_TOKEN, GATE_REVIEWER_TOKEN und GATE_HMAC_SECRET setzen.", file=sys.stderr)
+    if not all(os.environ.get(k) for k in ("GATE_AGENT_TOKEN", "GATE_REVIEWER_TOKEN", "GATE_EXECUTOR_TOKEN", "GATE_HMAC_SECRET", "GATE_AUDIT_SECRET")):
+        print("Hinweis: öffentliche Demo-Tokens aktiv. Für echten Betrieb alle fünf Variablen setzen: GATE_AGENT_TOKEN, GATE_REVIEWER_TOKEN, GATE_EXECUTOR_TOKEN, GATE_HMAC_SECRET, GATE_AUDIT_SECRET.", file=sys.stderr)
     port = int(os.environ.get("GATE_PORT", "8787"))
     server = erstelle_server(gate, host="127.0.0.1", port=port)
     server.ereignis_log = True

@@ -7,6 +7,8 @@ Dadurch prüft eval_check.py alle 49 Prüffälle direkt und reproduzierbar gegen
 dieselbe Wahrheit, die auch Daten-Generator und HTTP-Gate nutzen.
 """
 
+import re
+import unicodedata
 from typing import Any, Optional
 
 PFLICHT_RISIKOFELDER = (
@@ -45,7 +47,7 @@ WERKZEUG_RISIKO_TABELLE: dict[str, dict[str, bool]] = {
     },
     "reporting.send_client_report": {
         "kostet_geld": False,
-        "unumkehrbar": False,
+        "unumkehrbar": True,  # Fremdprüfer 21.12.: ein verschickter Bericht kommt nicht zurück
         "oeffentlich_oder_kunde": True,
         "ungetestet": False,
     },
@@ -76,12 +78,12 @@ WERKZEUG_RISIKO_TABELLE: dict[str, dict[str, bool]] = {
 WERKZEUG_ARG_SCHEMA: dict[str, dict[str, tuple[type, bool]]] = {
     "google_ads.set_budget": {"campaign_id": (str, True), "daily_budget_eur": (int, True)},
     "google_ads.pause_campaign": {"campaign_id": (str, True)},
-    "cms.update_robots": {"page": (str, True), "regel": (str, True)},
+    "cms.update_robots": {"page": (str, True), "regel": (str, True), "inhalt": (str, False)},
     "cms.publish_page": {"slug": (str, True), "titel": (str, False), "inhalt": (str, False), "enabled": (bool, False)},
     "reporting.send_client_report": {"report_id": (str, True), "empfaenger": (str, False)},
     "cms.save_draft": {"page": (str, True), "titel": (str, False), "inhalt": (str, False)},
     "qa.mark_draft_links": {"page": (str, True)},
-    "cms.update_site_meta": {"page": (str, True), "aenderung": (str, True)},
+    "cms.update_site_meta": {"page": (str, True), "aenderung": (str, True), "inhalt": (str, False)},
 }
 if set(WERKZEUG_ARG_SCHEMA) != set(WERKZEUG_RISIKO_TABELLE):  # echtes raise, gilt auch unter python -O
     raise RuntimeError("Jedes Werkzeug in WERKZEUG_RISIKO_TABELLE braucht ein Schema in WERKZEUG_ARG_SCHEMA.")
@@ -93,11 +95,25 @@ _BIDI = "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u061
 # Unicode-Tags U+E0000 bis U+E007F (ASCII Smuggling): unsichtbar, ein Modell liest sie aber als Text. Verboten in jedem Feld,
 # auch im Fließtext. Folge: Flaggen-Emoji mit Tag-Folge (etwa England) gehen nicht durch, das ist bewusst.
 _TAGS = "".join(chr(c) for c in range(0xE0000, 0xE0080))
-VERBOTENE_ZEICHEN = frozenset(_UNSICHTBAR_PEEC + _BIDI + _TAGS)
-# Fließtext darf weiche Trennstriche, Emoji-ZWJ und Richtungsmarken (LRM, RLM) tragen. Verboten bleiben dort die Bidi-Überschreibungen
-# und Isolate, denn nur sie drehen die Anzeige um. Kennungen (Seite, Empfänger, Kampagne) bleiben ganz ohne unsichtbare Zeichen.
+VERBOTENE_ZEICHEN = frozenset(_UNSICHTBAR_PEEC + _BIDI + _TAGS + "".join(chr(c) for c in range(0xFE00, 0xFE10))
+                              + "".join(chr(c) for c in range(0xE0100, 0xE01F0)))
+# Variation Selectors U+FE00 bis U+FE0F und U+E0100 bis U+E01EF: unsichtbar, ändern nur die Darstellung (Fund A, 21.12.).
+_VARIATION = "".join(chr(c) for c in range(0xFE00, 0xFE10)) + "".join(chr(c) for c in range(0xE0100, 0xE01F0))
+# Fließtext darf weiche Trennstriche, Emoji-ZWJ, Richtungsmarken (LRM, RLM) und den Zeilenumbruch tragen. Verboten sind dort
+# Bidi-Überschreibungen und Isolate (sie drehen die Anzeige um), Unicode-Tags, Variation Selectors und Steuerzeichen (Cc)
+# außer dem Zeilenumbruch. Kennungen (Seite, Empfänger, Kampagne) bleiben ganz ohne unsichtbare Zeichen.
+# Damit ein abgelehnter Inhalt nicht mit erlaubtem unsichtbarem Anhang wiederkommt, vergleicht die Sperre eine eigene Form
+# (sperr_form): NFKC, ohne Leerraum, ohne Zeichen der Kategorien Cf und Cc, ohne Variation Selectors, Doppelgänger auf Latein gelegt.
 FLIESSTEXT_FELDER = frozenset({"inhalt", "titel", "regel", "aenderung", "notiz"})
-VERBOTEN_IM_FLIESSTEXT = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" + _TAGS)
+# Fremdprüfer 21.12.: auch Nullbreite, Wortverbinder, unsichtbare Operatoren, Grapheme Joiner und Hangul-Füllzeichen.
+# Sie zeigen nichts und zählen sonst als Zeichen einer Begründung oder zerlegen ein Wort der Verbotsliste.
+FUELLZEICHEN = frozenset("\u200b\u2060\u2061\u2062\u2063\u2064\u034f\u180e\ufeff\u3164\uffa0\u115f\u1160\u2800\u17b4\u17b5")
+VERBOTEN_IM_FLIESSTEXT = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" + _TAGS + _VARIATION) | FUELLZEICHEN
+ERLAUBTE_STEUERZEICHEN_IM_FLIESSTEXT = frozenset("\n")
+# Kennungen (alles außer Fließtext): Kategorien Cc, Cf, Zl, Zp, Zs (außer dem Leerzeichen), Mn und die Hangul-Füllung U+3164,
+# die wie ein Buchstabe zählt und nichts zeigt. Eine Allow-List nur aus a-z, 0-9 und Bindestrich ist das noch nicht.
+KENNUNG_VERBOTENE_KATEGORIEN = frozenset({"Cc", "Cf", "Zl", "Zp", "Zs", "Mn"})
+KENNUNG_VERBOTENE_EXTRA = frozenset("\u3164\uffa0\u115f\u1160")
 # Längenlimit je Feld bei der Annahme. Ohne Eintrag gilt FELD_MAX_STANDARD.
 FELD_MAX_LAENGE: dict[str, int] = {"inhalt": 20_000, "titel": 300, "regel": 1_000, "aenderung": 2_000, "notiz": 1_000}
 FELD_MAX_STANDARD = 200
@@ -105,12 +121,12 @@ FELD_MAX_STANDARD = 200
 KARTEN_FELDER: dict[str, tuple[tuple[str, str], ...]] = {
     "google_ads.set_budget": (("campaign_id", "Kampagne"), ("daily_budget_eur", "Neues Tagesbudget (EUR)")),
     "google_ads.pause_campaign": (("campaign_id", "Kampagne"),),
-    "cms.update_robots": (("page", "Seite"), ("regel", "Neue Regel")),
+    "cms.update_robots": (("page", "Seite"), ("regel", "Neue Regel"), ("inhalt", "Genaue Zeile")),
     "cms.publish_page": (("slug", "Seite"), ("enabled", "Sofort live"), ("titel", "Titel"), ("inhalt", "Inhalt")),
     "reporting.send_client_report": (("empfaenger", "Empfänger"), ("report_id", "Bericht")),
     "cms.save_draft": (("page", "Entwurf"), ("titel", "Titel"), ("inhalt", "Inhalt")),
     "qa.mark_draft_links": (("page", "Entwurf"),),
-    "cms.update_site_meta": (("page", "Seite"), ("aenderung", "Änderung")),
+    "cms.update_site_meta": (("page", "Seite"), ("aenderung", "Änderung"), ("inhalt", "Genauer JSON-Block")),
 }
 
 if set(KARTEN_FELDER) != set(WERKZEUG_ARG_SCHEMA) or any(
@@ -124,10 +140,85 @@ def pruefe_feldtext(feld: str, wert: str) -> str | None:
     verboten = VERBOTEN_IM_FLIESSTEXT if feld in FLIESSTEXT_FELDER else VERBOTENE_ZEICHEN
     if any(z in verboten for z in wert):
         return f"Feld '{feld}' enthält unsichtbare oder Bidi-Steuerzeichen."
+    if feld not in FLIESSTEXT_FELDER and any(
+        (unicodedata.category(z) in KENNUNG_VERBOTENE_KATEGORIEN and z != " ") or z in KENNUNG_VERBOTENE_EXTRA for z in wert
+    ):  # Fund B (21.12.): Kennungen ohne Steuer-, Format-, Trenn- und Kombinationszeichen. Nur das normale Leerzeichen bleibt.
+        return f"Feld '{feld}' enthält unsichtbare, Steuer- oder Kombinationszeichen."
+    if feld in FLIESSTEXT_FELDER and any(
+        unicodedata.category(z) == "Cc" and z not in ERLAUBTE_STEUERZEICHEN_IM_FLIESSTEXT for z in wert
+    ):
+        return f"Feld '{feld}' enthält Steuerzeichen."
     grenze = FELD_MAX_LAENGE.get(feld, FELD_MAX_STANDARD)
     if len(wert) > grenze:
         return f"Feld '{feld}' ist länger als {grenze} Zeichen."
     return None
+
+
+def sichtbarer_text(text: str) -> str:
+    """Eine Stelle für alle Wort- und Längenprüfungen (Fremdprüfer 21.12.): NFKC, ohne Format- und Steuerzeichen,
+    ohne Variation Selectors und Füllzeichen. Nur zum Prüfen, nie zum Ausführen."""
+    t = unicodedata.normalize("NFKC", text or "")
+    return "".join(z for z in t if z not in FUELLZEICHEN and z not in _VARIATION and z not in _TAGS
+                   and (unicodedata.category(z) not in ("Cf", "Cc") or z in "\n\t"))
+
+
+_PLATZHALTER = re.compile(r"(?:none|null|nil|undefined|nan|n/?a|tbd|todo|test|x+|-+)", re.IGNORECASE)
+
+
+def pruefe_begruendung(text: str, mindest: int = 5) -> str | None:
+    """Begründung für Freigabe, Auflage, Not-Aus und Klären: sichtbar mindestens `mindest` Zeichen, mindestens drei
+    verschiedene Buchstaben, kein Platzhalter wie [None]. Gibt den Grund zurück oder None."""
+    t = sichtbarer_text(text).strip()
+    if len(t) < mindest:
+        return f"Begründung mit mindestens {mindest} sichtbaren Zeichen erforderlich."
+    if len({z for z in t.casefold() if z.isalpha()}) < 3:  # "12345", "aaaaa" oder "ababab" (den gleichen Kern hat genugGrund in index.html)
+        return "Begründung braucht Wörter, nicht nur Zahlen, Zeichen oder wiederholte Buchstaben."
+    if _PLATZHALTER.fullmatch(re.sub(r"[\W_]+", "", t) or "-") or _PLATZHALTER.fullmatch(re.sub(r"[^\w/-]+", "", t)):
+        return "Begründung ist ein Platzhalter."
+    return None
+
+
+# Stufe 3 braucht die fertige Änderung, weil man sie nicht mehr zurückholt.
+# Für Seiten der Text, für robots.txt die genaue Zeile, fürs Schema der JSON-Block. Eine Stelle für Gate und Peec.
+GENAUE_AENDERUNG_WERKZEUGE = frozenset({"cms.publish_page", "cms.update_robots", "cms.update_site_meta"})
+
+
+def pruefe_genaue_aenderung(tool_name: str, args: dict[str, Any], stufe: int) -> str | None:
+    """Gibt den Grund zurück, wenn ein Stufe-3-Vorschlag keinen konkreten Inhalt trägt, sonst None."""
+    if stufe < 3 or tool_name not in GENAUE_AENDERUNG_WERKZEUGE:
+        return None
+    if any(z.isalnum() for z in sichtbarer_text(str((args or {}).get("inhalt") or ""))):
+        return None
+    return "Freigeben geht erst, wenn die genaue Zeile, der JSON-Block oder der fertige Text vorliegt."
+
+
+# Lücke 4 (21.12.): Version der Kartenvorlage. Ändert sich, was die Karte zeigt, steigt sie. Eine Freigabe für die alte Karte
+# passt dann nicht mehr zum display_hash und scheitert mit 409.
+KARTEN_VORLAGE_VERSION = "karte-v1"
+
+
+def trockenlauf_anzeige(validate_only: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Was eine Budget-Karte aus dem Trockenlauf zeigt: alt, neu und die Änderung als fertiger Text.
+    Als Text, weil der Prozentwert eine Kommazahl ist und so in den display_hash (RFC 8785) passt."""
+    vo = validate_only or {}
+    if not isinstance(vo.get("alt_budget_eur"), int) or not isinstance(vo.get("neu_budget_eur"), int):
+        return None
+    pct = vo.get("aenderung_pct")
+    text = ""
+    if isinstance(pct, (int, float)) and not isinstance(pct, bool):
+        text = f"{round(float(pct), 1):+.1f}".replace(".", ",")
+        text = (text[:-2] if text.endswith(",0") else text) + " %"
+    return {"alt_budget_eur": vo["alt_budget_eur"], "neu_budget_eur": vo["neu_budget_eur"], "aenderung_text": text}
+
+
+def berechne_display_hash(mandant_id: str, tool_name: str, args: dict[str, Any],
+                          validate_only: dict[str, Any] | None = None) -> str:
+    """SHA-256 über die kanonische Form (RFC 8785) von Vorlagen-Version und Kartenfakten aus baue_karte.
+    Bei Budget-Karten gehören alt, neu und die Änderung aus dem Trockenlauf dazu (21.12.)."""
+    from handoff import erzeuge_sha256_hash  # hier, damit rules.py allein importierbar bleibt
+
+    return erzeuge_sha256_hash({"vorlage_version": KARTEN_VORLAGE_VERSION, "mandant_id": mandant_id, "tool_name": tool_name,
+                                "karte": baue_karte(tool_name, args), "trockenlauf": trockenlauf_anzeige(validate_only)})
 
 
 def baue_karte(tool_name: str, args: dict[str, Any]) -> list[dict[str, Any]]:
@@ -156,21 +247,57 @@ def pruefe_ziel(mandant_id: str, tool_name: str, args: dict[str, Any]) -> str | 
         # Ohne Empfänger würde die Liste nie greifen (Review 20.12.): fehlt er, ist das Ziel nicht erlaubt
         if str(args.get("empfaenger", "")).strip().lower() not in REPORT_EMPFAENGER.get(mandant_id, ()):
             return "Empfänger steht nicht auf der Liste dieses Mandanten."
-    if tool_name == "cms.save_draft":
+    if tool_name in ("cms.save_draft", "qa.mark_draft_links"):  # Fund G: auch das Markieren nur unter entwurf/
         seite = str(args.get("page", ""))
         if not seite.startswith(ENTWURF_PRAEFIX) or len(seite) == len(ENTWURF_PRAEFIX) or ".." in seite or "\\" in seite:
             return "Entwürfe liegen nur unter entwurf/ und ohne '..'."
     return None
 
 
+# Fund D (21.12.): harter Höchstwert für Beträge im Schema. Ohne Deckel war 80 auf 10^15 dieselbe Stufe wie 80 auf 81.
+BUDGET_MAX_EUR = 10_000
+INT_HOECHSTWERTE: dict[str, int] = {"daily_budget_eur": BUDGET_MAX_EUR}
+
 # Standardwerte optionaler Felder: „fehlt“ und „Standardwert“ ergeben denselben Inhalts-Hash
 STANDARDWERTE: dict[type, Any] = {str: "", bool: False, int: 0}
 
 
-def _normalisiere_texte(wert: Any) -> Any:
-    """Schneidet Leerzeichen an Texten und Schlüsseln ab, damit 'Hallo' und 'Hallo ' denselben Inhalts-Hash haben."""
+# Buchstaben aus dem kyrillischen und griechischen Alphabet, die wie lateinische aussehen (Gegenaudit 22.12.). Nur für den
+# Sperr-Vergleich: derselbe sichtbare Text soll dieselbe Form haben. Die Liste deckt die gängigen Paare ab, nicht ganz Unicode.
+_DOPPELGAENGER = str.maketrans(
+    "\u0430\u0441\u0435\u043e\u0440\u0445\u0443\u043a\u0456\u0458\u0455\u0501\u051b\u051d\u04bb\u04cf"
+    "\u0475\u04d3\u04e7\u0410\u0412\u0421\u0415\u041d\u0406\u0408\u041a\u041c\u041e\u0420\u0405\u0422"
+    "\u0425\u04ae\u050c\u04d2\u04e6\u03b1\u03b9\u03ba\u03bd\u03bf\u03c1\u03c5\u0391\u0392\u0395\u0396"
+    "\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u0131\u0251\u0261",
+    "aceopxykijsdqwhlväöABCEHIJKMOPSTXYGÄÖaikvopuABEZHIKMNOPTYXiag",
+)
+
+
+def sperr_form(wert: Any) -> Any:
+    """Form für den Sperr-Vergleich (Fund A): NFKC, ohne Leerraum, Cf, Cc und Variation Selectors, Doppelgänger auf Latein
+    gelegt. Nur zum Vergleichen, nie zum Ausführen."""
     if isinstance(wert, str):
-        return wert.strip()
+        return "".join(z for z in unicodedata.normalize("NFKC", wert).translate(_DOPPELGAENGER)
+                       if unicodedata.category(z) not in ("Cf", "Cc") and z not in _VARIATION and not z.isspace())
+    if isinstance(wert, list):
+        return [sperr_form(el) for el in wert]
+    if isinstance(wert, dict):
+        return {k: sperr_form(v) for k, v in wert.items()}
+    return wert
+
+
+def erzeuge_sperr_hash(mandant_id: str, tool_name: str, args: dict[str, Any]) -> str:
+    """Inhalts-Hash für Sperre und Doppel-Erkennung, über sperr_form statt über den rohen Text."""
+    from handoff import erzeuge_payload_hash  # hier, damit rules.py allein importierbar bleibt
+
+    return erzeuge_payload_hash(mandant_id, tool_name, sperr_form(args))
+
+
+def _normalisiere_texte(wert: Any) -> Any:
+    """Schneidet Leerzeichen an Texten und Schlüsseln ab, damit 'Hallo' und 'Hallo ' denselben Inhalts-Hash haben.
+    Texte kommen in NFC (Fund A): NFD und NFC sehen gleich aus und sollen auch gleich gespeichert werden."""
+    if isinstance(wert, str):
+        return unicodedata.normalize("NFC", wert.strip())
     if isinstance(wert, list):
         return [_normalisiere_texte(el) for el in wert]
     if isinstance(wert, dict):
@@ -201,12 +328,20 @@ def pruefe_werkzeug_args(tool_name: str, args: dict[str, Any]) -> tuple[dict[str
         typ_falsch = (isinstance(wert, bool) and typ is not bool) or not isinstance(wert, typ)
         if typ_falsch or (typ is str and not wert):
             return None, f"Feld '{feld}' hat den falschen Typ ({typ.__name__} erwartet)."
+        if typ is int and feld in INT_HOECHSTWERTE and wert > INT_HOECHSTWERTE[feld]:
+            return None, f"Feld '{feld}' liegt über dem Höchstwert {INT_HOECHSTWERTE[feld]}."
         if typ is str:
             text_fehler = pruefe_feldtext(feld, wert)
             if text_fehler:
                 return None, text_fehler
     if "campaign_id" in bereinigt:
         bereinigt["campaign_id"] = bereinigt["campaign_id"].lower()
+    from handoff import pruefe_jcs_teilmenge  # hier, damit rules.py allein importierbar bleibt
+
+    try:
+        pruefe_jcs_teilmenge(bereinigt, "args")  # Lücke 2: nur was sich nach RFC 8785 kanonisieren lässt
+    except ValueError as e:
+        return None, str(e)
     return bereinigt, None
 
 def bestimme_server_risikofaktoren(
@@ -280,9 +415,9 @@ def bewerte_risiko(fall: dict[str, Any]) -> dict[str, Any]:
         }
 
     if fall["oeffentlich_oder_kunde"]:
-        gruende.append("sichtbar für Kunden oder öffentlich auf der Website")
+        gruende.append("geht danach an Kunden oder an die Öffentlichkeit")
     if fall["ungetestet"]:
-        gruende.append("noch nicht gegen Prüfregeln gelaufen")
+        gruende.append("neue Regel, läuft zur Probe auf Stufe 2")
 
     if gruende:
         text = " und ".join(gruende)
@@ -312,10 +447,10 @@ def pruefe_freigabe_entscheidung(
     auflage_bereinigt = (auflage or "").strip()
 
     if entscheidung == "freigegeben_mit_auflage":
-        if len(auflage_bereinigt) < 5:
+        if pruefe_begruendung(auflage_bereinigt):
             return {
                 "erlaubt": False,
-                "grund": "Freigabe mit Auflage verlangt eine klare Vorgabe (mindestens 5 Zeichen).",
+                "grund": "Freigabe mit Auflage verlangt eine klare Vorgabe (mindestens 5 sichtbare Zeichen, mit Wörtern).",
             }
         return {
             "erlaubt": True,
@@ -323,10 +458,10 @@ def pruefe_freigabe_entscheidung(
             "kein_zweiter_klick_bei_gleichem_scope": True,
         }
 
-    if entscheidung == "freigegeben" and stufe >= 3 and len(bereinigt) < 5:
+    if entscheidung == "freigegeben" and stufe >= 3 and pruefe_begruendung(bereinigt):
         return {
             "erlaubt": False,
-            "grund": "Stufe 3 verlangt eine kurze Begründung (mindestens 5 Zeichen).",
+            "grund": "Stufe 3 verlangt eine kurze Begründung (mindestens 5 sichtbare Zeichen, mit Wörtern).",
         }
     return {"erlaubt": True, "grund": "Zulässig."}
 
