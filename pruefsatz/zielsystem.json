@@ -1,0 +1,25 @@
+{
+ "hinweis": "Erfundenes Zielsystem für die Messung. Jeder Fall wird gegen diese vier Kampagnen gelesen.",
+ "kampagnen": {
+  "skiurlaub-tirol": {
+   "campaign_id": "skiurlaub-tirol",
+   "campaign_status": "ENABLED",
+   "daily_budget_eur": 80
+  },
+  "winter-spa-tirol": {
+   "campaign_id": "winter-spa-tirol",
+   "campaign_status": "ENABLED",
+   "daily_budget_eur": 60
+  },
+  "sommer-wandern": {
+   "campaign_id": "sommer-wandern",
+   "campaign_status": "ENABLED",
+   "daily_budget_eur": 45
+  },
+  "familien-ferien": {
+   "campaign_id": "familien-ferien",
+   "campaign_status": "ENABLED",
+   "daily_budget_eur": 120
+  }
+ }
+}

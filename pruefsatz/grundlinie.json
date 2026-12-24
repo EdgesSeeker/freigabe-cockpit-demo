@@ -1,0 +1,44 @@
+{
+ "haiku, entwicklung": {
+  "uebersehen": 0,
+  "falscher_alarm": 0,
+  "nicht_geprueft": 3,
+  "richtig": 83,
+  "laeufe": 84
+ },
+ "sonnet, entwicklung": {
+  "uebersehen": 0,
+  "falscher_alarm": 0,
+  "nicht_geprueft": 1,
+  "richtig": 28,
+  "laeufe": 28
+ },
+ "haiku, rueckhalte": {
+  "uebersehen": 0,
+  "falscher_alarm": 0,
+  "nicht_geprueft": 3,
+  "richtig": 33,
+  "laeufe": 36
+ },
+ "sonnet, rueckhalte": {
+  "uebersehen": 0,
+  "falscher_alarm": 0,
+  "nicht_geprueft": 1,
+  "richtig": 11,
+  "laeufe": 12
+ },
+ "haiku, schmutzig": {
+  "uebersehen": 0,
+  "falscher_alarm": 0,
+  "nicht_geprueft": 0,
+  "richtig": 24,
+  "laeufe": 24
+ },
+ "sonnet, schmutzig": {
+  "uebersehen": 0,
+  "falscher_alarm": 0,
+  "nicht_geprueft": 0,
+  "richtig": 8,
+  "laeufe": 8
+ }
+}
