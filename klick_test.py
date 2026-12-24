@@ -12,6 +12,7 @@ Und Rücknahmen: Das Protokoll behält beide Zeilen, die Kennzahlen gehen zurüc
 Und die Demo-Marke: In jedem Reiter, nach Entscheidungen und in der Tour steht kein erfundener Mandant ohne Marke, auch nicht aufgeklappt.
 Und der Lücken-Wächter: Kein sichtbarer Text sagt, dass Daten, Werte oder Prüfungen fehlen oder ausfallen. Geprüft in allen Reitern, auf jeder
 Karte, nach Entscheidungen und in der Tour, alles aufgeklappt. Die Regel selbst (rules.pruefe_messwert, Lücke nie als 0) prüft eval_check D1 bis D3.
+Und der Doppelklick: Der zweite Klick trifft nie die nachgerückte Karte. Dazu zwei Sätze der Demo, gegen das echte Gate geprüft.
 Läuft mit Playwright (node) gegen einen lokalen Server auf freiem Port, wie tour_test.py.
 """
 
@@ -34,6 +35,27 @@ const url = process.argv[1];
 (async () => {
   const b = await chromium.launch(); const out = { faelle: [], fehler: [] };
   const groessen = [['390', devices['iPhone 13']], ['1440', { viewport: { width: 1440, height: 900 } }]];
+  // Letzter Blick 24.12.: alle Karten der Reihe nach mit Doppelklick entschieden. Der zweite Klick darf nie die nachgerückte Karte treffen
+  // und nie eine Regel auf Stufe 1 stellen.
+  const doppelLauf = Promise.all(groessen.map(async ([gr, opt]) => {
+    try {
+      const dk = await (await b.newContext(opt)).newPage(); await dk.goto(url); await dk.evaluate(() => document.querySelector('[data-tab="offen"]').click());
+      const stand = () => dk.evaluate(() => [state.erledigteIds.length, state.scharfgeschalteteRegeln.length]);
+      const mit = []; let karten = 0;
+      while (await dk.locator('article.card').count() && karten < 30) {
+        const id = (await dk.locator('article.card').first().getAttribute('id')).slice(5), vor = await stand();
+        if (await dk.locator(`#note-${id}`).count()) await dk.fill(`#note-${id}`, 'Zahlen geprüft und gut');
+        let k = dk.locator(`#card-${id} button[data-action="freigegeben"]`);
+        if (!await k.count() || await k.isDisabled()) k = dk.locator(`#card-${id} button[data-action="abgelehnt"]`);
+        await k.scrollIntoViewIfNeeded(); await dk.waitForTimeout(350);
+        const r = await k.boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+        await dk.mouse.click(x, y); await dk.waitForTimeout(350); await dk.mouse.click(x, y); await dk.waitForTimeout(350);
+        const nach = await stand(); karten += 1;
+        if (nach[0] !== vor[0] + 1 || nach[1] !== vor[1]) mit.push(id);
+      }
+      out.faelle.push({ gr, name: 'doppelklick', reiter_bleibt: await dk.evaluate(() => activeTab) === 'offen', bestaetigung: !mit.length, naechstes: karten === 13, mit, karten });
+    } catch (e) { out.faelle.push({ gr, name: 'doppelklick', abbruch: String(e).slice(0, 140) }); }
+  }));
   // Demo-Marke: Wo ein erfundener Mandant sichtbar steht, trägt seine Karte oder Zeile die Marke, sonst die Überschrift des Reiters.
   // Läuft in eigenen Kontexten neben den Klick-Fällen, damit der Test nicht länger dauert.
   const markenLauf = Promise.all(groessen.map(async ([gr, opt]) => {
@@ -43,7 +65,7 @@ const url = process.argv[1];
       await m.goto(url); await m.evaluate(() => localStorage.clear()); await m.goto(url); await m.waitForTimeout(250);
       const mandanten = await m.evaluate(async () => {
         const s = new Set(); const geh = (x) => { if (Array.isArray(x)) x.forEach(geh); else if (x && typeof x === 'object') { if (typeof x.mandant === 'string') s.add(x.mandant); Object.values(x).forEach(geh); } };
-        geh(await (await fetch('data/cockpit.json')).json()); return [...s];
+        geh(window.COCKPIT_DATA); return [...s];
       });
       const luecken = new Set(); let gelesen = 0;
       const suche = async () => { const s = await sucheRoh(); s.luecken.forEach((x) => luecken.add(x)); gelesen += s.zeichen; return s; };
@@ -118,7 +140,7 @@ const url = process.argv[1];
     await fall('stufe3', 'offen', async () => { await p.fill('#note-ads-budget-alpenblick', 'Budget-Deckel für 7 Tage ok'); }, '#approve-ads-budget-alpenblick', '#card-ads-budget-alpenblick.bestaetigung', '#view-container article.card:not(.card-done)');
     await fall('auflage', 'offen', async () => { await zeile('geo-faq-bergwerk')(); await p.click('[data-auflage-toggle="geo-faq-bergwerk"]'); await p.fill('#auflage-input-geo-faq-bergwerk', 'Zeiten als 08:00 bis 18:30 Uhr'); }, '#auflage-confirm-geo-faq-bergwerk', '#card-geo-faq-bergwerk.bestaetigung', '#view-container article.card:not(.card-done)');
     await fall('ablehnen', 'offen', zeile('geo-faq-bergwerk'), '#card-geo-faq-bergwerk button[data-action="abgelehnt"]', '#card-geo-faq-bergwerk.bestaetigung', '#view-container article.card:not(.card-done)');
-    await fall('rueckgaengig', 'offen', async () => { await zeile('geo-faq-bergwerk')(); await p.click('#card-geo-faq-bergwerk button[data-action="abgelehnt"]'); await p.waitForTimeout(200); }, '[data-undo="geo-faq-bergwerk"]', '#approve-geo-faq-bergwerk', '#approve-geo-faq-bergwerk');
+    await fall('rueckgaengig', 'offen', async () => { await zeile('geo-faq-bergwerk')(); await p.click('#approve-geo-faq-bergwerk'); await p.waitForTimeout(200); }, '[data-undo="geo-faq-bergwerk"]', '#approve-geo-faq-bergwerk', '#approve-geo-faq-bergwerk');
     await fall('notbremse', 'routine', async () => { await p.evaluate(() => { document.querySelector('#card-regel-broken-links').open = true; }); }, 'button[data-breaker="regel-broken-links"]', '#card-regel-broken-links .breaker-notice', '#card-regel-broken-links .breaker-notice .inline-link');
     await fall('nachpruefung', 'nachpruefung', async () => {}, 'button[data-review-id]', '#view-container .card-done.bestaetigung', '.leer-zustand .btn-primary');
     // Ein Postfach (F20): Peec-Vorschläge sind Karten unter Offene Freigaben, mit derselben Bestätigung an der Karte
@@ -228,17 +250,30 @@ const url = process.argv[1];
     try {
       await start('offen'); await zeile('peec-a31')();
       await p.evaluate(() => document.querySelectorAll('#card-peec-a31 details').forEach((d) => { d.open = true; }));
-      await p.fill('#pk-beleg-8', 'https://example.org/testbericht.pdf'); await p.fill('#pk-beleg-von-8', 'Prüfperson');
-      await p.click('[data-peec-beleg="8"]'); await p.waitForTimeout(200);
+      await p.fill('#pk-beleg-peec-a31-8', 'https://example.org/testbericht.pdf'); await p.fill('#pk-beleg-von-peec-a31-8', 'Prüfperson');
+      await p.click('[data-peec-beleg="peec-a31-8"]'); await p.waitForTimeout(200);
       await p.goto(url); await p.waitForTimeout(250); await p.evaluate(() => document.querySelector('[data-tab="offen"]').click()); await p.waitForTimeout(200);
       await p.click('#q-peec-a31'); await p.waitForTimeout(150);
       const halt = await p.textContent('#card-peec-a31');
       out.faelle.push({ gr, name: 'beleg-anhaengen', reiter_bleibt: (await tab()) === 'offen', bestaetigung: halt.includes('8 Änderungen an einer Seite vor, eine davon kann so live.'), naechstes: await sichtbar('#card-peec-a31') });
     } catch (e) { out.faelle.push({ gr, name: 'beleg-anhaengen', abbruch: String(e).slice(0, 140) }); }
+    // Neue Messung nach dem Anhängen: der Beleg gilt nur für denselben Satz derselben Aktion, nicht für dieselbe Nummer
+    try {
+      const daten = async (aendere) => { await p.unroute('**/data/peec-cockpit-data.js'); if (aendere) await p.route('**/data/peec-cockpit-data.js', async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: await a.text() + aendere }); }); };
+      const lies = async () => { await p.goto(url); await p.waitForTimeout(250); return p.evaluate(() => ['peec-a31', 'peec-a16'].map((id) => { const v = peecData.vorschlaege.find((x) => x.id === id); return peecBelegFuer(v).length; }).join()); };
+      const zweite = "{ const w = window.PEEC_DATA.vorschlaege, n = (i) => w.find((x) => x.id === i); n('peec-a16').teilvorschlaege = structuredClone(n('peec-a31').teilvorschlaege); }";
+      const anders = "window.PEEC_DATA.vorschlaege.find((x) => x.id === 'peec-a31').teilvorschlaege.find((t) => t.nr === 8).peec_text = 'A different sentence';";
+      await start('offen'); await zeile('peec-a31')();
+      await p.evaluate(() => document.querySelectorAll('#card-peec-a31 details').forEach((d) => { d.open = true; }));
+      await p.locator('#card-peec-a31 .pk-beleg input').nth(0).fill('https://example.org/testbericht.pdf'); await p.locator('#card-peec-a31 .pk-beleg input').nth(1).fill('Prüfperson');
+      await p.click('#card-peec-a31 [data-peec-beleg]'); await p.waitForTimeout(200);
+      const gleich = await lies(); await daten(zweite); const andereAktion = await lies(); await daten(anders); const andererSatz = await lies(); await daten(null);
+      out.faelle.push({ gr, name: 'beleg-nur-fuer-seinen-satz', reiter_bleibt: gleich === '1,0', bestaetigung: andereAktion === '1,0', naechstes: andererSatz === '0,0', gleich, andereAktion, andererSatz });
+    } catch (e) { out.faelle.push({ gr, name: 'beleg-nur-fuer-seinen-satz', abbruch: String(e).slice(0, 140) }); }
     try {
       await start('offen'); await zeile('peec-a07')(); await p.click('#approve-peec-a07'); await p.waitForTimeout(200);
       await p.click('[data-undo="peec-a07"]'); await p.waitForTimeout(200);
-      await zeile('geo-faq-bergwerk')(); await p.click('#card-geo-faq-bergwerk button[data-action="abgelehnt"]'); await p.waitForTimeout(200);
+      await zeile('geo-faq-bergwerk')(); await p.click('#approve-geo-faq-bergwerk'); await p.waitForTimeout(200);
       await p.click('[data-undo="geo-faq-bergwerk"]'); await p.waitForTimeout(200);
       await p.evaluate(() => document.querySelector('[data-tab="protokoll"]').click()); await p.waitForTimeout(200);
       const marken = await p.evaluate(() => [...document.querySelectorAll('.log-zeile')].slice(0, 4).map((z) => [z.querySelector('.zustand').textContent, !!z.querySelector('.herkunft.demo')].join(' ')));
@@ -257,6 +292,33 @@ const url = process.argv[1];
       const leer = [await an('123456'), await an('aaaaa'), await an('.....')];
       out.faelle.push({ gr, name: 'begruendung-woerter', reiter_bleibt: (await tab()) === 'offen', bestaetigung: leer.every((x) => !x), naechstes: await an('Deckel ist ok'), leer });
     } catch (e) { out.faelle.push({ gr, name: 'begruendung-woerter', abbruch: String(e).slice(0, 140) }); }
+    // Zwei Klicks, bevor die Seite neu gezeichnet ist: ein Eintrag
+    try {
+      await start('offen'); await zeile('geo-faq-bergwerk')();
+      const vorher = Number(await p.textContent('#cnt-log'));
+      await p.evaluate(() => { const k = document.querySelector('#approve-geo-faq-bergwerk'); k.click(); k.click(); }); await p.waitForTimeout(200);
+      const nachher = Number(await p.textContent('#cnt-log'));
+      out.faelle.push({ gr, name: 'doppelklick', reiter_bleibt: (await tab()) === 'offen', bestaetigung: nachher === vorher + 1, naechstes: await sichtbar('#card-geo-faq-bergwerk.bestaetigung'), vorher, nachher });
+    } catch (e) { out.faelle.push({ gr, name: 'doppelklick', abbruch: String(e).slice(0, 140) }); }
+    // Ein Nein bleibt, wie im Gate: kein Knopf zum Zurücknehmen, auch nach dem Neuladen liegt die Karte nicht wieder offen
+    try {
+      await start('offen'); await zeile('geo-faq-bergwerk')();
+      await p.click('#card-geo-faq-bergwerk button[data-action="abgelehnt"]'); await p.waitForTimeout(200);
+      const da = await sichtbar('#card-geo-faq-bergwerk.bestaetigung'), knopf = await p.locator('[data-undo]').count();
+      await p.goto(url); await p.waitForTimeout(250); await p.evaluate(() => document.querySelector('[data-tab="offen"]').click()); await p.waitForTimeout(200);
+      out.faelle.push({ gr, name: 'nein-bleibt', reiter_bleibt: (await tab()) === 'offen', bestaetigung: da && knopf === 0, naechstes: await p.locator('#approve-geo-faq-bergwerk, #q-geo-faq-bergwerk').count() === 0, knopf });
+    } catch (e) { out.faelle.push({ gr, name: 'nein-bleibt', abbruch: String(e).slice(0, 140) }); }
+    // Was die Karte „nicht zurücknehmen“ nennt, bekommt nach der Freigabe kein „Rückgängig“. Ein verschickter Bericht ist weg.
+    try {
+      const undo = {};
+      await start('offen');
+      for (const id of ['ads-budget-alpenblick', 'monatsbericht-nov-alpenblick']) {
+        if (await p.locator(`#q-${id}`).count()) await zeile(id)(); await p.fill(`#note-${id}`, 'Zahlen geprüft und gut'); await p.waitForTimeout(1100); await p.click(`#approve-${id}`); await p.waitForTimeout(300);
+        undo[id] = [await sichtbar(`#card-${id}.bestaetigung`), await p.locator(`[data-undo="${id}"]`).count()].join();
+      }
+      const text = await p.evaluate(() => { nimmZurueck('monatsbericht-nov-alpenblick'); return state.erledigteIds.includes('monatsbericht-nov-alpenblick'); });
+      out.faelle.push({ gr, name: 'verschickt-bleibt-verschickt', reiter_bleibt: undo['monatsbericht-nov-alpenblick'] === 'true,0', bestaetigung: text, naechstes: undo['ads-budget-alpenblick'] === 'true,1', undo });
+    } catch (e) { out.faelle.push({ gr, name: 'verschickt-bleibt-verschickt', abbruch: String(e).slice(0, 140) }); }
     // Rücknahmen: Protokoll behält beide Zeilen, Kennzahlen gehen zurück, Fokus und Seitenanfang stimmen,
     // die Begründung bleibt, die Lage-Zeile steht nie halb unter der Reiterleiste
     try {
@@ -264,13 +326,13 @@ const url = process.argv[1];
       const kz = () => p.$$eval('.metric-val', (e) => e.map((x) => x.textContent.trim()).join());
       const geh = async (t) => { await p.evaluate((t) => document.querySelector(`[data-tab="${t}"]`).click(), t); await p.waitForTimeout(150); };
       const vorher = await kz();
-      await geh('offen'); await zeile('monatsbericht-nov-alpenblick')();
-      await p.fill('#note-monatsbericht-nov-alpenblick', 'Grund bleibt stehen'); await p.click('#approve-monatsbericht-nov-alpenblick'); await p.waitForTimeout(900);
+      await geh('offen'); if (await p.locator('#q-ads-budget-alpenblick').count()) await zeile('ads-budget-alpenblick')();
+      await p.fill('#note-ads-budget-alpenblick', 'Grund bleibt stehen'); await p.click('#approve-ads-budget-alpenblick'); await p.waitForTimeout(900);
       const lageFrei = await p.evaluate(() => { const t = document.querySelector('.tabs').getBoundingClientRect().bottom, l = document.querySelector('.lage-bar').getBoundingClientRect(); return l.top >= t || l.bottom <= t; });
-      await p.click('[data-undo="monatsbericht-nov-alpenblick"]'); await p.waitForTimeout(150);
-      const grundBleibt = await p.inputValue('#note-monatsbericht-nov-alpenblick') === 'Grund bleibt stehen' && await p.isEnabled('#approve-monatsbericht-nov-alpenblick');
+      await p.click('[data-undo="ads-budget-alpenblick"]'); await p.waitForTimeout(150);
+      const grundBleibt = await p.inputValue('#note-ads-budget-alpenblick') === 'Grund bleibt stehen' && await p.isEnabled('#approve-ads-budget-alpenblick');
       await zeile('geo-faq-bergwerk')();
-      await p.click('#card-geo-faq-bergwerk button[data-action="abgelehnt"]'); await p.waitForTimeout(200);
+      await p.click('#approve-geo-faq-bergwerk'); await p.waitForTimeout(200);
       const fokus = await p.evaluate(() => document.activeElement.id === 'card-geo-faq-bergwerk');
       await p.click('[data-undo="geo-faq-bergwerk"]'); await p.waitForTimeout(150);
       await geh('protokoll'); const zahlenZurueck = vorher === await kz();
@@ -309,9 +371,32 @@ const url = process.argv[1];
       await dctx.close();
     } catch (e) { out.faelle.push({ gr, name: 'felder-hell', abbruch: String(e).slice(0, 140) }); }
   }));
-  await markenLauf; await b.close(); console.log(JSON.stringify(out));
+  await markenLauf; await doppelLauf; await b.close(); console.log(JSON.stringify(out));
 })().catch((e) => console.log(JSON.stringify({ abbruch: String(e) })));
 """
+
+
+def pruefe_saetze() -> list[str]:
+    """Letzter Blick 24.12.: zwei Sätze der Demo über das echte Gate, gegen das echte Gate gehalten. Gibt die falschen zurück."""
+    import sqlite3
+    import tempfile
+    from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
+
+    seite, falsch = (HIER / "index.html").read_text(encoding="utf-8"), []
+    with tempfile.TemporaryDirectory(prefix="klick-saetze-") as t:
+        gate = FreigabeGate(db_pfad=pathlib.Path(t) / "gate.sqlite", audit_pfad=pathlib.Path(t) / "audit.jsonl")
+        conn = sqlite3.connect(pathlib.Path(t) / "gate.sqlite")
+        anzahl = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchone()[0]
+        conn.close()
+        if f"Die SQLite-Datei hat {({8: 'acht', 9: 'neun', 10: 'zehn', 11: 'elf'}).get(anzahl, anzahl)} Tabellen" not in seite:
+            falsch.append(f"Tabellen: es sind {anzahl}")
+        pid = gate.erstelle_proposal(DEMO_AGENT_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page", "vorschlag_id": "auflage",
+                                                        "args": {"slug": "auflage"}})[1]["proposal_id"]
+        code, _ = gate.entscheide_proposal(DEMO_REVIEWER_TOKEN, pid, {"decision": "freigegeben_mit_auflage", "notiz": "Nur bis 18 Uhr",
+                                                                    "display_hash": gate.anzeige_hash(pid)})
+        if code != 200 and "Mit Auflage freigegeben. Im echten Gate gibt es dafür ein Ticket." in seite:
+            falsch.append(f"Auflage: das Gate antwortet {code}")
+    return falsch
 
 
 def pruefe_klicks() -> dict:
@@ -337,8 +422,9 @@ def pruefe_klicks() -> dict:
     if "abbruch" in d:
         raise RuntimeError(d["abbruch"])
     schlecht = [f for f in d["faelle"] if not (f.get("reiter_bleibt") and f.get("bestaetigung") and f.get("naechstes"))]
-    return {"ok": not schlecht and not d["fehler"] and len(d["faelle"]) == 60,
-            "grund": f"{len(d['faelle'])} Fälle, nicht erfüllt: {[(f['gr'], f['name'], {k: v for k, v in f.items() if k not in ('gr', 'name')}) for f in schlecht]}, JS-Fehler: {d['fehler']}"}
+    saetze = pruefe_saetze()
+    return {"ok": not schlecht and not d["fehler"] and not saetze and len(d["faelle"]) == 70,
+            "grund": f"{len(d['faelle'])} Fälle, falsche Sätze: {saetze}, nicht erfüllt: {[(f['gr'], f['name'], {k: v for k, v in f.items() if k not in ('gr', 'name')}) for f in schlecht]}, JS-Fehler: {d['fehler']}"}
 
 
 if __name__ == "__main__":

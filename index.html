@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Freigabe-Cockpit, Arbeitsprobe von Ole</title>
+  <title>Freigabe-Cockpit, Projekt von Ole Fiegenbaum</title>
   <meta name="description" content="Wenn KI-Agenten liefern, wird das Prüfen zum Engpass. Interaktive Demo für risikobasierte KI-Freigaben, Sammelbericht und geprüfte Sicherheit im Code." />
   <style>
     /* Senior-Review R4: Schrift lokal, keine Anfrage an Google */
@@ -785,11 +785,11 @@
     <footer>
       <button class="ghost-btn reset-leise" id="reset-btn" type="button" title="Demo auf den Anfang zurücksetzen"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 3 3 9 9 9"/></svg>Demo zurücksetzen</button>
       <span>Keine Live-KI und kein API-Schlüssel im Browser.</span>
-      <span>Arbeitsprobe von Ole. Was mit „Demo“ markiert ist, ist erfunden. Die Karten von Loadcast zeigen eine echte Peec-Messung der eigenen App und Peecs Vorschläge daraus. Ausgeführt wird nichts.</span>
+      <span>Projekt von Ole Fiegenbaum. Was mit „Demo“ markiert ist, ist erfunden. Die Karten von Loadcast zeigen eine echte Peec-Messung der eigenen App und Peecs Vorschläge daraus. Ausgeführt wird nichts.</span>
     </footer>
   </div>
 
-  <!-- Lokaler Fallback für Doppelklick per file:// -->
+  <!-- Daten als Skripte, damit die Seite per Doppelklick ohne Server läuft (daten.py) -->
   <script src="data/cockpit-data.js"></script>
   <script src="data/peec-cockpit-data.js"></script>
   <script src="data/testlauf-data.js"></script>
@@ -989,10 +989,15 @@
       });
     }
 
+    // Was die Karte „nicht zurücknehmen“ nennt, etwa ein verschickter Bericht, holt auch „Rückgängig“ nicht zurück
+    const istUnumkehrbar = (k) => Boolean(k && (k.herkunft === "peec" ? (k.peec.hochstufung || {}).unumkehrbar : (k.risiko_faktoren || {}).unumkehrbar));
+
     function nimmZurueck(karteId) {
       if (!state.erledigteIds.includes(karteId)) return;
       const karte = alleFreigabeKarten().find((k) => k.id === karteId);
+      if (istUnumkehrbar(karte)) return;
       const vorher = state.entscheidungenMap[karteId] || {};
+      if (vorher.typ === "abgelehnt") return; // wie im Gate: ein Nein bleibt
       if (vorher.regelId && state.scharfgeschalteteRegeln.includes(vorher.regelId)) return;
       state.erledigteIds = state.erledigteIds.filter((id) => id !== karteId);
       delete state.entscheidungenMap[karteId];
@@ -1016,7 +1021,7 @@
 
     function entscheide(karteId, typ, auflageText = "") {
       const karte = alleFreigabeKarten().find((k) => k.id === karteId);
-      if (!karte) return;
+      if (!karte || state.erledigteIds.includes(karteId)) return; // der zweite Klick eines Doppelklicks zählt nicht
 
       const noteEl = document.getElementById(`note-${karteId}`);
       const notiz = noteEl ? noteEl.value.trim() : "";
@@ -1855,7 +1860,7 @@
         <p class="klein">Quelle ist <a class="textlink" href="https://claude.com/resources/articles/auto-mode-default-in-claude-code" target="_blank" rel="noopener">Anthropic, August 2026</a>. Der Versuch lief in einer Testumgebung.</p>
 
         <h2>Deshalb fragt das Cockpit nur bei Risiko</h2>
-        <p>Das hier ist eine Arbeitsprobe ohne Live-KI. Ausgeführt wird nichts. Kunden mit der Marke Demo sind erfunden.</p>
+        <p>Das hier ist eine Demo ohne Live-KI. Ausgeführt wird nichts. Kunden mit der Marke Demo sind erfunden.</p>
         <ol class="liste">
           ${SCHRITTE.map((f) => `<li class="liste-zeile">
             <span class="liste-text"><strong>${f.name}</strong><small>${f.text}</small></span>
@@ -1909,7 +1914,7 @@
         { titel: "Dann feste Grenzen", beleg: "docs/BAUWEG.md, Abschnitt 5, Vorgehen nach Shape Up" },
         { titel: "Dann ein Blick auf andere", beleg: "docs/RECHERCHE.md, Quellen von Perplexity, nicht einzeln geprüft" },
         { titel: "Vor der ersten Zeile Code die Regeln", beleg: "docs/BAUWEG.md, Abschnitt 2" },
-        { titel: "Zum Schluss bauen und prüfen", beleg: "docs/BAUWEG.md, Abschnitt 5, data/testlauf.json und data/mutationstest.json" },
+        { titel: "Zum Schluss bauen und prüfen", beleg: "docs/BAUWEG.md, Abschnitt 5, data/testlauf-data.js und data/mutationstest-data.js" },
       ];
       if (nurBelege) {
         const liste = (zeilen) => `<ul class="ruhig">${zeilen.map(([t, b]) => `<li>${escapeHtml(t)}<small>${escapeHtml(b)}</small></li>`).join("")}</ul>`;
@@ -1917,11 +1922,11 @@
           <h3>Meine Werkzeuge</h3>${liste(WERKZEUGE_BAU)}
           <h3>Belege zum Vorgehen</h3>${liste(schritte.map((x) => [x.titel, x.beleg]))}
           <h3>Belege zu den Abbildungen und Zahlen</h3>${liste([
-            ["Abbildung 1, eine Freigabe in fünf Schritten", "gate_core.py. " + SEQ.map((s) => `${s.nr}: ${s.code}`).join(", ") + ". Die SQLite-Datei hat acht Tabellen, darunter proposals, approvals und dispatches."],
+            ["Abbildung 1, eine Freigabe in fünf Schritten", "gate_core.py. " + SEQ.map((s) => `${s.nr}: ${s.code}`).join(", ") + ". Die SQLite-Datei hat elf Tabellen, darunter proposals, approvals und dispatches."],
             ["Nachprüfung", "generate_data.py und rules.pruefe_messwert, für die echte Peec-Messung peec_pipeline.py. Die Nachprüfung liegt nicht im Gate. Sie misst und urteilt nicht."],
             ["Notbremse und neue Regeln", "rules.loese_notbremse_aus und rules.bewerte_observe_status, geprüft in eval_check.py"],
             ["Hinweis bei zu schnellen Klicks", "pruefer_gesundheit.py, geprüft in test_peec.py. Die Schwellen sind eine Annahme aus einer ungeprüften Recherche, keine Studie. Gezählt wird die Zeit bis zum Klick, keine Lesezeit."],
-            [`Prüffälle und eingebaute Fehler${pruef}${mut}`, "data/testlauf.json und data/mutationstest.json, erzeugt von testlauf.py und mutationstest.py, je Mutation eine frische Kopie"],
+            [`Prüffälle und eingebaute Fehler${pruef}${mut}`, "data/testlauf-data.js und data/mutationstest-data.js, erzeugt von testlauf.py und mutationstest.py, je Mutation eine frische Kopie"],
             ["Bekannte Grenzen", "ANGRIFFE.md"],
           ])}`;
       }
@@ -1975,7 +1980,7 @@
         text: "Jede Entscheidung steht im Protokoll, auch dein Ja von eben, und die Seite rechnet die Prüfsummen gerade live nach. Probier es: Klick auf Ein Zeichen ändern.",
         geaendert: "Eine Ziffer geändert, und die Kette bricht genau an diesem Glied. Verbergen ließe sich das nur mit neu gerechneten Prüfsummen, und dafür braucht man im echten Gate den Schlüssel.",
         am_ende: "Alles landet im Protokoll, eine spätere Änderung bricht die Kette.",
-        beleg: "eval_check: H11 Audit-Hash-Kette, pruefe_audit_kette in gate_core.py" },
+        beleg: "eval_check: H11 Audit-Hash-Kette, pruefe_audit_kette in protokoll.py" },
     ];
     // Wort der Leiste je Schritt: der Satz aus Abbildung 1, bei langen Sätzen der letzte Teil
     function tourLeistenWort(i) {
@@ -2056,7 +2061,7 @@
     }
 
     // ---- Schritt 5: die Kette des Protokolls, wirklich im Browser gerechnet ----
-    // Gleiche Rechnung wie pruefe_audit_kette in gate_core.py: jedes Glied trägt den Hash des Glieds davor (prev_hash),
+    // Gleiche Rechnung wie pruefe_audit_kette in protokoll.py: jedes Glied trägt den Hash des Glieds davor (prev_hash),
     // sein eigener Hash (entry_hash) ist SHA-256 über das sortierte JSON ohne entry_hash. Geprüft wird Glied für Glied,
     // beim ersten Bruch ist Schluss. Die Glieder sind die Protokoll-Einträge dieser Demo, nicht audit.jsonl.
     const tourKanon = (o) => JSON.stringify(Object.keys(o).sort().reduce((a, k) => { a[k] = o[k]; return a; }, {}));
@@ -2658,7 +2663,7 @@
               const satz = info.typ === "abgelehnt"
                 ? "Abgelehnt, kein Ticket."
                 : k.herkunft === "peec" ? "Freigegeben."
-                : info.typ === "freigegeben_mit_auflage" ? "Mit Auflage freigegeben. Im echten Gate gibt es dafür ein Ticket." : "Freigegeben. Im echten Gate gibt es dafür ein Ticket.";
+                : info.typ === "freigegeben_mit_auflage" ? "Mit Auflage freigegeben. Das zeigt nur die Demo. Im echten Gate gibt es Freigeben, Ändern und Ablehnen." : "Freigegeben. Im echten Gate gibt es dafür ein Ticket.";
               return `
               <article class="card-done bestaetigung ${ok ? "" : "rejected"}" id="card-${escapeHtml(k.id)}" role="status">
                 <div class="card-done-head">
@@ -2668,7 +2673,7 @@
                     <span class="client-name">${escapeHtml(k.mandant)}</span>
                   </div>
                   <div class="bestaetigung-links">
-                    ${istScharf ? "" : `<button class="inline-link" type="button" data-undo="${escapeHtml(k.id)}">Rückgängig</button>`}
+                    ${istScharf || !ok || istUnumkehrbar(k) ? "" : `<button class="inline-link" type="button" data-undo="${escapeHtml(k.id)}">Rückgängig</button>`}
                     <button class="inline-link leise" type="button" data-goto="protokoll">Im Protokoll ansehen</button>
                   </div>
                 </div>
@@ -3004,7 +3009,7 @@
       return `<div class="focus-wrap">${seitenkopf("Nachprüfung", "Hat die Freigabe geholfen oder geschadet?")}${cards}${leer}</div>`;
     }
 
-    // Vertrauenszahl je Stufe-1-Regel, nur aus data/stufe1-historie.json (stufe1_historie.berechne_vertrauen)
+    // Vertrauenszahl je Stufe-1-Regel, nur aus data/stufe1-historie-data.js (stufe1_historie.berechne_vertrauen)
     function vertrauenFuer(regelId) {
       const h = window.STUFE1_HISTORIE;
       const r = h && h.je_regel ? h.je_regel[regelId] : null;
@@ -3202,7 +3207,7 @@
         </div>`;
     }
 
-    // Eine Zeile je Testreihe, zugeklappt am Ende (nur aus data/testlauf.json)
+    // Eine Zeile je Testreihe, zugeklappt am Ende (nur aus data/testlauf-data.js)
     function testreihen() {
       const tl = window.TESTLAUF_DATA, laeufe = tl && Array.isArray(tl.laeufe) ? tl.laeufe : [];
       const summe = (feld) => laeufe.reduce((s, l) => s + Number(l[feld]), 0);
@@ -3210,7 +3215,7 @@
         bestanden: summe("bestanden"), gesamt: summe("gesamt"), zeit: tl ? standDe(tl.zeit) : "",
         liste: `<ul class="ruhig">${laeufe.map((l) => `<li>${escapeHtml(l.befehl.replace("python ", ""))}<small>${vonN(l.bestanden, l.gesamt)} Prüfungen bestanden, Exit ${Number(l.exit_code)}</small></li>`).join("")}</ul>` };
     }
-    // Mutationstest: ein Eintrag je eingebautem Fehler (nur aus data/mutationstest.json)
+    // Mutationstest: ein Eintrag je eingebautem Fehler (nur aus data/mutationstest-data.js)
     function renderMutationen(mt) {
       return `<ul class="ruhig">${(mt.mutationen || []).map((m) => `<li>${escapeHtml(m.was)}<small>${m.status === "erkannt" ? `${escapeHtml(m.id)}, erkannt von ${escapeHtml(m.rot_in.map((x) => x.replace(".py", "")).join(", "))}` : `${escapeHtml(m.id)}, überlebt. ${escapeHtml(m.begruendung || "Kein Test schlägt an.")}`}</small></li>`).join("")}</ul>`;
     }
@@ -3228,7 +3233,7 @@
       return `<article class="bericht" aria-label="Bericht Bauweg und Architektur">
           ${seitenkopf("Ohne Ticket geht nichts zum Kunden", "Ein Ticket ist die Erlaubnis für genau eine Änderung. Es entsteht nur, wenn ein Mensch freigibt.")}
           <h2>Was nach außen geht, gibt ein Mensch frei</h2>
-          <p>Der Agent darf nur vorschlagen. Eine Prüfstelle, das Gate, sortiert nach Risiko. Interne Entwürfe laufen allein durch. Alles andere wartet auf ein Ja.</p>
+          <p>Der Agent darf nur vorschlagen. Eine Prüfstelle, das Gate, sortiert nach Risiko. Interne Entwürfe laufen erst nach 20 fehlerfreien Fällen und einem Klick allein durch. Alles andere wartet auf ein Ja.</p>
           ${abbildung(1, "Eine Freigabe in fünf Schritten", renderSequenz(), "Der Agent kommt erst nach dem Ja eines Menschen ans Ziel. Gestrichelt ist die Antwort des Gates.")}
 
           <h2>Nach dem Ja wird das Ergebnis geprüft</h2>
@@ -3263,6 +3268,9 @@
     // ---------- KI-Sichtbarkeit (Peec-Anbindung, docs/PEEC_SPEC.md) ----------
     const PEEC_STORAGE_KEY = "freigabe_cockpit_peec_v2";
     const peecData = window.PEEC_DATA || null;
+    // Ein Beleg gehört zu genau einem Satz einer Aktion. Die Nummer allein kann nach einer neuen Messung etwas anderes meinen.
+    const belegSchluessel = (v, t) => [v.id, t.nr, t.peec_text || ""].join("|");
+    (peecData ? peecData.vorschlaege : []).forEach((v) => (v.teilvorschlaege || []).forEach((t) => { t.schluessel = belegSchluessel(v, t); }));
     let peecState = peecStandard();
     const peecAufgeklappt = new Set();
 
@@ -3298,7 +3306,7 @@
     }
 
     function peecTeilStatus(t) {
-      if (t.status === "gesperrt_bis_beleg" && peecBelegGueltig(peecState.belege[t.nr])) return "ok";
+      if (t.status === "gesperrt_bis_beleg" && peecBelegGueltig(peecState.belege[t.schluessel])) return "ok";
       return t.status;
     }
 
@@ -3340,17 +3348,17 @@
       const teile = v.teilvorschlaege || [];
       const items = teile
         .map((t) => {
-          const st = peecTeilStatus(t);
+          const st = peecTeilStatus(t), feld = escapeHtml(`${v.id}-${t.nr}`);
           const chip = st === "ok" ? `<span class="pk-chip ok">frei</span>` : st === "abgelehnt" ? `<span class="pk-chip ab">abgelehnt</span>` : st === "text_fehlt" ? `<span class="pk-chip">Text entwerfen</span>` : `<span class="pk-chip s3">gesperrt bis Beleg</span>`;
           const text = t.peec_text ? `<span lang="en">„${escapeHtml(t.peec_text)}“</span> ` : "";
           const beleg = t.status === "gesperrt_bis_beleg"
             ? (st === "ok"
-              ? `<p class="pk-grund">Beleg angehängt von ${escapeHtml(peecState.belege[t.nr].von)}: ${escapeHtml(peecState.belege[t.nr].beleg)}</p>`
+              ? `<p class="pk-grund">Beleg angehängt von ${escapeHtml(peecState.belege[t.schluessel].von)}: ${escapeHtml(peecState.belege[t.schluessel].beleg)}</p>`
               : `<div class="pk-beleg">
-                  <input id="pk-beleg-${escapeHtml(t.nr)}" type="url" inputmode="url" placeholder="https://… oder datei:testbericht.pdf" aria-label="Beleg für Vorschlag ${escapeHtml(t.nr)}, Link oder Dateiverweis">
-                  <input id="pk-beleg-von-${escapeHtml(t.nr)}" type="text" placeholder="Dein Name" aria-label="Name von dir, der den Beleg anhängt">
-                  <button class="btn-secondary pk-knopf" type="button" data-peec-beleg="${escapeHtml(t.nr)}">Beleg anhängen</button>
-                  <p class="pk-grund" id="pk-beleg-fehler-${escapeHtml(t.nr)}" role="alert">${escapeHtml(peecState.belegFehler && peecState.belegFehler[t.nr] || "")}</p>
+                  <input id="pk-beleg-${feld}" type="url" inputmode="url" placeholder="https://… oder datei:testbericht.pdf" aria-label="Beleg für Vorschlag ${escapeHtml(t.nr)}, Link oder Dateiverweis">
+                  <input id="pk-beleg-von-${feld}" type="text" placeholder="Dein Name" aria-label="Name von dir, der den Beleg anhängt">
+                  <button class="btn-secondary pk-knopf" type="button" data-peec-beleg="${feld}" data-schluessel="${escapeHtml(t.schluessel)}">Beleg anhängen</button>
+                  <p class="pk-grund" id="pk-beleg-fehler-${feld}" role="alert"></p>
                 </div>`)
             : "";
           return `<li><div class="pk-meta">${chip}<span>Optimize-Vorschlag ${escapeHtml(t.nr)}, ${escapeHtml(t.art || "")}</span></div>
@@ -3459,7 +3467,7 @@
 
     function peecBelegFuer(v) {
       const gesperrt = (v.teilvorschlaege || []).filter((t) => t.status === "gesperrt_bis_beleg");
-      return gesperrt.map((t) => peecState.belege[t.nr]).filter(peecBelegGueltig).map((b) => ({ beleg: b.beleg, von: b.von }));
+      return gesperrt.map((t) => peecState.belege[t.schluessel]).filter(peecBelegGueltig).map((b) => ({ beleg: b.beleg, von: b.von }));
     }
 
     function peecOffenePruefungen(v) {
@@ -3588,7 +3596,7 @@
             if (von) von.focus();
             return;
           }
-          peecState.belege[nr] = kandidat;
+          peecState.belege[btn.dataset.schluessel] = kandidat;
           peecSpeichere();
           const offenAlles = btn.closest("details.karte-alles");
           render();
@@ -3695,6 +3703,17 @@
       }
       letzteAnimationId = null;
     }
+
+    // Nach einer Entscheidung rutscht die nächste Karte nach. Ein Doppelklick träfe sie an derselben Stelle (24.12.).
+    // Darum zählt ein Klick auf einen Entscheidungs-Knopf nicht, wenn dort vor weniger als einer Sekunde ein anderer, jetzt ersetzter Knopf lag.
+    let vorigerKlick = null;
+    document.addEventListener("click", (e) => {
+      const vorher = vorigerKlick;
+      vorigerKlick = e.detail ? { x: e.clientX, y: e.clientY, um: Date.now(), knopf: e.target.closest("button") } : null; // detail 0 ist die Tastatur
+      if (!vorher || !vorigerKlick || !vorher.knopf || vorher.knopf.isConnected) return;
+      if (vorigerKlick.um - vorher.um >= 1000 || Math.hypot(e.clientX - vorher.x, e.clientY - vorher.y) > 12) return;
+      if (e.target.closest("[data-action], [data-activate-observe], [data-auflage-submit], [data-review-id], [data-breaker], [data-notbremse-zurueck], [data-undo]")) e.stopPropagation();
+    }, true);
 
     function bindEvents() {
       document.querySelectorAll("[data-tour-start]").forEach((el) => { el.onclick = () => starteTour(); });

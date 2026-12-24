@@ -11,7 +11,7 @@ Diff und Prüfungen klappen auf einen Klick auf. Ist die Karte höher als der St
   Der Text hat genau zwei Sätze und keine Fachwörter, die Leiste steht in einer Zeile und trägt das Wort aus Abbildung 1.
   Schritt 5 rechnet die Kette wirklich: der Test rechnet jedes Glied mit crypto.subtle nach, ändert ein Zeichen (die Kette bricht
   genau dort) und nimmt die Änderung zurück. Die Frage steht in Schritt 1 und im Schluss, der Schluss hat eine Zeile je Schritt
-  und nennt die Zahlen aus data/testlauf.json und data/mutationstest.json nur als aufgezeichneten Lauf.
+  und nennt die Zahlen aus data/testlauf-data.js und data/mutationstest-data.js nur als aufgezeichneten Lauf.
 In jedem Zustand: kein sichtbarer Knopf im Ziel, der nichts tut (er ist sonst sichtbar ruhig gestellt und ein Klick darauf ändert nichts), höchstens ein werbender Knopf,
 keine fremde Textzeile unter der Kante des Rahmens und keine halb unter der Reiterleiste, keine Sekundenzahl in Knopf und Tour. Schritt 5 lädt zum Klick auf „Ein Zeichen ändern“ ein.
 Danach: Schluss-Bildschirm mit genau einer Aktion, und alle drei Wege aus der Tour (Schluss-Aktion, Tour beenden, Esc) räumen auf.
