@@ -32,7 +32,6 @@ ERLAUBT: list[tuple[str, str]] = [
     ("im echten Gate", "sagt ausdrücklich: gilt im echten Gate, nicht in der Demo"),
     ("Im echten Gate", "sagt ausdrücklich: gilt im echten Gate, nicht in der Demo"),
     ("im echten Gate dauerhaft", "dauerhaft gilt nur im Gate (gate_core.py), steht dabei"),
-    ("Im echten Gate bleibt derselbe Inhalt dauerhaft", "dauerhaft gilt nur im Gate (gate_core.py), steht dabei"),
     ("Das echte Gate prüft", "Tour-Beleg (Fable), trennt Browser und Gate"),
     ("gegen die echte Seite", "Peec-Prüfungen: nichts lief gegen die echte Seite"),
     ("kein echter Lauf", "Prüfungszeile: Demo-Werte, kein echter Lauf"),
@@ -75,7 +74,6 @@ ERLAUBT: list[tuple[str, str]] = [
     ("Im echten Gate ist es versiegelt und gilt 5 Minuten", "Tour-Beleg (Fable): versiegelt wird nur im echten Gate, das steht dabei"),
     # /live und die Ausgabe im Terminal
     ("Liste fasst jede volle Warteschlange", "Kommentar zur Obergrenze der Liste"),
-    ("Abgelehnt  Vorschlag dauerhaft gesperrt", "Terminalzeile des Gates, gilt dort (blocked_hashes)"),
     ("Für echten Betrieb alle fünf Variablen setzen", "Starthinweis im Terminal"),
     # heute: Klassen und Bezeichner im Markup
 ]

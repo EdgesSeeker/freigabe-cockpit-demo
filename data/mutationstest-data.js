@@ -1,12 +1,12 @@
 // Automatisch erzeugt von mutationstest.py, nicht von Hand ändern
 window.MUTATIONSTEST = {
- "zeit": "2026-12-24T23:18Z",
+ "zeit": "2026-12-24T23:32Z",
  "original": [
   {"reihe": "eval_check.py", "exit_code": 0, "zeile": "Ergebnis: 49/49 Prüffälle bestanden."},
   {"reihe": "demo_connector.py", "exit_code": 0, "zeile": "Ergebnis (HTTP-Gate + Connector): 14/14 Szenarien bestanden."},
   {"reihe": "test_mcp_proxy.py", "exit_code": 0, "zeile": "Ergebnis (MCP-Proxy + HTTP-Gate): 15/15 Prüfungen bestanden."},
   {"reihe": "test_review_funde.py", "exit_code": 0, "zeile": "Ergebnis (Review-Funde): 29/29 Prüfungen bestanden."},
-  {"reihe": "test_sperre.py", "exit_code": 0, "zeile": "Ergebnis (Sperre): 18/18 Prüfungen bestanden."},
+  {"reihe": "test_sperre.py", "exit_code": 0, "zeile": "Ergebnis (Sperre): 25/25 Prüfungen bestanden."},
   {"reihe": "test_protokoll.py", "exit_code": 0, "zeile": "Ergebnis (Protokoll): 9/9 Prüfungen bestanden."},
   {"reihe": "test_ausgang.py", "exit_code": 0, "zeile": "Ergebnis (Ausgang): 12/12 Prüfungen bestanden."},
   {"reihe": "test_peec.py", "exit_code": 0, "zeile": "Ergebnis (Peec-Anbindung): 114/114 Prüfungen bestanden."},
@@ -20,12 +20,12 @@ window.MUTATIONSTEST = {
   {"reihe": "test_behauptungen.py", "exit_code": 0, "zeile": "Ergebnis (Behauptungen): 27/27 Prüfungen bestanden."},
   {"reihe": "test_live_knoepfe.py", "exit_code": 0, "zeile": "Ergebnis (Live-Knöpfe): 24/24 Prüfungen bestanden."},
   {"reihe": "test_probelauf.py", "exit_code": 0, "zeile": "Ergebnis (Probelauf): 48/48 Prüfungen bestanden."},
-  {"reihe": "test_eingaenge.py", "exit_code": 0, "zeile": "Ergebnis (Eingänge): 43/43 Prüfungen bestanden."},
+  {"reihe": "test_eingaenge.py", "exit_code": 0, "zeile": "Ergebnis (Eingänge): 44/44 Prüfungen bestanden."},
   {"reihe": "test_fliesstext.py", "exit_code": 0, "zeile": "Ergebnis (Fließtext-Prüfer): 64/64 Prüfungen bestanden."},
   {"reihe": "test_zufall.py", "exit_code": 0, "zeile": "Ergebnis (Zufallsfolgen): 3/3 Prüfungen bestanden."}
  ],
- "erkannt": 125,
- "gesamt": 126,
+ "erkannt": 133,
+ "gesamt": 134,
  "mutationen": [
   {"id": "M01", "was": "Einmal-Verbrauch: Status-Bedingung beim Verbrauch des Tickets weg", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["eval_check.py", "demo_connector.py", "test_review_funde.py", "test_sperre.py", "test_grenzen.py", "test_offene_punkte.py", "test_zufall.py"]},
   {"id": "M02", "was": "Einmal-Verbrauch: Prüfung der Zeilenzahl weg", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["eval_check.py", "demo_connector.py", "test_review_funde.py", "test_sperre.py", "test_grenzen.py", "test_offene_punkte.py", "test_zufall.py"]},
@@ -101,7 +101,7 @@ window.MUTATIONSTEST = {
   {"id": "R10", "was": "Ein bekannter Vorgang darf nach dem Einschalten beliebig schlechter werden", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_probelauf.py"]},
   {"id": "R11", "was": "Änderung durch den Menschen zählt nicht als Abweichung", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_probelauf.py"]},
   {"id": "R12", "was": "Anderer Strich gilt als neuer Text", "datei": "rules.py", "status": "erkannt", "rot_in": ["test_fremdpruefer.py", "test_behauptungen.py"]},
-  {"id": "R13", "was": "Alte Ablehnungen verfallen, wenn sich die Vergleichsform ändert", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_fremdpruefer.py"]},
+  {"id": "R13", "was": "Alte Ablehnungen verfallen, wenn sich die Vergleichsform ändert", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_fremdpruefer.py", "test_offene_punkte.py"]},
   {"id": "R14", "was": "Fremde Buchstaben im Seitennamen laufen auf Stufe 1 durch", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_angriffe.py"]},
   {"id": "R15", "was": "Beim Ausführen wird nicht neu nachgelesen", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_behauptungen.py", "test_fliesstext.py"]},
   {"id": "R27", "was": "Ticket ohne Vorschlag in der Datenbank wird nicht abgewiesen", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_behauptungen.py"]},
@@ -152,6 +152,14 @@ window.MUTATIONSTEST = {
   {"id": "A22", "was": "Nach einer Änderung von außen gilt der alte Wert weiter als „davor“", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]},
   {"id": "A23", "was": "Beim Ändern gilt die Ausnahme für jeden Betrag", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]},
   {"id": "A24", "was": "Die Pause fällt für jeden Wert weg", "datei": "rules.py", "status": "erkannt", "rot_in": ["eval_check.py", "demo_connector.py", "test_review_funde.py", "test_offene_punkte.py"]},
-  {"id": "A25", "was": "Die Ausnahme gilt auch für eine andere Kampagne", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]}
+  {"id": "A25", "was": "Die Ausnahme gilt auch für eine andere Kampagne", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]},
+  {"id": "A31", "was": "Ein zurückgenommenes Nein kommt beim Neustart wieder", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
+  {"id": "A32", "was": "Nach dem Zurücknehmen lebt eine alte Freigabe wieder auf", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
+  {"id": "A33", "was": "Eine alte Freigabe unter derselben ID lebt wieder auf", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
+  {"id": "A34", "was": "Der alte Schlüssel liefert weiter die abgelehnte Karte", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
+  {"id": "A35", "was": "Ein Agent nimmt ein Nein zurück", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
+  {"id": "A36", "was": "Ein Nein geht ohne Grund zurück", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
+  {"id": "A37", "was": "Ein längst zurückgenommenes Nein zählt noch mit", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
+  {"id": "A38", "was": "Das Zurücknehmen löst auch die ID eines anderen Nein", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]}
  ]
 };

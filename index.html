@@ -1068,7 +1068,7 @@
         messwert_vorher: istPeec ? "Peec-Messung 07. bis 13.11." : "Ausgangswert erfasst",
         messwert_nachher: istPeec ? "Keine Nachmessung, der Peec-Test ist beendet." : istFreigabe ? `Nachprüfung am ${nachpruefungAm}` : "keine Messung",
         messwert_verbessert: null,
-        wiedervorlage: istPeec ? "Keine, der Peec-Test ist beendet" : istFreigabe ? `Vorgemerkt für ${nachpruefungAm}` : "Gesperrt, im echten Gate dauerhaft",
+        wiedervorlage: istPeec ? "Keine, der Peec-Test ist beendet" : istFreigabe ? `Vorgemerkt für ${nachpruefungAm}` : "Gesperrt, im echten Gate bis ein Mensch das Nein zurücknimmt",
         gesperrt: typ === "abgelehnt",
         pruefungen: karte.pruefungen || [],
         laufkosten_demo: karte.laufkosten_demo || null,
@@ -1084,7 +1084,7 @@
               nachlauf_zeit: istFreigabe ? `Vorgemerkt ${nachpruefungAm}` : "Gestoppt",
               nachlauf_kurz: istFreigabe
                 ? karte.verlauf.nachlauf_kurz
-                : "Im echten Gate bleibt derselbe Inhalt dauerhaft gesperrt.",
+                : "Im echten Gate bleibt derselbe Inhalt gesperrt, bis ein Mensch das Nein zurücknimmt.",
             }
           : null,
       };
@@ -1116,7 +1116,7 @@
             ? "Ausgeführt wird nichts. Der Peec-Test ist beendet, eine Nachmessung gibt es nicht."
             : typ === "freigegeben"
             ? `Nachprüfung vorgemerkt für ${nachpruefungAm}. Die Demo löst sie nicht selbst aus.`
-            : "Im echten Gate bleibt derselbe Inhalt dauerhaft gesperrt.",
+            : "Im echten Gate bleibt derselbe Inhalt gesperrt, bis ein Mensch das Nein zurücknimmt.",
       };
       state.neueProtokolle.unshift(eintrag);
       letzteAnimationId = karteId;
@@ -1561,7 +1561,7 @@
         menschSub = effektiveEntscheidung.notiz ? `Notiz: „${effektiveEntscheidung.notiz}“` : "";
         if (!istOk && !v.nachlauf_zeit) {
           nachlaufZeit = "Gestoppt";
-          nachlaufText = "Im echten Gate bleibt derselbe Inhalt dauerhaft gesperrt.";
+          nachlaufText = "Im echten Gate bleibt derselbe Inhalt gesperrt, bis ein Mensch das Nein zurücknimmt.";
         }
       }
 
@@ -3126,7 +3126,7 @@
             gesperrt_gegen_wiederholung: Boolean(p.gesperrt),
             notiz: p.notiz,
             zeitpunkt: p.zeitpunkt,
-            wiedervorlage: p.wiedervorlage || (p.gesperrt ? "Gesperrt, im echten Gate dauerhaft" : "Regulär"),
+            wiedervorlage: p.wiedervorlage || (p.gesperrt ? "Gesperrt, im echten Gate bis ein Mensch das Nein zurücknimmt" : "Regulär"),
           };
           if (p.auflage) {
             payloadObj.auflage = p.auflage;
@@ -3151,7 +3151,7 @@
                 <dt>Live</dt><dd>${p.live ? "Ja" : "Nein"}</dd>
                 <dt>Vorher</dt><dd>${escapeHtml(p.messwert_vorher)}</dd>
                 <dt>Nachher</dt><dd>${escapeHtml(p.messwert_nachher)}</dd>
-                <dt>Nachprüfung</dt><dd>${escapeHtml(p.wiedervorlage || (p.gesperrt ? "Gesperrt, im echten Gate dauerhaft" : "Regulär"))}</dd>
+                <dt>Nachprüfung</dt><dd>${escapeHtml(p.wiedervorlage || (p.gesperrt ? "Gesperrt, im echten Gate bis ein Mensch das Nein zurücknimmt" : "Regulär"))}</dd>
               </dl>
               ${p.verlauf ? `<div class="facts compact">${renderPrVerlauf(p, null)}</div>` : ""}
               <div>

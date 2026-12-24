@@ -17,7 +17,7 @@ from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
 
-ERWARTETE_ANZAHL = 18
+ERWARTETE_ANZAHL = 25
 ergebnisse: list[tuple[str, bool, str]] = []
 
 
@@ -114,6 +114,68 @@ def ziel_nein() -> None:
     check("Jede Sperre lässt sich aufheben, auch bei einem Namen mit İ", c == 200, str(c))
 
 
+def nein_zuruecknehmen() -> None:
+    """Alltag 3 (24.12.): ein Fehlklick beim Nein war für immer. Ein Reviewer nimmt es mit Grund zurück, danach entscheidet er neu."""
+    aufheben = getattr(FreigabeGate, "hebe_inhalts_sperre_auf", lambda *_a, **_k: (404, {}))
+    liste = getattr(FreigabeGate, "liste_inhalts_sperren", lambda *_a, **_k: {"gesamt": 0, "faelle": []})
+    g = neues_gate()
+    _, frei = vorschlag(g, "n-frei", 120)
+    _, freigabe = entscheide(g, frei["proposal_id"], "approve")
+    _, offen = vorschlag(g, "n-offen", 120)
+    _, nein = vorschlag(g, "n-nein", 120)
+    _, gleiche_id = vorschlag(g, "n-nein", 95, "n-nein-95")
+    _, id_freigabe = entscheide(g, gleiche_id["proposal_id"], "approve")
+    entscheide(g, nein["proposal_id"], "reject", "Jetzt nicht")
+    pid = nein["proposal_id"]
+    codes = (aufheben(g, AGENT, {"proposal_id": pid, "grund": "Ich brauche das"})[0], aufheben(g, EXECUTOR, {"proposal_id": pid, "grund": "Ich brauche das"})[0],
+             aufheben(g, None, {"proposal_id": pid, "grund": "Ich brauche das"})[0], aufheben(g, REVIEWER, {"proposal_id": pid})[0],
+             aufheben(g, REVIEWER, {"proposal_id": offen["proposal_id"], "grund": "Mit dem Kunden geklärt"})[0], vorschlag(g, "n-noch", 120)[0])
+    check("Nein zurücknehmen: nur ein Reviewer, nur mit Grund, nur zu einem Nein. Bis dahin bleibt es gesperrt", codes == (403, 403, 401, 400, 409, 403), str(codes))
+    steht = liste(g)
+    c, d = aufheben(g, REVIEWER, {"proposal_id": pid, "grund": "War ein Fehlklick"})
+    nochmal = aufheben(g, REVIEWER, {"proposal_id": pid, "grund": "War ein Fehlklick"})[0]
+    eintrag = [e for e in g.lese_audit_log() if e["event"] == "inhalts_sperre.aufgehoben"]
+    check("Zurückgenommen: die Sperre ist aus der Liste, im Protokoll stehen Vorschlag, Person und Grund", (c, nochmal) == (200, 409)
+          and [f["proposal_id"] for f in steht["faelle"]] == [pid] and liste(g)["gesamt"] == 0 and len(eintrag) == 1 and eintrag[0]["proposal_id"] == pid
+          and eintrag[0]["grund"] == "War ein Fehlklick" and eintrag[0]["akteur_rolle"] == "reviewer" and g.pruefe_audit_kette()["gueltig"], f"{c} {d} {nochmal} {eintrag}")
+    laeufe = [(x[0], x[1].get("error")) for x in (fuehre_aus(g, freigabe), fuehre_aus(g, id_freigabe))]
+    c_offen, _ = entscheide(g, offen["proposal_id"], "approve")
+    check("Nichts Altes lebt wieder auf: weder die alte Freigabe, noch die unter derselben ID, noch die offene Karte", laeufe == [(409, "ticket_verworfen")] * 2
+          and c_offen in (409, 410) and budget(g) not in (95, 120), f"{laeufe} {c_offen} {budget(g)}")
+    g = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad)
+    c, neu = vorschlag(g, "n-nein", 120)
+    check("Auch nach einem Neustart darf der Agent neu vorschlagen, selbst mit altem Schlüssel: eine neue Karte, die auf ein neues Ja wartet", c == 202
+          and neu.get("outcome") == "PENDING_APPROVAL" and neu["proposal_id"] not in (pid, offen["proposal_id"]) and not neu.get("dedupliziert"), f"{c} {neu.get('outcome')} {neu.get('grund')}")
+    if c == 202:
+        entscheide(g, neu["proposal_id"], "reject", "Doch nicht")
+        g = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad)
+        check("Ein zweites Nein sperrt wieder, auch nach einem Neustart", vorschlag(g, "n-wieder", 120)[0] == 403 and liste(g)["gesamt"] == 1)
+
+    g = neues_gate()
+    zwei = [vorschlag(g, f"g-{n}", 120)[1]["proposal_id"] for n in (1, 2)]
+    _, anderer = vorschlag(g, "g-1", 130, "g-130")
+    for p in (*zwei, anderer["proposal_id"]):
+        entscheide(g, p, "reject", "Nein", reichweite="ziel" if p == zwei[1] else "inhalt")
+    c, d = aufheben(g, REVIEWER, {"proposal_id": zwei[0], "grund": "War ein Fehlklick"})
+    uebrig = [f["proposal_id"] for f in liste(g)["faelle"]]
+    c_ziel, d_ziel = vorschlag(g, "g-3", 120)
+    g.hebe_ziel_sperre_auf(REVIEWER, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "ziel": "skiurlaub-tirol", "grund": "Mit dem Kunden geklärt"})
+    codes = (vorschlag(g, "g-4", 120)[0], vorschlag(g, "g-1", 120, "g-6")[0], vorschlag(g, "g-5", 130)[0])
+    check("Zwei Nein zum selben Inhalt gehen zusammen weg. Das Nein zu 130 bleibt samt seiner ID, die Sperre des Ziels auch", (c, d.get("ziel_gesperrt")) == (200, True)
+          and uebrig == [anderer["proposal_id"]] and (c_ziel, d_ziel.get("code")) == (403, "ziel_gesperrt") and codes == (202, 403, 403), f"{c} {d} {uebrig} {c_ziel} {codes}")
+
+    g = neues_gate()  # dasselbe Nein kommt nach dem Zurücknehmen unter anderer ID noch einmal
+    _, eins = vorschlag(g, "k-1", 120)
+    entscheide(g, eins["proposal_id"], "reject", "Nein")
+    aufheben(g, REVIEWER, {"proposal_id": eins["proposal_id"], "grund": "War ein Fehlklick"})
+    _, ja = entscheide(g, vorschlag(g, "k-1", 95, "k-95")[1]["proposal_id"], "approve")
+    _, zwei_neu = vorschlag(g, "k-2", 120)
+    entscheide(g, zwei_neu["proposal_id"], "reject", "Nein")
+    c, _ = aufheben(g, REVIEWER, {"proposal_id": zwei_neu["proposal_id"], "grund": "War ein Fehlklick"})
+    c_lauf, d_lauf = fuehre_aus(g, ja)
+    check("Ein längst zurückgenommenes Nein zählt nicht mehr mit: die Freigabe unter seiner ID bleibt gültig", (c, c_lauf) == (200, 200) and budget(g) == 95, f"{c} {c_lauf} {d_lauf}")
+
+
 def main() -> int:
     print("Testreihe Sperre: eine Ablehnung gilt beim Anlegen, Freigeben und Ausführen")
 
@@ -184,6 +246,7 @@ def main() -> int:
           c == 200 and c_rep == 409 and e_rep.get("error") == "replay_blocked", f"{c}, dann {c_rep} {e_rep.get('error')}")
 
     ziel_nein()
+    nein_zuruecknehmen()
 
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
     print(f"\nErgebnis (Sperre): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

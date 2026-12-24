@@ -375,9 +375,11 @@ class FreigabeGate:
             # Ohne Liste der bekannten Abweichungen (vor dem 24.12.) gilt jede als neu, der Bereich geht im Zweifel zurück auf Stufe 2
             if "bekannt_json" not in {r[1] for r in conn.execute("PRAGMA table_info(stufe1_regeln)")}:
                 conn.execute("ALTER TABLE stufe1_regeln ADD COLUMN bekannt_json TEXT")
+            if "aufgehoben_am" not in {r[1] for r in conn.execute("PRAGMA table_info(approvals)")}:  # ein zurückgenommenes Nein (Alltag 3)
+                conn.execute("ALTER TABLE approvals ADD COLUMN aufgehoben_am INTEGER")
             # Ändert sich sperr_form, trägt eine alte Ablehnung noch die alte Form. Hier bekommt sie die neue dazu.
             for r in conn.execute("SELECT p.mandant_id, p.tool_name, p.args_json, p.vorschlag_id, a.notiz, a.decided_at FROM proposals p "
-                                  "JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.status = 'REJECTED'").fetchall():
+                                  "JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.status = 'REJECTED' AND a.aufgehoben_am IS NULL").fetchall():
                 conn.execute("INSERT OR IGNORE INTO blocked_hashes (payload_hash, vorschlag_id, grund, blocked_at) VALUES (?, ?, ?, ?)",
                              (erzeuge_sperr_hash(r["mandant_id"], r["tool_name"], json.loads(r["args_json"])), r["vorschlag_id"], r["notiz"], r["decided_at"]))
 
@@ -636,6 +638,75 @@ class FreigabeGate:
         self._leere_outbox()
         return 200, {**bereich, "gesperrt": False}
 
+    def liste_inhalts_sperren(self, limit: int = 50) -> dict[str, Any]:
+        """Jedes Nein, das noch sperrt, das Neueste zuerst."""
+        sperrt = "FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.status = 'REJECTED' AND a.aufgehoben_am IS NULL"
+        with self._connect() as conn:
+            gesamt = conn.execute(f"SELECT COUNT(*) {sperrt}").fetchone()[0]
+            zeilen = conn.execute("SELECT p.proposal_id, p.mandant_id, p.tool_name, p.args_json, a.notiz, a.decided_by AS von, a.decided_at AS seit "
+                                  f"{sperrt} ORDER BY a.decided_at DESC, a.rowid DESC LIMIT ?", (limit,)).fetchall()
+        return {"gesamt": gesamt, "faelle": [
+            {**{f: r[f] for f in ("proposal_id", "mandant_id", "tool_name", "notiz", "von", "seit")},
+             "karte": baue_karte(r["tool_name"], json.loads(r["args_json"]))} for r in zeilen]}
+
+    def hebe_inhalts_sperre_auf(self, token: str | None, daten: dict[str, Any], *, jetzt_ts: float | None = None) -> tuple[int, dict[str, Any]]:
+        """POST /v1/inhalts-sperre: ein Reviewer nimmt ein Nein zurück, mit Grund. Der Agent darf danach neu vorschlagen, das gibt eine neue Karte.
+        Der alte Vorschlag bleibt abgelehnt, und Stufe 1 gilt für dieses Ziel weiter nicht."""
+        akteur = self.identifiziere_akteur(token)
+        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        if not akteur or akteur[0] != "reviewer":
+            grund = "Ein Nein nimmt nur ein Reviewer zurück."
+            return self._abweisen("inhalts_sperre.forbidden" if akteur else "inhalts_sperre.unauthorized", 403 if akteur else 401,
+                                  akteur[0] if akteur else "unbekannt", akteur[1] if akteur else "unbekannt", {"grund": grund}, now,
+                                  {"error": "forbidden" if akteur else "unauthorized", "grund": grund})
+        proposal_id, grund = str(daten.get("proposal_id", "")).strip(), str(daten.get("grund", "")).strip()
+        fehler = pruefe_feldtext("proposal_id", proposal_id) or pruefe_feldtext("notiz", grund) or pruefe_begruendung(grund)
+        if fehler:  # die Werte selbst kommen nicht ins Protokoll
+            return self._abweisen("inhalts_sperre.bad_request", 400, *akteur, {"grund": fehler}, now, {"error": "bad_request", "grund": fehler})
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            nein = conn.execute("SELECT p.* FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id "
+                                "WHERE p.proposal_id = ? AND p.status = 'REJECTED' AND a.aufgehoben_am IS NULL", (proposal_id,)).fetchone()
+            if nein:
+                ziel_gesperrt = self._nimm_nein_zurueck(conn, nein, akteur, grund, now)
+        if not nein:
+            grund = "Zu diesem Vorschlag gibt es kein Nein, das noch sperrt."
+            return self._abweisen("inhalts_sperre.nicht_gefunden", 409, *akteur, {"grund": grund}, now, {"error": "nicht_gesperrt", "grund": grund})
+        self._leere_outbox()
+        return 200, {"proposal_id": proposal_id, "gesperrt": False, "ziel_gesperrt": ziel_gesperrt}
+
+    def _nimm_nein_zurueck(self, conn: sqlite3.Connection, nein: sqlite3.Row, akteur: tuple[str, str], grund: str, now: int) -> bool:
+        """Löscht die Sperre von Inhalt und ID und verwirft, was sie bisher aufhielt. Gibt zurück, ob das Ziel selbst noch gesperrt ist."""
+        mandant_id, tool_name, args = nein["mandant_id"], nein["tool_name"], json.loads(nein["args_json"])
+        sperr_hash = erzeuge_sperr_hash(mandant_id, tool_name, args)
+        zeilen = conn.execute("SELECT p.proposal_id, p.vorschlag_id, p.tool_name, p.status, p.args_json, a.final_args_json FROM proposals p "
+                              "LEFT JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.mandant_id = ? "
+                              "AND p.status IN ('REJECTED', 'PENDING_APPROVAL', 'APPROVED') AND a.aufgehoben_am IS NULL", (mandant_id,)).fetchall()
+        gleich = {z["proposal_id"] for z in zeilen
+                  if z["tool_name"] == tool_name and erzeuge_sperr_hash(mandant_id, tool_name, json.loads(z["final_args_json"] or z["args_json"])) == sperr_hash}
+        ids = {z["vorschlag_id"] for z in zeilen if z["proposal_id"] in gleich and z["status"] == "REJECTED"}
+        conn.execute("DELETE FROM blocked_hashes WHERE payload_hash = ?", (sperr_hash,))
+        andere = {z["vorschlag_id"] for z in zeilen if z["status"] == "REJECTED" and z["proposal_id"] not in gleich}  # ein anderes Nein hält seine ID weiter fest
+        conn.executemany("DELETE FROM blocked_ids WHERE vorschlag_id = ?", [(_id_sperrschluessel(mandant_id, i),) for i in ids - andere])
+        for z in zeilen:
+            pid = z["proposal_id"]
+            if z["status"] == "REJECTED" and pid in gleich:
+                conn.execute("UPDATE approvals SET aufgehoben_am = ? WHERE proposal_id = ?", (now, pid))
+            elif z["status"] != "REJECTED" and (pid in gleich or z["vorschlag_id"] in ids):  # nichts Altes lebt wieder auf
+                conn.execute("UPDATE approvals SET status = 'EXPIRED' WHERE proposal_id = ? AND status = 'APPROVED'", (pid,))
+                conn.execute("UPDATE proposals SET status = 'EXPIRED' WHERE proposal_id = ?", (pid,))
+                self._vormerken(conn, event="approval.expired_unexecuted" if z["status"] == "APPROVED" else "proposal.expired", status_code=410,
+                                akteur_rolle=akteur[0], akteur_id=akteur[1], jetzt_ts=now,
+                                details={"proposal_id": pid, "grund": "Ein Nein zum selben Inhalt oder zur selben ID wurde zurückgenommen. Was davor lag, gilt nicht mehr."})
+            else:
+                continue
+            # Sonst bekäme der Agent mit demselben Schlüssel die alte Karte zurück statt einer neuen
+            conn.execute("UPDATE proposals SET idempotency_key = 'aufgehoben' || char(31) || proposal_id || char(31) || idempotency_key WHERE proposal_id = ?", (pid,))
+        self._vormerken(conn, event="inhalts_sperre.aufgehoben", status_code=200, akteur_rolle=akteur[0], akteur_id=akteur[1],
+                        details={"proposal_id": nein["proposal_id"], "vorschlag_id": nein["vorschlag_id"], "mandant_id": mandant_id, "tool_name": tool_name,
+                                 "payload_hash": sperr_hash, "grund": grund}, jetzt_ts=now)
+        return self._ziel_gesperrt(conn, mandant_id, tool_name, args)
+
     @classmethod
     def _sperrgrund_in_conn(cls, conn: sqlite3.Connection, mandant_id: str, vorschlag_id: str, payload_hash: str,
                             tool_name: str, args: dict[str, Any]) -> str | None:
@@ -643,7 +714,7 @@ class FreigabeGate:
         und beim Ausführen, auch gegen eine frühere Freigabe desselben Inhalts. Liefert den Grund oder None.
         Wird innerhalb der Transaktion des Zustandswechsels aufgerufen, damit zwischen Prüfung und Schreiben keine Ablehnung durchrutscht."""
         if conn.execute("SELECT 1 FROM blocked_ids WHERE vorschlag_id = ?", (_id_sperrschluessel(mandant_id, vorschlag_id),)).fetchone():
-            return f"Vorschlag '{vorschlag_id}' wurde abgelehnt und ist dauerhaft gesperrt."
+            return f"Vorschlag '{vorschlag_id}' wurde abgelehnt und ist gesperrt, bis ein Mensch das Nein zurücknimmt."
         if conn.execute("SELECT 1 FROM blocked_hashes WHERE payload_hash = ?", (payload_hash,)).fetchone():
             return "Ein Vorschlag mit genau diesem Inhalt wurde abgelehnt. Die Ablehnung gilt auch hier."
         if cls._ziel_gesperrt(conn, mandant_id, tool_name, args):
@@ -838,14 +909,14 @@ class FreigabeGate:
                     "proposal_expires_at": vorhanden["proposal_expires_at"],
                 }
 
-            # 2. Dauerhafte Ablehnungs-Sperre aus rules.py pruefen (sowohl ID als auch Inhalts-Hash!)
+            # 2. Ablehnungs-Sperre aus rules.py pruefen (sowohl ID als auch Inhalts-Hash!)
             gesperrte = [r["vorschlag_id"] for r in conn.execute("SELECT vorschlag_id FROM blocked_ids").fetchall()]
             gesperrte_hashes = [r["payload_hash"] for r in conn.execute("SELECT payload_hash FROM blocked_hashes").fetchall()]
             if not darf_vorgeschlagen_werden(_id_sperrschluessel(mandant_id, vorschlag_id), gesperrte) or not darf_inhalt_vorgeschlagen_werden(sperr_hash, gesperrte_hashes):
                 grund_text = (
-                    f"Vorschlag '{vorschlag_id}' wurde zuvor abgelehnt und ist dauerhaft gesperrt."
+                    f"Vorschlag '{vorschlag_id}' wurde zuvor abgelehnt und ist gesperrt, bis ein Mensch das Nein zurücknimmt."
                     if not darf_vorgeschlagen_werden(_id_sperrschluessel(mandant_id, vorschlag_id), gesperrte)
-                    else "Inhaltlich identischer Vorschlag wurde zuvor abgelehnt und ist dauerhaft gesperrt (auch mit neuer ID)."
+                    else "Inhaltlich identischer Vorschlag wurde zuvor abgelehnt und ist gesperrt, auch mit neuer ID, bis ein Mensch das Nein zurücknimmt."
                 )
                 return self._abweisen(
                     "proposal.denied_blocked",

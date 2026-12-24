@@ -332,6 +332,25 @@ def pruefe_alltag() -> None:
         """)
         check("Zurück nach einem falschen Ja: „Korrektur“ steht auf der Karte, nach dem Klick gilt wieder der alte Wert", "Korrektur" in r.get("karte", "")
               and r.get("breite") == 390 and gate.lese_ziel_zustand("alpenblick-hotel", "skiurlaub-tirol")["daily_budget_eur"] == 80, str(r))
+        winter = {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 95}}
+        nein = gate.erstelle_proposal(DEMO_AGENT_TOKEN, {**winter, "vorschlag_id": "fehlklick"})[1]["proposal_id"]
+        gate.entscheide_proposal("token-von-anna", nein, {"decision": "reject", "notiz": "Jetzt nicht"})
+        r = browser_lauf(port, anmelden + """
+          await seite.locator("#neins summary").click();
+          const nein = seite.locator("#neins-list .card");
+          ergebnis.nein = await nein.innerText();
+          ergebnis.breite = await breite();
+          await nein.locator("button").click();
+          await seite.waitForSelector("#banner:has-text('Nicht zurückgenommen')", {timeout: 10000});
+          await nein.locator("input").fill("War ein Fehlklick");
+          await seite.waitForTimeout(2500);  // das Nachladen lässt den halb getippten Grund stehen
+          await nein.locator("button").click();
+          await seite.waitForSelector("#banner:has-text('Nein zurückgenommen')", {timeout: 10000});
+          await seite.locator("#neins").waitFor({state: "hidden", timeout: 10000});
+        """)
+        nochmal = gate.erstelle_proposal(DEMO_AGENT_TOKEN, {**winter, "vorschlag_id": "nochmal"})[0]
+        check("Ein Nein zurücknehmen: nur mit Grund, der Name steht dabei, danach darf der Agent neu vorschlagen", "Nein von anna" in r.get("nein", "")
+              and r.get("breite") == 390 and nochmal == 202 and "fehler" not in r, f"{r} {nochmal}")
     finally:
         server.shutdown()
         server.server_close()

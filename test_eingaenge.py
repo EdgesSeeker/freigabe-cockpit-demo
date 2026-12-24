@@ -27,7 +27,7 @@ from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
 from gate_server import erstelle_server
 
-ERWARTETE_ANZAHL = 43
+ERWARTETE_ANZAHL = 44
 HIER = Path(__file__).resolve().parent
 MANDANT, TOOL, AGENT_ID = "alpenblick-hotel", "cms.save_draft", "ad-ops-agent"
 AGENT_B = "zweiter-agent-nur-im-test"
@@ -128,6 +128,12 @@ def f_ziel_sperre(g: FreigabeGate) -> tuple[str, dict]:
     return "/v1/ziel-sperre", {**{k: v for k, v in g.liste_ziel_sperren()[0].items() if k in ("mandant_id", "tool_name", "ziel")}, "grund": "Mit dem Kunden geklärt"}
 
 
+def f_nein(g: FreigabeGate) -> tuple[str, dict]:
+    pid = entwurf(g, "n")[1]["proposal_id"]
+    g.entscheide_proposal(REVIEWER, pid, {"decision": "reject"})
+    return "/v1/inhalts-sperre", {"proposal_id": pid, "grund": "War ein Fehlklick"}
+
+
 def f_klaeren(g: FreigabeGate) -> tuple[str, dict]:
     pid = unklar(g)
     g.gleiche_ab(REVIEWER, pid)
@@ -150,6 +156,7 @@ FAELLE: list[tuple[str, str, str, Callable[[FreigabeGate], tuple[str, dict]]]] =
     ("/v1/not-aus", "auslösen", REVIEWER, lambda g: ("/v1/not-aus", {"aktion": "ausloesen", "grund": "Zahlen stimmen nicht"})),
     ("/v1/not-aus", "aufheben", REVIEWER, lambda g: ("/v1/not-aus", {"aktion": "aufheben", "grund": "Zahlen sind geklärt"})),
     ("/v1/ziel-sperre", "aufheben", REVIEWER, f_ziel_sperre),
+    ("/v1/inhalts-sperre", "zurücknehmen", REVIEWER, f_nein),
     ("/v1/stufe1", "einschalten", REVIEWER, lambda g: ("/v1/stufe1", {"aktion": "einschalten", **bereich_reif(g, False)})),
     ("/v1/stufe1", "ausschalten", REVIEWER, lambda g: ("/v1/stufe1", {"aktion": "ausschalten", **bereich_reif(g, True)})),
 ]
@@ -316,7 +323,7 @@ def klasse_c() -> None:
     def rufe(f: ast.AST, name: str) -> list[int]:
         return [n.lineno for n in ast.walk(f) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == name]
     fs = [n for n in ast.walk(ast.parse((HIER / "gate_core.py").read_text(encoding="utf-8"))) if isinstance(n, ast.FunctionDef)]
-    helfer = ("_speichere_proposal", "_verwirf_freigaben_zum_ziel")  # merken nur vor, ihre Aufrufer leeren danach
+    helfer = ("_speichere_proposal", "_verwirf_freigaben_zum_ziel", "_nimm_nein_zurueck")  # merken nur vor, ihre Aufrufer leeren danach
     paare = [(f, "_vormerken") for f in fs if f.name not in helfer] + [(f, h) for f in fs for h in helfer]
     offen = [f.name for f, quelle in paare if rufe(f, quelle) and max(rufe(f, "_leere_outbox"), default=0) < max(rufe(f, quelle))]
     check("Jede Funktion, die etwas vormerkt, leert danach die Outbox", not offen, str(offen))

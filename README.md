@@ -62,7 +62,7 @@ Hinter jeder Zeile steht die Stelle im Code.
 - Ein umformulierter Text gilt als neuer Vorschlag. Die Sperre erkennt denselben Inhalt, nicht denselben Sinn. Er liegt dann wieder beim Reviewer. Auf Stufe 1 gilt das für dieselbe Seite und für Namen mit ungewöhnlichen Zeichen. Heißt die Seite anders (`winter_aktion` statt `winter-aktion`), ist es für das Gate eine andere.
 - Kennungen wie ein Seitenname dürfen noch Buchstaben aus anderen Schriften enthalten ([ANGRIFFE.md](ANGRIFFE.md), Punkt 13).
 - Stufe 1 heißt im Gate: vermerkt ohne Klick, aber nicht ausgeführt. Es gibt dafür kein Ticket. Die automatische Ausführung zeigt nur die Klick-Demo.
-- Eine offene Karte zeigt den Stand vom Einreichen. Hat sich das Ziel seitdem geändert, steht „Veraltet“ darauf und der Freigabe-Knopf ist aus (`gate_core.py`, `warum_veraltet`). Sie bleibt bis zum Ablauf stehen, der Agent muss neu vorschlagen. Wer sie ablehnt, sperrt genau diesen Inhalt für immer.
+- Eine offene Karte zeigt den Stand vom Einreichen. Hat sich das Ziel seitdem geändert, steht „Veraltet“ darauf und der Freigabe-Knopf ist aus (`gate_core.py`, `warum_veraltet`). Sie bleibt bis zum Ablauf stehen, der Agent muss neu vorschlagen. Wer sie ablehnt, sperrt genau diesen Inhalt, bis ein Reviewer das Nein zurücknimmt.
 - Der Stopp sitzt vor dem Ja. Nach dem Klick führt das Gate sofort aus, gemessen waren es rund 15 bis 20 Millisekunden. Der Not-Aus hält danach nur auf, was noch nicht ausgeführt ist.
 - Den Stand kurz vor dem Schreiben liest das Gate nur bei Kampagnen nach. Für Seiten und Berichte gibt es noch kein Ziel zum Nachlesen, sie werden nur protokolliert.
 - Der Probelauf zählt, was Menschen entschieden haben, je Mandant, Agent und Werkzeug. Ob sie dabei genau hingesehen haben und ob der nächste Entwurf gut ist, weiß das Gate nicht. Derselbe Inhalt zählt einmal, ein fast gleicher zählt neu: 20 Entwürfe, die sich nur im Seitennamen unterscheiden, sind 20 Fälle. Darum schaltet ein Mensch ein, nicht das Gate. Einen schlechten Entwurf, der danach ohne Klick durchgeht, merkt es nicht von selbst. In `/live` kann ein Mensch ihn als falsch melden, dann geht der Bereich zurück auf Klick.
@@ -126,14 +126,14 @@ Jeder Aufruf des Modells steht im verketteten Protokoll (`ki.gelesen`): Modell, 
 ### Was das Gate sichert
 
 - Das Audit-Log ist mit eigenem Schlüssel verkettet (HMAC-SHA256, `GATE_AUDIT_SECRET`), der Anker am Ende ist mit demselben Schlüssel signiert. Ein Log mit Einträgen ohne Anker ist ungültig. Wer nur eine der beiden Dateien ändert, kürzt oder löscht, fällt auf. Wer beide löscht, ein älteres Paar zurückspielt oder den Schlüssel hat, fällt nicht auf.
-- Eine Ablehnung gilt beim Anlegen, beim Freigeben und beim Ausführen, auch gegen ein schon ausgestelltes Ticket (403 `content_blocked`, `test_sperre.py`). Sie gilt für genau diesen Inhalt. Mit einem Häkchen gilt sie für das ganze Ziel: Nach dem Nein zu 120 Euro kommen dann auch 121 Euro nicht mehr durch, bis ein Reviewer die Sperre mit Grund aufhebt (403 `ziel_gesperrt`).
+- Eine Ablehnung gilt beim Anlegen, beim Freigeben und beim Ausführen, auch gegen ein schon ausgestelltes Ticket (403 `content_blocked`, `test_sperre.py`). Sie gilt für genau diesen Inhalt, bis ein Reviewer das Nein in `/live` mit Grund zurücknimmt. Danach darf der Agent neu vorschlagen, und die neue Karte braucht ein neues Ja. Mit einem Häkchen gilt sie für das ganze Ziel: Nach dem Nein zu 120 Euro kommen dann auch 121 Euro nicht mehr durch, bis ein Reviewer die Sperre mit Grund aufhebt (403 `ziel_gesperrt`).
 - Kommt beim Ausführen keine klare Antwort, steht der Vorgang auf `OUTCOME_UNKNOWN`, ohne Neuversuch, bis ein reiner Lese-Abgleich ihn klärt (`test_ausgang.py`). Beim Lesen ist das anders: Der Peec-Connector versucht es bei Zeitüberschreitung, 429 oder 502 bis 504 höchstens dreimal. Zweimal lesen schadet nicht, zweimal schreiben kostet Geld. Alle Zustände stehen in [ZUSTAENDE.md](ZUSTAENDE.md).
 - Das Ticket ist verbraucht und der Aufruf vermerkt, bevor der Schreibaufruf rausgeht (`gate_core.py`, `fuehre_aus`). Stürzt das Gate dazwischen ab, wird nichts doppelt ausgeführt, der Vorgang ist dann aber unklar, und jemand muss nachlesen.
 
 ### Wie es geprüft ist
 
 - `python test_zufall.py` spielt 200 zufällige Abläufe zu je 30 Schritten gegen das echte Gate: vorschlagen, freigeben, ändern, ablehnen, ausführen, schummeln, Not-Aus. Nach jedem Schritt müssen drei Regeln gelten: nichts ohne Ja, jedes Ticket höchstens einmal, Abgelehntes nie im Ziel. Bricht eine, nennt der Test den Startwert, und derselbe Ablauf läuft noch einmal mit jedem Schritt. Geprüft ist das nur für Budgets.
-- `python testlauf.py` führt die 21 Python-Testreihen aus, zusammen 762 Prüfungen. Nicht dabei sind die Browser-Prüfungen (`test_browser.py`, `klick_test.py`, `tour_test.py`), `wort_waechter.py`, `pruefsatz/messen.py` und `pruefe_modell.py`. `python pruefe_modell.py` prüft, dass das Modell hält und seine absichtlich gebrochenen Varianten verletzen.
+- `python testlauf.py` führt die 21 Python-Testreihen aus, zusammen 770 Prüfungen. Nicht dabei sind die Browser-Prüfungen (`test_browser.py`, `klick_test.py`, `tour_test.py`), `wort_waechter.py`, `pruefsatz/messen.py` und `pruefe_modell.py`. `python pruefe_modell.py` prüft, dass das Modell hält und seine absichtlich gebrochenen Varianten verletzen.
 - `python testlauf.py --zahlen` prüft, dass README, CI und die aufgezeichneten Läufe dieselben Zahlen nennen. `python generate_data.py` schreibt die Daten für `index.html`. Im Browser liegt kein API-Schlüssel.
 
 ### Woher Daten und Entscheidungen kommen
@@ -151,7 +151,7 @@ Beispiel: Der Agent soll eine pausierte Kampagne wieder einschalten dürfen, `go
 4. **Schreibweg** in `gate_core.py`: in `_trockenlauf` festlegen, was vorher gelten muss, etwa dass es die Kampagne gibt. Danach den Namen in `WERKZEUGE_MIT_ZIEL` eintragen, in `_schreibe_simuliertes_ziel` die Änderung schreiben und in `_lies_abgleich` sagen, woran man sie im Ziel erkennt. Fehlt die Änderung, lehnt das Ziel ab. Fehlt der Abgleich, bleibt ein unklarer Ausgang unklar und landet nach einer Frist bei einem Menschen.
 5. **Test**: ein Fall, der durchgeht, und einer, der abgewiesen wird. Das verlangt kein Programm, das muss man selbst wissen.
 
-Eine Falle: Die Sperre nach einem Nein hängt an der Regel-Version (`policy_version` in `handoff.py`, fest auf `v3`). Wer sie ändert, hebt alle alten Sperren auf.
+Eine neue Regel-Version (`policy_version` in `handoff.py`, heute `v3`) ändert jeden Inhalts-Hash. Ein altes Nein gilt trotzdem weiter, denn das Gate rechnet beim Start jede Ablehnung neu (`test_offene_punkte.py`).
 
 ## Was gebrochen ist
 

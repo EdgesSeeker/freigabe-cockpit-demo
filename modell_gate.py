@@ -10,7 +10,7 @@ bis zur Tiefe N durchgespielt (Breitensuche). In jedem Zustand gelten diese Rege
   I_UNKLAR solange ein Inhalt unklar ist (Aufruf läuft, OUTCOME_UNKNOWN, bei einem Menschen), wird er nicht neu gesendet.
 Was es nicht prüft: den Code selbst. Das Modell bildet die Guards von Hand nach, Modell und Code können auseinanderlaufen.
 Deshalb zählen die festen Tests (test_sperre.py, test_protokoll.py, test_ausgang.py).
-Edit, Mandanten, Cooldown und mehrere Inhalte sind nicht modelliert.
+Edit, Mandanten, Cooldown, mehrere Inhalte und ein zurückgenommenes Nein sind nicht modelliert.
 
 Aufruf: python modell_gate.py [tiefe]                   heutiger Code
         python modell_gate.py [tiefe] --alt             Stand vor den Fixes (verletzt I3a, I3b, I10)

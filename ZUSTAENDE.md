@@ -24,6 +24,8 @@ Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein
 | `PENDING_APPROVAL` | Reviewer gibt frei | bleibt, 423 `not_aus_aktiv` | Not-Aus gilt. Ablehnen geht weiter |
 | `PENDING_APPROVAL` oder `EXPIRED` (nie entschieden) | Reviewer lehnt ab | `REJECTED`, sperrt ID und Inhalt | auch nach Fristende |
 | `AUTO_APPROVED` | Reviewer meldet „War falsch“, mit Grund | `REJECTED`, sperrt ID und Inhalt | zählt als Abweichung, der Bereich geht zurück auf Stufe 2. Ohne Grund 400, ein zweites Mal 409, ein Agent 403 |
+| `REJECTED` | Reviewer nimmt das Nein zurück, mit Grund (`POST /v1/inhalts-sperre`) | bleibt, ID und Inhalt sind frei | der Agent muss neu vorschlagen. Ohne Grund 400, ohne sperrendes Nein 409, ein Agent 403 |
+| `PENDING_APPROVAL` oder `APPROVED` (nicht ausgeführt) | ein Nein zum selben Inhalt oder zur selben ID wird zurückgenommen | `EXPIRED` | nichts von vorher lebt wieder auf |
 | `APPROVED` | Ticket wird mit Agent- oder Reviewer-Token eingelöst | bleibt, 403 | nur die Rolle executor führt aus, das Ticket bleibt unverbraucht |
 | `APPROVED` | Ticket wird eingelöst | `EXECUTING` | Ticket gültig, Sperre frei, Zielsystem unverändert, kein Vorgang gleichen Inhalts unklar. Ticket verbraucht und Aufruf vermerkt in einer Transaktion, erst danach geht genau ein Schreibaufruf raus |
 | `PENDING_APPROVAL` | Reviewer gibt frei | bleibt, 403 `mandant_nicht_erlaubt` | Mandant steht nicht mehr auf der Allowlist. Ablehnen geht weiter |
@@ -56,9 +58,11 @@ Ein Reviewer löst ihn mit Grund aus und hebt ihn mit Grund auf. Solange er gilt
 
 ## Sperre (Tabellen `blocked_ids`, `blocked_hashes`, `blocked_targets`)
 
-Jede Ablehnung sperrt die `vorschlag_id` und den Inhalts-Hash. Geprüft wird beim Anlegen, beim Freigeben (gegen den endgültigen Inhalt) und beim Ausführen, jeweils in der Transaktion des Zustandswechsels. Diese Sperre wird nie aufgehoben.
+Jede Ablehnung sperrt die `vorschlag_id` und den Inhalts-Hash. Geprüft wird beim Anlegen, beim Freigeben (gegen den endgültigen Inhalt) und beim Ausführen, jeweils in der Transaktion des Zustandswechsels. Sie gilt, bis ein Reviewer das Nein mit Grund zurücknimmt (`POST /v1/inhalts-sperre`).
 
-Beim Ablehnen kann der Reviewer das Nein auf das ganze Ziel ausdehnen (`reichweite`: `ziel`). Dann ist dieses Werkzeug für diese Seite oder Kampagne bei diesem Mandanten gesperrt, gleich mit welchem Inhalt. Geprüft wird an denselben drei Stellen. Eine noch nicht ausgeführte Freigabe zu diesem Ziel wird dabei `EXPIRED` und lebt nach dem Aufheben nicht wieder auf. Nur ein Reviewer hebt die Sperre wieder auf, mit Grund (`POST /v1/ziel-sperre`). Der abgelehnte Inhalt selbst bleibt danach gesperrt.
+Das Zurücknehmen gibt nichts frei. Der alte Vorschlag bleibt `REJECTED`, und jede offene Karte und jede nicht ausgeführte Freigabe mit demselben Inhalt oder derselben `vorschlag_id` wird `EXPIRED`. Der Agent muss neu vorschlagen, das gibt eine neue Karte und braucht ein neues Ja. Auf Stufe 1 läuft zu diesem Ziel weiter nichts allein. Mehrere Nein zum selben Inhalt gehen zusammen weg. Ein Nein zu einem anderen Inhalt unter derselben ID hält diese ID weiter fest, und eine Sperre des ganzen Ziels bleibt.
+
+Beim Ablehnen kann der Reviewer das Nein auf das ganze Ziel ausdehnen (`reichweite`: `ziel`). Dann ist dieses Werkzeug für diese Seite oder Kampagne bei diesem Mandanten gesperrt, gleich mit welchem Inhalt. Geprüft wird an denselben drei Stellen. Eine noch nicht ausgeführte Freigabe zu diesem Ziel wird dabei `EXPIRED` und lebt nach dem Aufheben nicht wieder auf. Nur ein Reviewer hebt die Sperre wieder auf, mit Grund (`POST /v1/ziel-sperre`). Der abgelehnte Inhalt selbst bleibt danach gesperrt, bis auch dieses Nein zurückgenommen ist.
 
 ## Protokoll (Audit-Kette mit Outbox)
 

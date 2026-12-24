@@ -1033,7 +1033,7 @@ def baue_demo_daten() -> dict:
             "messwert_vorher": "keine Messung",
             "messwert_nachher": "keine Messung",
             "messwert_verbessert": None,
-            "wiedervorlage": "Gesperrt, im echten Gate dauerhaft",
+            "wiedervorlage": "Gesperrt, im echten Gate bis ein Mensch das Nein zurücknimmt",
             "gesperrt": True,
             "laufkosten_demo": {"eur": "0,02 EUR", "tokens": "7.600 Token", "hinweis": "Demo-Schätzung"},
             "pruefungen": [
@@ -1057,7 +1057,7 @@ def baue_demo_daten() -> dict:
                 "entscheidung_zeit": "24.11.2026, 10:20",
                 "entscheidung_notiz": "Passt nicht zur Marke, bitte nicht erneut vorschlagen.",
                 "nachlauf_zeit": "Gesperrt",
-                "nachlauf_kurz": "ID „demo-popups-blog-01“ gesperrt. Im echten Gate bleibt derselbe Inhalt dauerhaft gesperrt.",
+                "nachlauf_kurz": "ID „demo-popups-blog-01“ gesperrt. Im echten Gate bleibt derselbe Inhalt gesperrt, bis ein Mensch das Nein zurücknimmt.",
             },
         },
     ]

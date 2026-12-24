@@ -33,7 +33,7 @@ WERKZEUG = "google_ads.set_budget"
 KAMPAGNEN = ("skiurlaub-tirol", "winter-spa-tirol")
 BETRAEGE = (75, 90, 100)  # wenige, damit sich Inhalte wiederholen und Sperren greifen
 SPRUENGE = (5,) * 12 + (60,) * 4 + (400, 4000, 13 * 3600, 13 * 3600)  # Sekunden: innerhalb der Fristen, über die Ticketfrist, über die 12 Stunden
-TATEN = ("vorschlagen",) * 12 + ("freigeben",) * 12 + ("ausfuehren",) * 14 + ("aendern",) * 4 + ("ablehnen",) * 5 + ("schummeln",) * 3 + ("zuruecksetzen",) * 4 + ("ziel_aendern", "not_aus") + ("sperre_aufheben",) * 3
+TATEN = ("vorschlagen",) * 12 + ("freigeben",) * 12 + ("ausfuehren",) * 14 + ("aendern",) * 4 + ("ablehnen",) * 5 + ("schummeln",) * 3 + ("zuruecksetzen",) * 4 + ("ziel_aendern", "not_aus") + ("sperre_aufheben",) * 4 + ("nein_zuruecknehmen",) * 3
 
 
 class Regelbruch(Exception):
@@ -116,6 +116,17 @@ class Ablauf:
         self.zu.discard(k)
         return None, code, f"Mensch hebt die Sperre für {k} auf"
 
+    def nein_zuruecknehmen(self) -> tuple[dict | None, int, str]:
+        k, betrag = self.zufall.choice(sorted(self.abgelehnt) or [(KAMPAGNEN[0], BETRAEGE[0])])
+        neins = [f["proposal_id"] for f in self.gate.liste_inhalts_sperren(999)["faelle"] if self.vorschlaege[f["proposal_id"]] == {"campaign_id": k, "daily_budget_eur": betrag}]
+        code, _ = self.gate.hebe_inhalts_sperre_auf(REVIEWER, {"proposal_id": self.zufall.choice(neins) if neins else "keins", "grund": "Zufallslauf"}, jetzt_ts=self.jetzt)
+        if (code == 200) != ((k, betrag) in self.abgelehnt):
+            raise Regelbruch(f"Nein zu {k} {betrag} zurücknehmen ergab {code}, abgelehnt waren {self.abgelehnt}")
+        self.abgelehnt.discard((k, betrag))
+        for t in self.tickets if code == 200 else ():  # jedes Ja von vorher ist damit vorbei
+            t["mensch"] = t["mensch"] and (t["verbraucht"] or t["args"] != {"campaign_id": k, "daily_budget_eur": betrag})
+        return None, code, f"Mensch nimmt das Nein zu {k} {betrag} zurück"
+
     def ausfuehren(self) -> tuple[dict | None, int, str]:
         if not self.tickets:
             return None, 404, "Kein Ticket da"
@@ -196,7 +207,7 @@ def main(argumente: list[str]) -> int:
         print(*brueche or ["Keine Regel gebrochen."], sep="\n")
         return 1 if brueche else 0
     # Ein Lauf, in dem nie etwas ausgeführt wird, wäre immer grün. Darum zählt auch, was vorkam.
-    selten = {tat: gezaehlt[tat] for tat in ("ausfuehren ja", "ausfuehren nein", "ablehnen ja", "aendern ja", "schummeln nein", "zuruecksetzen nein", "not_aus ja", "sperre_aufheben ja") if gezaehlt[tat] < 20}
+    selten = {tat: gezaehlt[tat] for tat in ("ausfuehren ja", "ausfuehren nein", "ablehnen ja", "aendern ja", "schummeln nein", "zuruecksetzen nein", "not_aus ja", "sperre_aufheben ja", "nein_zuruecknehmen ja") if gezaehlt[tat] < 20}
     pruefungen = ((f"{ABLAEUFE} Abläufe zu {SCHRITTE} Schritten brechen keine der drei Regeln", not brueche, brueche[:3]),
                   ("Das Protokoll ist nach jedem Ablauf gültig", ketten == ABLAEUFE, ketten),
                   ("Jede wichtige Tat kam mindestens 20 Mal vor", not selten, selten))

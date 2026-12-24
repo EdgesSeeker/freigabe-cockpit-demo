@@ -23,6 +23,7 @@ Endpunkte:
     POST /v1/not-aus                            (nur REVIEWER_TOKEN: Not-Aus auslösen oder aufheben, mit Grund)
     POST /v1/stufe1                             (nur REVIEWER_TOKEN: Stufe 1 für einen Bereich ein- oder ausschalten, mit Grund)
     POST /v1/ziel-sperre                        (nur REVIEWER_TOKEN: eine Ziel-Sperre aufheben, mit Grund)
+    POST /v1/inhalts-sperre                     (nur REVIEWER_TOKEN: ein Nein zurücknehmen, mit Grund)
     POST /v1/resolve                            (nur REVIEWER_TOKEN: Mensch klärt ESCALATED_MANUAL, mit Begründung)
 
 Alle POST-Routen verlangen Content-Type application/json, einen Loopback-Host und keinen fremden Origin.
@@ -448,7 +449,7 @@ def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> Non
             else:
                 text, farbe = f"Freigegeben und einmal ausgeführt  {f'neues Budget {neu} EUR  ' if neu is not None else ''}{kette}", "32"
         elif (payload.get("entscheidung") or {}).get("status") == "REJECTED":
-            text, farbe = "Abgelehnt  Vorschlag dauerhaft gesperrt", "2"
+            text, farbe = "Abgelehnt  Vorschlag gesperrt", "2"
         else:
             grund = (payload.get("entscheidung") or {}).get("grund") or (payload.get("ausfuehrung") or {}).get("grund") or payload.get("grund", "")
             unklar = (payload.get("ausfuehrung") or {}).get("error") == "outcome_unknown"
@@ -599,6 +600,10 @@ def _baue_live_html(nonce: str = "") -> str:
     <p id="ki-zeile" class="muted"></p>
     <h2 id="sperren-kopf" style="display:none">Gesperrte Ziele</h2>
     <div id="sperren-list"></div>
+    <details id="neins" style="display:none;margin:0 0 14px"><summary>Abgelehnt und gesperrt (<span class="num" id="neins-anzahl">0</span>)</summary>
+      <div id="neins-list" style="margin-top:10px"></div>
+      <button id="neins-mehr" class="btn-ghost" type="button" style="display:none">Ältere zeigen</button>
+    </details>
     <h2 id="probelauf-kopf" style="display:none">Probelauf</h2>
     <div id="probelauf-list"></div>
     <h2 id="auto-kopf" style="display:none">Sammelbericht: ohne Klick durchgelassen (<span class="num" id="auto-anzahl">0</span>)</h2>
@@ -631,7 +636,7 @@ def _baue_live_html(nonce: str = "") -> str:
   const bekannteEntscheidungen = new Set();
   let ersterLauf = true;
   let notAus = false, notAusLaeuft = false;
-  let ohneKlickZahl = 50;
+  let ohneKlickZahl = 50, neinZahl = 50;
 
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
@@ -762,7 +767,7 @@ def _baue_live_html(nonce: str = "") -> str:
     el.hidden = !p.veraltet;
     pill.textContent = p.veraltet ? "Veraltet" : `Wartet auf dich, Stufe ${p.stufe}`;
     pill.className = "pill " + (p.veraltet ? "pill-err" : "pill-warn puls");
-    const text = p.veraltet ? ` ${p.veraltet} Freigeben geht nicht mehr, der Agent muss neu vorschlagen. Die Karte verschwindet um ${formatZeit(p.proposal_expires_at)} Uhr. Ablehnen sperrt diesen Inhalt auf Dauer.` : "";
+    const text = p.veraltet ? ` ${p.veraltet} Freigeben geht nicht mehr, der Agent muss neu vorschlagen. Die Karte verschwindet um ${formatZeit(p.proposal_expires_at)} Uhr. Ablehnen sperrt diesen Inhalt.` : "";
     if (text && el.textContent !== PRUEF_TEXT.hinweis + text) el.innerHTML = `<strong>${esc(PRUEF_TEXT.hinweis)}</strong>${esc(text)}`;
   }
 
@@ -1043,10 +1048,41 @@ def _baue_live_html(nonce: str = "") -> str:
     });
   }
 
+  // Ein Nein zurücknehmen: das gibt nichts frei, der Agent darf nur wieder fragen
+  function renderNeins({ gesamt, faelle }) {
+    $("neins").style.display = gesamt ? "" : "none";
+    $("neins-anzahl").textContent = gesamt;
+    $("neins-mehr").style.display = gesamt > faelle.length ? "" : "none";
+    const list = $("neins-list");
+    const soll = new Set(faelle.map((f) => f.proposal_id));
+    Array.from(list.children).forEach((el) => { if (!soll.has(el.dataset.neinId)) el.remove(); });
+    faelle.forEach((f, i) => {
+      if (Array.from(list.children).some((el) => el.dataset.neinId === f.proposal_id)) return;  // ein halb getippter Grund bleibt stehen
+      const card = document.createElement("div");
+      card.className = "card";
+      card.dataset.neinId = f.proposal_id;
+      card.innerHTML = `<div style="overflow-wrap:anywhere"><strong>${esc(f.mandant_id)}</strong>${marke(f.mandant_id)} <span class="mono">${esc(f.tool_name)}</span></div>
+        <dl class="felder">${f.karte.map((k) => `<dt>${esc(k.label)}</dt><dd>${esc(k.wert)}</dd>`).join("")}</dl>
+        <div class="muted" style="margin:4px 0 10px;overflow-wrap:anywhere">Nein von ${esc(f.von)}, ${esc(formatZeit(f.seit))} Uhr${f.notiz ? `. Notiz: ${esc(f.notiz)}` : ""}</div>
+        <form class="row"><div style="flex:1 1 240px"><input type="text" autocomplete="off" maxlength="1000" aria-label="Grund, das Nein zu ${esc(f.karte[0]?.wert)} zurückzunehmen" placeholder="Grund (Pflicht)" /></div><button type="submit">Nein zurücknehmen</button></form>`;
+      card.querySelector("form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const knopf = card.querySelector("button");
+        if (knopf.disabled) return;
+        knopf.disabled = true;
+        const { status, daten } = await api("/v1/inhalts-sperre", { method: "POST", body: JSON.stringify({ proposal_id: f.proposal_id, grund: card.querySelector("input").value }) });
+        knopf.disabled = false;
+        zeigeBanner(status === 200 ? `Nein zurückgenommen. ${daten.ziel_gesperrt ? "Das Ziel selbst ist noch gesperrt." : "Schlägt der Agent es neu vor, entscheidest du neu."}` : `Nicht zurückgenommen: ${daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
+        await ladeAlles();
+      });
+      list.insertBefore(card, list.children[i] || null);
+    });
+  }
+
   async function ladeAlles() {
     if (!token) return;
     const gefragt = token;
-    const { status, daten } = await api(`/v1/live/overview?ohne_klick=${ohneKlickZahl}`);
+    const { status, daten } = await api(`/v1/live/overview?ohne_klick=${ohneKlickZahl}&neins=${neinZahl}`);
     if (token !== gefragt) return;  // inzwischen abgemeldet
     if (status === 401 || status === 403) {
       sessionStorage.removeItem(STORAGE_KEY);
@@ -1073,6 +1109,7 @@ def _baue_live_html(nonce: str = "") -> str:
     renderOhneKlick(daten.ohne_klick || { gesamt: 0, faelle: [] });
     renderKi(daten.ki || []);
     renderSperren(daten.ziel_sperren || []);
+    renderNeins(daten.inhalts_sperren || { gesamt: 0, faelle: [] });
     zeigeNotAus(daten.not_aus || {});
     $("auth-titel").textContent = `Verbunden als ${daten.ich}`;
     ersterLauf = false;
@@ -1111,7 +1148,7 @@ def _baue_live_html(nonce: str = "") -> str:
         notizen.delete(proposalId);
         card.classList.add("karte-weg");
         zeigeBanner(daten.entscheidung.reichweite === "ziel" ? "Abgelehnt. Für dieses Ziel kommt mit diesem Werkzeug nichts mehr, bis du es aufhebst."
-          : "Abgelehnt. Derselbe Vorschlag ist ab jetzt gesperrt.", "info");
+          : "Abgelehnt. Derselbe Vorschlag ist gesperrt, bis du das Nein zurücknimmst.", "info");
       } else {
         const grund = daten.entscheidung?.grund || daten.ausfuehrung?.grund || daten.grund || `HTTP ${status}`;
         const unklar = daten.ausfuehrung?.error === "outcome_unknown";
@@ -1142,6 +1179,7 @@ def _baue_live_html(nonce: str = "") -> str:
     }
   }
 
+  $("neins-mehr").addEventListener("click", () => { neinZahl += 50; ladeAlles(); });
   $("auto-mehr").addEventListener("click", () => { ohneKlickZahl += 50; ladeAlles(); });
   $("token-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1324,9 +1362,10 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 )
                 if not akteur:
                     return
-                wunsch = (parse_qs(urlsplit(self.path).query).get("ohne_klick") or ["50"])[0]
-                if not re.fullmatch(r"[1-9][0-9]{0,5}", wunsch):
-                    self._sende_json(400, {"error": "bad_request", "grund": "ohne_klick ist eine ganze Zahl von 1 bis 999999."})
+                frage = parse_qs(urlsplit(self.path).query)
+                wunsch, neins = ((frage.get(f) or ["50"])[0] for f in ("ohne_klick", "neins"))
+                if not all(re.fullmatch(r"[1-9][0-9]{0,5}", w) for w in (wunsch, neins)):
+                    self._sende_json(400, {"error": "bad_request", "grund": "ohne_klick und neins sind ganze Zahlen von 1 bis 999999."})
                     return
                 gate.verwerfe_abgelaufene_freigaben()
                 self._sende_json(
@@ -1343,6 +1382,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                         "ohne_klick": gate.liste_ohne_klick(int(wunsch)),
                         "ki": ki_zahlen(gate),
                         "ziel_sperren": gate.liste_ziel_sperren(),
+                        "inhalts_sperren": gate.liste_inhalts_sperren(int(neins)),
                         "kette": gate.pruefe_audit_kette(),
                     },
                 )
@@ -1607,6 +1647,11 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
 
             if pfad == "/v1/stufe1":  # Lücke 3 (24.12.): Rolle, Reife und Begründung prüft das Gate selbst
                 code, res = gate.stelle_automatik(token, daten)
+                self._sende_json(code, res)
+                return
+
+            if pfad == "/v1/inhalts-sperre":
+                code, res = gate.hebe_inhalts_sperre_auf(token, daten)
                 self._sende_json(code, res)
                 return
 
