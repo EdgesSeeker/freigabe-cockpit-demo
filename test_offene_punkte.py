@@ -25,7 +25,7 @@ from gate_server import erstelle_server, lese_proposal_status, liste_offene_prop
 from mcp_gate_proxy import GateClient, propose_action
 from test_live_knoepfe import ruf
 
-ERWARTETE_ANZAHL = 40
+ERWARTETE_ANZAHL = 48
 T0 = 2_000_000_000
 MANDANT = "alpenblick-hotel"
 ergebnisse: list[tuple[str, bool]] = []
@@ -48,6 +48,11 @@ def vorschlag(g: FreigabeGate, vid: str, budget: int = 120, ts: int = T0) -> tup
     return g.erstelle_proposal(AGENT, {
         "mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": vid, "idempotency_key": vid,
         "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": budget}}, jetzt_ts=ts)
+
+
+def vorschlag_fuer(g: FreigabeGate, kampagne: str, budget: int) -> dict:
+    return g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": kampagne,
+                                       "args": {"campaign_id": kampagne, "daily_budget_eur": budget}}, jetzt_ts=T0)[1]
 
 
 def entscheide(g: FreigabeGate, pid: str, art: str = "approve", **mehr: object) -> tuple[int, dict]:
@@ -399,6 +404,75 @@ def main() -> int:
         except ValueError:
             gelesen.append("nein")
     check("GATE_REVIEWER_PERSONEN: „anna=token, ben=token“, alles Halbe hält den Start an", gelesen == [{}, {"eins": "anna", "zwei=drei": "ben"}, "nein", "nein", "nein", "nein"], str(gelesen))
+
+    # Alltag 2 (24.12.): nach einem falschen Ja lief der falsche Wert bis zu 12 Stunden. Genau zurück geht jetzt sofort, einmal, mit Klick.
+    H = 3600
+
+    def falsches_ja(auf: int = 240) -> FreigabeGate:
+        """Budget 80, freigegeben und ausgeführt auf `auf`, um T0."""
+        g = neues_gate()
+        g.simuliere_externe_aenderung(MANDANT, "skiurlaub-tirol", 80)
+        _, p = vorschlag(g, "falsch", auf)
+        ausfuehren(g, entscheide(g, p["proposal_id"])[1])
+        return g
+
+    def ja_und_los(g: FreigabeGate, p: dict, ts: int) -> int:
+        _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "approve", "notiz": "Das war ein Fehlklick", "display_hash": g.anzeige_hash(p["proposal_id"])}, jetzt_ts=ts)
+        return g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d.get("final_args"), "ticket": d.get("ticket")}, jetzt_ts=ts)[0]
+
+    def budget(g: FreigabeGate) -> int:
+        return g.lese_ziel_zustand(MANDANT, "skiurlaub-tirol")["daily_budget_eur"]
+    g = falsches_ja()
+    andere = [vorschlag(g, f"anders-{b}", b, T0 + H) for b in (79, 81, 120, 241)]
+    zurueck = [vorschlag(falsches_ja(), "zurueck", 80, T0 + ts)[0] for ts in (0, 60, 6 * H, 12 * H - 1)]
+    check("Zurück auf den Wert vor der letzten Änderung geht in den 12 Stunden, jeder andere Wert nicht. Die Absage nennt den Weg zurück",
+          zurueck == [202] * 4 and all(c == 409 and d["code"] == "ads_budget_cooldown" and "80 EUR" in d["grund"] for c, d in andere), f"{zurueck} {[c for c, _ in andere]} {andere[0][1].get('grund')}")
+    _, k = vorschlag(g, "zurueck", 80, T0 + H)
+    zeilen = [z for z in (k.get("validate_only") or {}).get("pruefstand", []) if z["status"] == "korrektur"]
+    check("Die Korrektur wartet auf Stufe 3 auf einen Menschen und heißt auf der Karte so", k.get("outcome") == "PENDING_APPROVAL" and k["risiko"]["stufe"] == 3
+          and len(zeilen) == 1 and "80 EUR" in zeilen[0]["text"], str(zeilen or k))
+    if zeilen:
+        code = ja_und_los(g, k, T0 + H + 60)
+        hin_und_her = [vorschlag(g, f"noch-{b}", b, T0 + 2 * H) for b in (240, 80, 90)]
+        check("Einmal je Änderung: nach der Korrektur steht 80, und 240 geht nicht wieder ohne die 12 Stunden", code == 200 and budget(g) == 80
+              and [c for c, _ in hin_und_her] == [409] * 3 and "sofort" not in hin_und_her[0][1]["grund"], f"{code} {budget(g)} {hin_und_her[0]}")
+        c, spaeter = vorschlag(g, "spaeter", 240, T0 + 14 * H)
+        ja_und_los(g, spaeter, T0 + 14 * H)
+        check("Nach einer neuen, gewöhnlichen Änderung gibt es wieder genau eine Korrektur", c == 202 and budget(g) == 240 and vorschlag(g, "wieder", 80, T0 + 15 * H)[0] == 202, f"{c} {budget(g)}")
+
+        g = falsches_ja()  # in derselben Sekunde geht eine zweite Kampagne von 70 auf denselben Betrag
+        g.simuliere_externe_aenderung(MANDANT, "winter-spa-tirol", 70)
+        ausfuehren(g, entscheide(g, vorschlag_fuer(g, "winter-spa-tirol", 240)["proposal_id"])[1])
+        zwei = [vorschlag(g, f"zwei-{b}", b, T0 + H)[0] for b in (70, 80)]
+        check("„Der Wert davor“ ist der dieser Kampagne, nicht der einer anderen aus derselben Sekunde",
+              g.lese_ziel_zustand(MANDANT, "winter-spa-tirol")["daily_budget_eur"] == 240 and zwei == [409, 202], str(zwei))
+
+        # Alle anderen Prüfungen bleiben
+        g = falsches_ja()
+        _, k = vorschlag(g, "zurueck", 80, T0 + H)
+        aendern = {b: g.entscheide_proposal(REVIEWER, k["proposal_id"], {"decision": "edit", "notiz": "Lieber anders", "display_hash": g.anzeige_hash(k["proposal_id"]),
+                                                                       "edited_args": {"daily_budget_eur": b}}, jetzt_ts=T0 + H) for b in (90, 240)}
+        fremd = g.entscheide_proposal(REVIEWER, vorschlag_fuer(g, "winter-spa-tirol", 80)["proposal_id"], {"decision": "edit", "notiz": "Lieber hier", "display_hash": "x",
+                                                                                                          "edited_args": {"campaign_id": "skiurlaub-tirol"}}, jetzt_ts=T0 + H)
+        check("Beim Ändern auf der Karte gilt die Ausnahme nicht: weder ein anderer Betrag noch eine Karte für eine andere Kampagne",
+              [d.get("error") for _, d in aendern.values()] == ["ads_budget_cooldown"] * 2 and fremd[1].get("error") == "ads_budget_cooldown", f"{aendern} {fremd}")
+        gleich = g.entscheide_proposal(REVIEWER, k["proposal_id"], {"decision": "edit", "notiz": "So lassen", "display_hash": g.anzeige_hash(k["proposal_id"]),
+                                                                    "edited_args": {"daily_budget_eur": 80}}, jetzt_ts=T0 + H)
+        check("Gegenprobe: „ändern“ auf denselben Wert bleibt die Korrektur", gleich[0] == 200, str(gleich)[:200])
+        g = falsches_ja()
+        _, k = vorschlag(g, "zurueck", 80, T0 + H)
+        g.loese_not_aus(REVIEWER, "Zahlen stimmen nicht", jetzt_ts=T0 + H)
+        halt = entscheide(g, k["proposal_id"])[0]
+        g = falsches_ja()
+        g.simuliere_externe_aenderung(MANDANT, "skiurlaub-tirol", 200)
+        extern = vorschlag(g, "zurueck", 80, T0 + H)
+        g = neues_gate()
+        g.simuliere_externe_aenderung(MANDANT, "skiurlaub-tirol", 80)
+        entscheide(g, vorschlag(g, "nein", 80)[1]["proposal_id"], "reject")
+        ausfuehren(g, entscheide(g, vorschlag(g, "falsch", 240)[1]["proposal_id"])[1])
+        gesperrt = vorschlag(g, "zurueck", 80, T0 + H)
+        check("Not-Aus, eine Änderung von außen und ein früheres Nein halten auch die Korrektur auf", (halt, extern[0], gesperrt[0]) == (423, 409, 403),
+              f"Not-Aus {halt}, von außen {extern[0]}, Nein {gesperrt[0]}")
 
     bestanden = sum(1 for _, ok in ergebnisse if ok)
     print(f"\nErgebnis (Offene Punkte): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

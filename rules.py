@@ -871,8 +871,13 @@ def pruefe_mandanten_allowlist(
 def pruefe_ads_budget_cooldown(
     letzte_aenderung_vor_stunden: Optional[float],
     mindest_stunden: float = 12.0,
+    wert_davor: Optional[int] = None,
+    neuer_wert: Any = None,
 ) -> dict[str, Any]:
-    """Erzwingt den 12-Stunden-Cooldown zwischen zwei Google-Ads-Budget-Änderungen."""
+    """Erzwingt den 12-Stunden-Cooldown zwischen zwei Google-Ads-Budget-Änderungen.
+
+    Eine Ausnahme (Alltag 2, 24.12.): genau zurück auf wert_davor geht sofort. Sonst liefe ein falsches Ja bis zu 12 Stunden weiter.
+    wert_davor kommt vom Gate und ist None, wenn die letzte Änderung selbst eine Korrektur war oder von außen kam."""
     if letzte_aenderung_vor_stunden is None:
         return {
             "erlaubt": True,
@@ -880,6 +885,8 @@ def pruefe_ads_budget_cooldown(
             "code": "ok",
             "grund": "Keine vorherige Budget-Änderung bekannt, Cooldown frei.",
         }
+    if wert_davor is not None and neuer_wert == wert_davor and 0 <= letzte_aenderung_vor_stunden < mindest_stunden:
+        return {"erlaubt": True, "status_code": 200, "code": "korrektur", "grund": f"Korrektur zurück auf {wert_davor} EUR."}
     if letzte_aenderung_vor_stunden < 0 or letzte_aenderung_vor_stunden < mindest_stunden:
         rest = max(0.0, round(mindest_stunden - max(0.0, letzte_aenderung_vor_stunden), 1))
         return {
@@ -889,6 +896,7 @@ def pruefe_ads_budget_cooldown(
             "grund": (
                 f"Google-Ads-Cooldown aktiv: letzte Budget-Änderung erst vor "
                 f"{round(max(0.0, letzte_aenderung_vor_stunden), 1)} Stunden (mind. {int(mindest_stunden)} h, noch {rest} h)."
+                + (f" Nur zurück auf {wert_davor} EUR, den Wert davor, geht sofort." if wert_davor is not None else "")
             ),
         }
     return {

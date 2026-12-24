@@ -320,6 +320,18 @@ def pruefe_alltag() -> None:
         check("Nach dem Abmelden nennt eine späte Antwort keinen Namen mehr", r.get("abgemeldet") == "Reviewer-Token", str(r))
         check("Anna meldet sich mit ihrem Token an: oben und im Verlauf steht ihr Name", r.get("ich") == "Verbunden als anna" and r.get("wer") == "Ja von anna"
               and r.get("breite") == 390, str(r))
+        schlage_vor("zurueck", 80)
+        r = browser_lauf(port, anmelden + """
+          await karte(80).waitFor({timeout: 10000});
+          ergebnis.karte = await karte(80).innerText();
+          ergebnis.breite = await breite();
+          await seite.waitForTimeout(1200);
+          await karte(80).locator("textarea").fill("Das war ein Fehlklick");
+          await karte(80).locator(".btn-approve").click();
+          await seite.waitForSelector("#banner:has-text('ausgeführt')", {timeout: 10000});
+        """)
+        check("Zurück nach einem falschen Ja: „Korrektur“ steht auf der Karte, nach dem Klick gilt wieder der alte Wert", "Korrektur" in r.get("karte", "")
+              and r.get("breite") == 390 and gate.lese_ziel_zustand("alpenblick-hotel", "skiurlaub-tirol")["daily_budget_eur"] == 80, str(r))
     finally:
         server.shutdown()
         server.server_close()

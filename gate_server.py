@@ -521,6 +521,7 @@ def _baue_live_html(nonce: str = "") -> str:
     .felder dt:first-of-type + dd { font-weight: 600; }
     .pruefstand { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; font-size: 14px; color: var(--ink2); overflow-wrap: anywhere; }
     .ps-belegt strong { color: var(--ok); }
+    .ps-korrektur strong { color: var(--blau); }
     .ps-hinweis strong, .ps-widerlegt strong { color: var(--err); }
     .diff .alt { color: var(--mute); text-decoration: line-through; font-variant-numeric: tabular-nums; }
     .diff .neu { font-size: 28px; font-weight: 700; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -625,7 +626,7 @@ def _baue_live_html(nonce: str = "") -> str:
   const STATUS_TEXT = { EXECUTED: "Ausgeführt", REJECTED: "Abgelehnt", EXPIRED: "Abgelaufen", APPROVED: "Freigegeben",
     AUTO_APPROVED: "Routine", EXECUTING: "Läuft", OUTCOME_UNKNOWN: "Ausgang unklar", FAILED_DEFINITE: "Fehlgeschlagen",
     RECONCILED_OK: "Ausgeführt, geprüft", RECONCILED_NOT_EXECUTED: "Nicht ausgeführt, geprüft", ESCALATED_MANUAL: "Mensch klärt" };
-  const PRUEF_TEXT = { belegt: "Geprüft", widerlegt: "Falsch", nicht_geprueft: "Nicht geprüft", hinweis: "Achtung", zitat: "Der Agent schreibt:", gelesen: "Von KI gelesen" };
+  const PRUEF_TEXT = { belegt: "Geprüft", widerlegt: "Falsch", nicht_geprueft: "Nicht geprüft", hinweis: "Achtung", zitat: "Der Agent schreibt:", gelesen: "Von KI gelesen", korrektur: "Korrektur" };
   const bekannteBudgets = new Map();
   const bekannteEntscheidungen = new Set();
   let ersterLauf = true;

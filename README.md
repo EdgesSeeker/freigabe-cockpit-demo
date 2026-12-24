@@ -38,7 +38,7 @@ Hinter jeder Zeile steht die Stelle im Code.
 - Er benutzt kein Werkzeug, das nicht in der festen Liste steht. Unbekannte Werkzeuge und Zusatzfelder werden als fehlerhafte Anfrage (400) zurückgegeben (`rules.py`, `pruefe_werkzeug_args`).
 - Er stuft ein Risiko nicht herunter. Der Server legt die Stufe fest, der Agent darf sie nur erhöhen (`rules.py`, `bestimme_server_risikofaktoren`).
 - Er arbeitet nur für Mandanten auf der Allowlist. Jeder andere Mandant wird mit 403 abgewiesen, beim Vorschlagen, Freigeben und Ausführen (`gate_core.py`, `DEFAULT_ERLAUBTE_MANDANTEN`; `rules.py`, `pruefe_mandanten_allowlist`).
-- Er ändert ein Google-Ads-Budget nicht öfter als alle zwölf Stunden (`rules.py`, `pruefe_ads_budget_cooldown`).
+- Er ändert ein Google-Ads-Budget nicht öfter als alle zwölf Stunden (`rules.py`, `pruefe_ads_budget_cooldown`). Eine Ausnahme: Nach einem falschen Ja darf er genau den Wert davor sofort vorschlagen, einmal je Änderung. Die Karte heißt dann „Korrektur“ und wartet wie jede andere auf einen Klick.
 - Er legt einen abgelehnten Vorschlag nicht noch einmal vor, auch nicht unter neuer ID. Die Sperre gilt über den Inhalts-Hash. Unsichtbare Zeichen und andere Striche oder Anführungszeichen und die gängigen gleich aussehenden Buchstaben aus dem kyrillischen, griechischen und armenischen Alphabet ändern ihn nicht (`gate_core.py`, `_sperrgrund_in_conn`; `rules.py`, `erzeuge_sperr_hash`, `sperr_form`).
 - Er schickt keinen Bericht an eine fremde Adresse und legt keinen Entwurf außerhalb von `entwurf/` an. Jeder Mandant hat seine Empfängerliste (`rules.py`, `pruefe_ziel`, `REPORT_EMPFAENGER`).
 - Er versteckt keinen Vorschlag hinter vielen anderen. Ab 50 offenen Vorschlägen je Mandant, ab 40 offenen eines Agenten je Mandant und ab 30 Vorschlägen pro Minute kommt 429. Die Liste wechselt reihum zwischen Agenten, so drängt ein Agent die anderen nicht nach hinten (`gate_core.py`, `MAX_OFFENE_JE_AGENT`; `gate_server.py`, `liste_offene_proposals`).
@@ -133,7 +133,7 @@ Jeder Aufruf des Modells steht im verketteten Protokoll (`ki.gelesen`): Modell, 
 ### Wie es geprüft ist
 
 - `python test_zufall.py` spielt 200 zufällige Abläufe zu je 30 Schritten gegen das echte Gate: vorschlagen, freigeben, ändern, ablehnen, ausführen, schummeln, Not-Aus. Nach jedem Schritt müssen drei Regeln gelten: nichts ohne Ja, jedes Ticket höchstens einmal, Abgelehntes nie im Ziel. Bricht eine, nennt der Test den Startwert, und derselbe Ablauf läuft noch einmal mit jedem Schritt. Geprüft ist das nur für Budgets.
-- `python testlauf.py` führt die 21 Python-Testreihen aus, zusammen 754 Prüfungen. Nicht dabei sind die Browser-Prüfungen (`test_browser.py`, `klick_test.py`, `tour_test.py`), `wort_waechter.py`, `pruefsatz/messen.py` und `pruefe_modell.py`. `python pruefe_modell.py` prüft, dass das Modell hält und seine absichtlich gebrochenen Varianten verletzen.
+- `python testlauf.py` führt die 21 Python-Testreihen aus, zusammen 762 Prüfungen. Nicht dabei sind die Browser-Prüfungen (`test_browser.py`, `klick_test.py`, `tour_test.py`), `wort_waechter.py`, `pruefsatz/messen.py` und `pruefe_modell.py`. `python pruefe_modell.py` prüft, dass das Modell hält und seine absichtlich gebrochenen Varianten verletzen.
 - `python testlauf.py --zahlen` prüft, dass README, CI und die aufgezeichneten Läufe dieselben Zahlen nennen. `python generate_data.py` schreibt die Daten für `index.html`. Im Browser liegt kein API-Schlüssel.
 
 ### Woher Daten und Entscheidungen kommen

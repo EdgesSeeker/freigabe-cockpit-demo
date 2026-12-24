@@ -282,6 +282,16 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      'return ("reviewer", person)', 'return ("reviewer", "account-team@agentur.example")'),
     ("A13", "Der Agent liest, wer den Not-Aus ausgelöst hat", "gate_server.py",
      'if k != "von" or akteur[0] == "reviewer"}', '}'),
+    ("A21", "Eine Korrektur lässt sich wieder korrigieren", "gate_core.py",
+     'return None if war_korrektur or vorher.get', 'return None if vorher.get'),
+    ("A22", "Nach einer Änderung von außen gilt der alte Wert weiter als „davor“", "gate_core.py",
+     ' or final.get("daily_budget_eur") != zustand.get("daily_budget_eur"):', ':'),
+    ("A23", "Beim Ändern gilt die Ausnahme für jeden Betrag", "gate_core.py",
+     '.get("korrektur") and final_args == original_args', '.get("korrektur")'),
+    ("A24", "Die Pause fällt für jeden Wert weg", "rules.py",
+     'wert_davor is not None and neuer_wert == wert_davor and 0 <=', 'wert_davor is not None and 0 <='),
+    ("A25", "Die Ausnahme gilt auch für eine andere Kampagne", "gate_core.py",
+     'if final.get("campaign_id") != zustand.get("campaign_id") or', 'if'),
 ]
 
 BEGRUENDUNG = {

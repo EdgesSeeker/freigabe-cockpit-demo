@@ -476,6 +476,22 @@ class FreigabeGate:
         zeilen = conn.execute("SELECT state_json FROM target_state WHERE mandant_id = ?", (mandant_id,)).fetchall()
         return {z["campaign_id"]: z for z in (json.loads(r["state_json"]) for r in zeilen)}
 
+    @staticmethod
+    def _wert_vor_letzter_aenderung(conn: sqlite3.Connection, mandant_id: str, zustand: dict[str, Any]) -> int | None:
+        """Das Budget vor der letzten Änderung, wenn sie durch dieses Gate lief und selbst keine Korrektur war. Sonst None.
+        Zeitpunkt und Betrag müssen zum Ziel passen. Hat inzwischen jemand von außen geändert, ist unklar, was „zurück“ heißt."""
+        for r in conn.execute(
+            "SELECT d.zustand_vorher_json, d.final_args_json, p.args_json, p.validate_only_json FROM dispatches d JOIN proposals p ON p.proposal_id = d.proposal_id "
+            "WHERE p.mandant_id = ? AND p.tool_name = 'google_ads.set_budget' AND p.status IN ('EXECUTED', 'RECONCILED_OK') AND d.gesendet_at = ? "
+            "ORDER BY d.rowid DESC", (mandant_id, zustand.get("last_budget_change_at")),
+        ):
+            final, vorher = json.loads(r["final_args_json"]), json.loads(r["zustand_vorher_json"])
+            if final.get("campaign_id") != zustand.get("campaign_id") or final.get("daily_budget_eur") != zustand.get("daily_budget_eur"):
+                continue
+            war_korrektur = json.loads(r["validate_only_json"]).get("korrektur") and final == json.loads(r["args_json"])
+            return None if war_korrektur or vorher.get("campaign_status") == "NEW" else vorher.get("daily_budget_eur")
+        return None
+
     def _falsche_aussage(self, conn: sqlite3.Connection, prop: sqlite3.Row) -> str | None:
         """Liest die Aussagen des Agenten jetzt noch einmal im Ziel nach. Gibt den Grund zurück, wenn eine nicht mehr stimmt."""
         gespeichert = json.loads(prop["validate_only_json"])
@@ -886,10 +902,14 @@ class FreigabeGate:
         campaign_id = str(args.get("campaign_id", ""))
         ziel_zustand = self.lese_ziel_zustand(mandant_id, campaign_id)
 
+        korrektur = False
         if tool_name == "google_ads.set_budget":
             letzte_ts = ziel_zustand.get("last_budget_change_at")
             stunden_her = ((now - int(letzte_ts)) / 3600.0) if letzte_ts is not None else None
-            cooldown = pruefe_ads_budget_cooldown(stunden_her, mindest_stunden=12.0)
+            with self._connect() as conn:
+                wert_davor = self._wert_vor_letzter_aenderung(conn, mandant_id, ziel_zustand)
+            cooldown = pruefe_ads_budget_cooldown(stunden_her, 12.0, wert_davor, args.get("daily_budget_eur"))
+            korrektur = cooldown["code"] == "korrektur"
             if not cooldown["erlaubt"]:
                 return self._abweisen(
                     "proposal.denied_ads_cooldown",
@@ -926,6 +946,9 @@ class FreigabeGate:
             kampagnen = self._kampagnen_in_conn(conn, mandant_id)
         dry_run["pruefstand"] = baue_pruefstand(tool_name, args, behauptungen, kampagnen)
         dry_run["behauptungen"] = behauptungen
+        if korrektur:
+            dry_run["korrektur"] = True  # daran erkennt _wert_vor_letzter_aenderung sie wieder: je Änderung nur eine
+            dry_run["pruefstand"].insert(0, {"status": "korrektur", "text": f"Zurück auf {args['daily_budget_eur']} EUR, den Wert vor der letzten Änderung. Dafür gilt die Pause von 12 Stunden nicht."})
         if gelesen:
             dry_run["pruefstand"] += baue_text_pruefstand(tool_name, args, begruendung, gelesen, kampagnen)
             dry_run["text_behauptungen"] = gelesen["behauptungen"]
@@ -1603,7 +1626,9 @@ class FreigabeGate:
                 letzte_ts = aktueller_zustand.get("last_budget_change_at") if prop["tool_name"] == "google_ads.set_budget" else None
                 stunden_her = ((now - int(letzte_ts)) / 3600.0) if letzte_ts is not None else None
                 cooldown = pruefe_ads_budget_cooldown(stunden_her, mindest_stunden=12.0)
-                if not cooldown["erlaubt"]:
+                # Eine Korrektur bleibt eine, wenn nichts geändert wurde. Beim Ändern entsteht keine: das stand nicht auf der Karte.
+                ist_korrektur = json.loads(prop["validate_only_json"]).get("korrektur") and final_args == original_args
+                if not cooldown["erlaubt"] and not ist_korrektur:
                     return self._abweisen(
                         "decision.denied_ads_cooldown",
                         409,
