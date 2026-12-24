@@ -1,6 +1,6 @@
 // Automatisch erzeugt von testlauf.py, nicht von Hand ändern
 window.TESTLAUF_DATA = {
- "zeit": "2026-12-24T21:39Z",
+ "zeit": "2026-12-24T23:02Z",
  "laeufe": [
   {"befehl": "python eval_check.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis: 49/49 Prüffälle bestanden.", "bestanden": 49, "gesamt": 49},
   {"befehl": "python demo_connector.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (HTTP-Gate + Connector): 14/14 Szenarien bestanden.", "bestanden": 14, "gesamt": 14},
@@ -16,7 +16,7 @@ window.TESTLAUF_DATA = {
   {"befehl": "python test_pruefer.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Prüferfunde): 60/60 Prüfungen bestanden.", "bestanden": 60, "gesamt": 60},
   {"befehl": "python test_not_aus.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Not-Aus): 16/16 Prüfungen bestanden.", "bestanden": 16, "gesamt": 16},
   {"befehl": "python test_fremdpruefer.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Fremdprüfer): 54/54 Prüfungen bestanden.", "bestanden": 54, "gesamt": 54},
-  {"befehl": "python test_offene_punkte.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Offene Punkte): 35/35 Prüfungen bestanden.", "bestanden": 35, "gesamt": 35},
+  {"befehl": "python test_offene_punkte.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Offene Punkte): 40/40 Prüfungen bestanden.", "bestanden": 40, "gesamt": 40},
   {"befehl": "python test_behauptungen.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Behauptungen): 27/27 Prüfungen bestanden.", "bestanden": 27, "gesamt": 27},
   {"befehl": "python test_live_knoepfe.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Live-Knöpfe): 24/24 Prüfungen bestanden.", "bestanden": 24, "gesamt": 24},
   {"befehl": "python test_probelauf.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Probelauf): 48/48 Prüfungen bestanden.", "bestanden": 48, "gesamt": 48},

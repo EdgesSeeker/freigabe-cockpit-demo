@@ -174,6 +174,7 @@ class FreigabeGate:
         audit_secret: str = DEMO_AUDIT_SECRET,
         erlaubte_mandanten: tuple[str, ...] = DEFAULT_ERLAUBTE_MANDANTEN,
         weitere_agent_tokens: dict[str, str] | None = None,
+        weitere_reviewer_tokens: dict[str, str] | None = None,
         lies_fliesstext: Callable[[str, str], dict[str, Any]] | None = None,
     ) -> None:
         self.db_pfad = Path(db_pfad)
@@ -182,6 +183,8 @@ class FreigabeGate:
         self.reviewer_token = reviewer_token
         self.executor_token = executor_token
         self.weitere_agent_tokens = dict(weitere_agent_tokens or {})  # Token -> Agent-Kennung (Lücke 1)
+        self.weitere_reviewer_tokens = dict(weitere_reviewer_tokens or {})  # Token -> Person (Alltag 1)
+        self._pruefe_tokens()
         self.hmac_secret = hmac_secret
         self.protokoll = Protokoll(self.audit_pfad, audit_secret)
         self.erlaubte_mandanten = erlaubte_mandanten
@@ -394,6 +397,16 @@ class FreigabeGate:
     def lese_audit_log(self) -> list[dict[str, Any]]:
         return self.protokoll.lese()
 
+    def _pruefe_tokens(self) -> None:
+        """Ein Token gehört zu genau einer Rolle und einem Menschen. Sonst könnte ein Agent sich selbst freigeben. Der Start scheitert laut."""
+        weitere = [*self.weitere_agent_tokens.items(), *self.weitere_reviewer_tokens.items()]
+        alle = [self.agent_token, self.reviewer_token, self.executor_token, *(t for t, _ in weitere)]
+        if not all(alle) or len(set(alle)) != len(alle):
+            raise ValueError("Ein Token ist leer oder doppelt vergeben. Jede Rolle und jede Person braucht ein eigenes.")
+        for _, name in weitere:
+            if not name.strip() or pruefe_feldtext("name", name):
+                raise ValueError("Zu jedem weiteren Token gehört ein Name ohne unsichtbare Zeichen.")
+
     def identifiziere_akteur(self, token: str | None) -> tuple[str, str] | None:
         """Ermittelt Rolle und ID serverseitig anhand getrennter Demo-Tokens (zeitkonstant)."""
         if not token:
@@ -409,6 +422,9 @@ class FreigabeGate:
         for weiteres, agent_id in self.weitere_agent_tokens.items():
             if hmac.compare_digest(token_bytes, weiteres.encode("utf-8")):
                 return ("agent", agent_id)
+        for weiteres, person in self.weitere_reviewer_tokens.items():
+            if hmac.compare_digest(token_bytes, weiteres.encode("utf-8")):
+                return ("reviewer", person)
         return None
 
     def lese_ziel_zustand(self, mandant_id: str, campaign_id: str) -> dict[str, Any]:
@@ -575,7 +591,7 @@ class FreigabeGate:
 
     def liste_ziel_sperren(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            return [dict(r) for r in conn.execute("SELECT mandant_id, tool_name, ziel, notiz, seit FROM blocked_targets ORDER BY seit, rowid")]
+            return [dict(r) for r in conn.execute("SELECT mandant_id, tool_name, ziel, notiz, von, seit FROM blocked_targets ORDER BY seit, rowid")]
 
     def hebe_ziel_sperre_auf(self, token: str | None, daten: dict[str, Any], *, jetzt_ts: float | None = None) -> tuple[int, dict[str, Any]]:
         """POST /v1/ziel-sperre: nur ein Reviewer, mit Grund. Der abgelehnte Inhalt selbst bleibt gesperrt."""

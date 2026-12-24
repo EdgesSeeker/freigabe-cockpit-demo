@@ -101,7 +101,7 @@ def liste_haengende_freigaben(gate: FreigabeGate) -> list[dict[str, Any]]:
     with _lese_verbindung(gate) as conn:
         rows = conn.execute(
             """
-            SELECT p.proposal_id, p.mandant_id, p.tool_name, a.final_args_json, a.decided_at
+            SELECT p.proposal_id, p.mandant_id, p.tool_name, a.final_args_json, a.decided_at, a.decided_by
             FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id
             WHERE p.status = 'APPROVED' AND a.status = 'APPROVED'
             ORDER BY a.decided_at DESC
@@ -114,6 +114,7 @@ def liste_haengende_freigaben(gate: FreigabeGate) -> list[dict[str, Any]]:
             "tool_name": r["tool_name"],
             "args": json.loads(r["final_args_json"] or "{}"),
             "freigegeben_um": r["decided_at"],
+            "von": r["decided_by"],
         }
         for r in rows
     ]
@@ -159,12 +160,12 @@ def _letztes_nein(conn: sqlite3.Connection) -> dict[tuple[str, Any], dict[str, A
     """Je Ziel die jüngste Ablehnung. Das Gate sperrt nur denselben Inhalt. Ob 121 dasselbe ist wie 120, entscheidet der Mensch,
     aber er soll wissen, dass es schon ein Nein gab. Eine Schwelle für „zu ähnlich“ wäre geraten."""
     neins: dict[tuple[str, Any], dict[str, Any]] = {}
-    for r in conn.execute("SELECT p.mandant_id, p.tool_name, p.args_json, a.notiz, a.decided_at FROM proposals p "
+    for r in conn.execute("SELECT p.mandant_id, p.tool_name, p.args_json, a.notiz, a.decided_at, a.decided_by FROM proposals p "
                           "JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.status = 'REJECTED' ORDER BY a.decided_at, p.rowid"):
         args = json.loads(r["args_json"])
         ziel = ziel_einer_aktion(args)
         if ziel:
-            neins[r["mandant_id"], ziel] = {"tool_name": r["tool_name"], "budget_eur": args.get("daily_budget_eur"), "notiz": r["notiz"] or "", "am": int(r["decided_at"])}
+            neins[r["mandant_id"], ziel] = {"tool_name": r["tool_name"], "budget_eur": args.get("daily_budget_eur"), "notiz": r["notiz"] or "", "am": int(r["decided_at"]), "von": r["decided_by"]}
     return neins
 
 
@@ -321,7 +322,7 @@ def liste_letzte_entscheidungen(gate: FreigabeGate, *, limit: int = 8, jetzt_ts:
         rows = conn.execute(
             """
             SELECT p.proposal_id, p.mandant_id, p.tool_name, p.args_json, p.stufe, p.status,
-                   p.created_at, p.proposal_expires_at, a.final_args_json, a.ticket_json, a.notiz, a.decided_at, a.entscheidung
+                   p.created_at, p.proposal_expires_at, a.final_args_json, a.ticket_json, a.notiz, a.decided_at, a.entscheidung, a.decided_by
             FROM proposals p
             LEFT JOIN approvals a ON a.proposal_id = p.proposal_id
             WHERE p.status != 'PENDING_APPROVAL' OR p.proposal_expires_at < ?
@@ -344,6 +345,8 @@ def liste_letzte_entscheidungen(gate: FreigabeGate, *, limit: int = 8, jetzt_ts:
                 "status": status,
                 "nur_protokolliert": gate.nur_protokolliert(r["proposal_id"]),
                 "war_falsch": r["entscheidung"] == "war_falsch",
+                "entscheidung": r["entscheidung"],
+                "von": r["decided_by"],  # None: noch niemand, etwa abgelaufen oder Stufe 1
                 "notiz": r["notiz"] or "",
                 "decided_at": int(r["decided_at"]) if r["decided_at"] is not None else int(r["created_at"]),
             }
@@ -567,7 +570,7 @@ def _baue_live_html(nonce: str = "") -> str:
 
   <section class="card" id="auth-card">
     <div class="row between">
-      <strong id="auth-titel">Reviewer-Token</strong>
+      <strong id="auth-titel" style="overflow-wrap:anywhere;min-width:0">Reviewer-Token</strong>
       <button id="logout-btn" class="btn-ghost" type="button" style="display:none">Abmelden</button>
     </div>
     <div class="muted" id="auth-hinweis" style="margin-top:4px">Liegt im sessionStorage dieses Tabs und übersteht ein Neuladen. Kein Cookie.</div>
@@ -766,7 +769,7 @@ def _baue_live_html(nonce: str = "") -> str:
     el.hidden = !n;
     if (!n) return;
     const was = n.budget_eur == null ? n.tool_name : `${n.tool_name}, ${n.budget_eur} EUR am Tag`;
-    const text = ` Zu diesem Ziel gab es schon ein Nein (${formatZeit(n.am)} Uhr, ${was}).${n.notiz ? ` Notiz dazu: ${n.notiz}` : ""}`;
+    const text = ` Zu diesem Ziel gab es schon ein Nein von ${n.von} (${formatZeit(n.am)} Uhr, ${was}).${n.notiz ? ` Notiz dazu: ${n.notiz}` : ""}`;
     if (el.textContent !== PRUEF_TEXT.hinweis + text) el.innerHTML = `<strong>${esc(PRUEF_TEXT.hinweis)}</strong>${esc(text)}`;
   }
 
@@ -802,6 +805,7 @@ def _baue_live_html(nonce: str = "") -> str:
     }).join("") || '<tr><td colspan="2" class="muted">Keine Einträge.</td></tr>';
   }
 
+  const WER_TEXT = { freigegeben: "Ja von", freigegeben_editiert: "Geändert von", abgelehnt: "Nein von", war_falsch: "Gemeldet von" };
   function renderLetzte(items) {
     $("recent-list").innerHTML = items.map((r) => {
       const cls = r.status === "EXECUTED" || r.status === "RECONCILED_OK" ? "pill-ok" : (r.status === "REJECTED" || r.status === "EXPIRED" ? "pill-err" : "pill-warn");
@@ -809,7 +813,7 @@ def _baue_live_html(nonce: str = "") -> str:
       const k = r.proposal_id + ":" + r.status;
       const frisch = !ersterLauf && !bekannteEntscheidungen.has(k);
       bekannteEntscheidungen.add(k);
-      return `<tr class="${frisch ? "frisch" : ""}"><td><span class="pill ${cls}" title="${esc(r.status)}">${esc(r.war_falsch ? "War falsch" : r.nur_protokolliert ? "Nur protokolliert" : STATUS_TEXT[r.status] || r.status)}</span></td><td><span class="mono">${esc(r.proposal_id)}</span><div class="muted ziel" style="overflow-wrap:anywhere">${esc(r.args?.campaign_id ?? r.args?.page ?? r.args?.slug ?? r.args?.report_id)}</div></td><td class="r wert num">${val}</td></tr>`;
+      return `<tr class="${frisch ? "frisch" : ""}"><td><span class="pill ${cls}" title="${esc(r.status)}">${esc(r.war_falsch ? "War falsch" : r.nur_protokolliert ? "Nur protokolliert" : STATUS_TEXT[r.status] || r.status)}</span></td><td><span class="mono">${esc(r.proposal_id)}</span><div class="muted ziel" style="overflow-wrap:anywhere">${esc(r.args?.campaign_id ?? r.args?.page ?? r.args?.slug ?? r.args?.report_id)}</div>${r.von ? `<div class="muted" data-von style="overflow-wrap:anywhere">${WER_TEXT[r.entscheidung] || "Von"} ${esc(r.von)}</div>` : ""}</td><td class="r wert num">${val}</td></tr>`;
     }).join("") || '<tr><td colspan="3" class="muted">Noch keine Entscheidungen.</td></tr>';
   }
 
@@ -825,7 +829,7 @@ def _baue_live_html(nonce: str = "") -> str:
       card.dataset.haengendId = h.proposal_id;
       card.style.borderColor = "var(--err)";
       card.innerHTML = `<div class="row between"><div><strong>${esc(h.mandant_id)}</strong>${marke(h.mandant_id)} <span class="muted">freigegeben, aber nicht ausgeführt</span></div><span class="pill pill-err">Hängt</span></div>
-        <div class="muted" style="margin:8px 0 12px">Vorschlag ${esc(h.proposal_id)}. Der Worker hat das Ziel nicht erreicht.</div>
+        <div class="muted" style="margin:8px 0 12px">Vorschlag ${esc(h.proposal_id)}, Ja von ${esc(h.von)}. Der Worker hat das Ziel nicht erreicht.</div>
         <div class="row"><button type="button" class="btn-approve" data-h="retry">Erneut ausführen</button><button type="button" class="btn-reject" data-h="discard">Verwerfen</button></div>`;
       const b = card.querySelector('[data-h="retry"]');
       const v = card.querySelector('[data-h="discard"]');
@@ -1022,7 +1026,7 @@ def _baue_live_html(nonce: str = "") -> str:
       card.className = "card";
       card.dataset.key = schluessel(s);
       card.innerHTML = `<div style="overflow-wrap:anywhere"><strong>${esc(s.mandant_id)}</strong>${marke(s.mandant_id)} <span class="mono">${esc(s.tool_name)}</span> für <span class="mono">${esc(s.ziel)}</span></div>
-        <div class="muted" style="margin:4px 0 10px;overflow-wrap:anywhere">Gesperrt seit ${esc(formatZeit(s.seit))} Uhr${s.notiz ? `. Notiz: ${esc(s.notiz)}` : ""}</div>
+        <div class="muted" style="margin:4px 0 10px;overflow-wrap:anywhere">Gesperrt seit ${esc(formatZeit(s.seit))} Uhr von ${esc(s.von)}${s.notiz ? `. Notiz: ${esc(s.notiz)}` : ""}</div>
         <form class="row"><div style="flex:1 1 240px"><input type="text" autocomplete="off" maxlength="1000" aria-label="Grund zum Aufheben für ${esc(s.ziel)}" placeholder="Grund (Pflicht)" /></div><button type="submit">Sperre aufheben</button></form>`;
       card.querySelector("form").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -1040,7 +1044,9 @@ def _baue_live_html(nonce: str = "") -> str:
 
   async function ladeAlles() {
     if (!token) return;
+    const gefragt = token;
     const { status, daten } = await api(`/v1/live/overview?ohne_klick=${ohneKlickZahl}`);
+    if (token !== gefragt) return;  // inzwischen abgemeldet
     if (status === 401 || status === 403) {
       sessionStorage.removeItem(STORAGE_KEY);
       token = "";
@@ -1067,6 +1073,7 @@ def _baue_live_html(nonce: str = "") -> str:
     renderKi(daten.ki || []);
     renderSperren(daten.ziel_sperren || []);
     zeigeNotAus(daten.not_aus || {});
+    $("auth-titel").textContent = `Verbunden als ${daten.ich}`;
     ersterLauf = false;
   }
 
@@ -1308,12 +1315,13 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 self.wfile.write(raw)
                 return
             if pfad == "/v1/live/overview":
-                if not self._rolle_oder_abweisen(
+                akteur = self._rolle_oder_abweisen(
                     event_prefix="live.overview",
                     pfad=pfad,
                     erlaubte_rollen=("reviewer",),
                     grund="Live-Übersicht erfordert ein gültiges Reviewer-Token.",
-                ):
+                )
+                if not akteur:
                     return
                 wunsch = (parse_qs(urlsplit(self.path).query).get("ohne_klick") or ["50"])[0]
                 if not re.fullmatch(r"[1-9][0-9]{0,5}", wunsch):
@@ -1323,6 +1331,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 self._sende_json(
                     200,
                     {
+                        "ich": akteur[1],
                         "proposals": liste_offene_proposals(gate),
                         "ziel_zustaende": liste_ziel_zustaende(gate),
                         "letzte": liste_letzte_entscheidungen(gate),
@@ -1366,9 +1375,10 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 self._sende_json(200, status)
                 return
             if pfad == "/v1/not-aus":
-                if self._rolle_oder_abweisen(event_prefix="not_aus.status", pfad=pfad, erlaubte_rollen=("reviewer", "executor", "agent"),
-                                             grund="Not-Aus-Status nur mit gültigem Token."):
-                    self._sende_json(200, gate.not_aus_status())
+                akteur = self._rolle_oder_abweisen(event_prefix="not_aus.status", pfad=pfad, erlaubte_rollen=("reviewer", "executor", "agent"),
+                                                   grund="Not-Aus-Status nur mit gültigem Token.")
+                if akteur:  # wer ihn ausgelöst hat, sieht nur ein Reviewer
+                    self._sende_json(200, {k: v for k, v in gate.not_aus_status().items() if k != "von" or akteur[0] == "reviewer"})
                 return
             if pfad == "/health":
                 self._sende_json(200, {"status": "ok", "service": "freigabe-gate"})
@@ -1620,6 +1630,17 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
     return GateHTTPServer((host, port), GateHandler)
 
 
+def lies_personen(text: str) -> dict[str, str]:
+    """GATE_REVIEWER_PERSONEN: „anna=token, ben=token“, je Person ein eigenes Token. Gibt Token -> Name zurück."""
+    aus: dict[str, str] = {}
+    for eintrag in filter(None, (e.strip() for e in text.split(","))):
+        name, _, token = (t.strip() for t in eintrag.partition("="))
+        if not name or not token or token in aus:
+            raise ValueError("GATE_REVIEWER_PERSONEN braucht je Person „name=token“, mit Komma getrennt und kein Token doppelt.")
+        aus[token] = name
+    return aus
+
+
 def main() -> None:
     # Fund C (21.12.): ohne eigene Tokens kein stiller Start mit den öffentlichen Demo-Tokens. Für die Demo GATE_DEMO=1 setzen.
     fehlend = [k for k in ("GATE_AGENT_TOKEN", "GATE_REVIEWER_TOKEN", "GATE_EXECUTOR_TOKEN", "GATE_HMAC_SECRET", "GATE_AUDIT_SECRET")
@@ -1630,16 +1651,21 @@ def main() -> None:
         sys.exit(2)
     modell = os.environ.get("GATE_FLIESSTEXT_MODELL")  # haiku oder sonnet, sonst liest kein Modell mit
     basis = Path(os.environ.get("GATE_DATEN") or Path(__file__).resolve().parent / "data")
-    gate = FreigabeGate(
-        db_pfad=basis / "gate_demo.sqlite",
-        audit_pfad=basis / "audit.jsonl",
-        agent_token=os.environ.get("GATE_AGENT_TOKEN") or DEMO_AGENT_TOKEN,
-        reviewer_token=os.environ.get("GATE_REVIEWER_TOKEN") or DEMO_REVIEWER_TOKEN,
-        executor_token=os.environ.get("GATE_EXECUTOR_TOKEN") or DEMO_EXECUTOR_TOKEN,
-        hmac_secret=os.environ.get("GATE_HMAC_SECRET") or DEMO_HMAC_SECRET,
-        audit_secret=os.environ.get("GATE_AUDIT_SECRET") or DEMO_AUDIT_SECRET,
-        lies_fliesstext=FliesstextPruefer(claude_cli(modell)).lies if modell else None,
-    )
+    try:
+        gate = FreigabeGate(
+            db_pfad=basis / "gate_demo.sqlite",
+            audit_pfad=basis / "audit.jsonl",
+            agent_token=os.environ.get("GATE_AGENT_TOKEN") or DEMO_AGENT_TOKEN,
+            reviewer_token=os.environ.get("GATE_REVIEWER_TOKEN") or DEMO_REVIEWER_TOKEN,
+            executor_token=os.environ.get("GATE_EXECUTOR_TOKEN") or DEMO_EXECUTOR_TOKEN,
+            hmac_secret=os.environ.get("GATE_HMAC_SECRET") or DEMO_HMAC_SECRET,
+            audit_secret=os.environ.get("GATE_AUDIT_SECRET") or DEMO_AUDIT_SECRET,
+            weitere_reviewer_tokens=lies_personen(os.environ.get("GATE_REVIEWER_PERSONEN", "")),
+            lies_fliesstext=FliesstextPruefer(claude_cli(modell)).lies if modell else None,
+        )
+    except ValueError as err:  # doppelte, leere oder namenlose Tokens
+        print(f"Gate startet nicht: {err}", file=sys.stderr)
+        sys.exit(2)
     if not all(os.environ.get(k) for k in ("GATE_AGENT_TOKEN", "GATE_REVIEWER_TOKEN", "GATE_EXECUTOR_TOKEN", "GATE_HMAC_SECRET", "GATE_AUDIT_SECRET")):
         print("Hinweis: öffentliche Demo-Tokens aktiv. Für echten Betrieb alle fünf Variablen setzen: GATE_AGENT_TOKEN, GATE_REVIEWER_TOKEN, GATE_EXECUTOR_TOKEN, GATE_HMAC_SECRET, GATE_AUDIT_SECRET.", file=sys.stderr)
     port = int(os.environ.get("GATE_PORT", "8787"))

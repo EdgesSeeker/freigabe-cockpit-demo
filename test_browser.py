@@ -281,6 +281,50 @@ def pruefe_ehrliche_karte() -> None:
         server.server_close()
 
 
+def pruefe_alltag() -> None:
+    """Drei Alltagsfälle vom 24.12. auf dem Handy: wer geklickt hat, zurück nach einem falschen Ja, ein Nein zurücknehmen."""
+    tmp = Path(tempfile.mkdtemp(prefix="browser-alltag-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl", weitere_reviewer_tokens={"token-von-anna": "anna"})
+
+    def schlage_vor(vid: str, budget: int) -> str:
+        return gate.erstelle_proposal(DEMO_AGENT_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "vorschlag_id": vid,
+                                                         "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": budget}})[1].get("proposal_id", "")
+    schlage_vor("hoch", 240)
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    anmelden = """
+          await seite.setViewportSize({width: 390, height: 900});
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", "token-von-anna");
+          await seite.press("#token-input", "Enter");
+          const karte = (b) => seite.locator("#proposals-list .card", {hasText: b + " EUR"});
+          const breite = () => seite.evaluate(() => document.documentElement.scrollWidth);
+    """
+    try:
+        r = browser_lauf(port, anmelden + """
+          await karte(240).waitFor({timeout: 10000});
+          ergebnis.ich = await seite.locator("#auth-titel").innerText();
+          await seite.waitForTimeout(1200);
+          await karte(240).locator("textarea").fill("Budget geprüft");
+          await karte(240).locator(".btn-approve").click();
+          await seite.waitForSelector("#recent-list [data-von]", {timeout: 10000});
+          ergebnis.wer = await seite.locator("#recent-list [data-von]").first().innerText();
+          ergebnis.breite = await breite();
+          await seite.route("**/v1/live/overview*", async (r) => { await new Promise((f) => setTimeout(f, 1000)); await r.continue().catch(() => {}); });
+          await seite.waitForRequest("**/v1/live/overview*");
+          await seite.click("#logout-btn");  // die Antwort von eben kommt erst danach
+          await seite.waitForTimeout(2500);
+          ergebnis.abgemeldet = await seite.locator("#auth-titel").innerText();
+        """)
+        check("Nach dem Abmelden nennt eine späte Antwort keinen Namen mehr", r.get("abgemeldet") == "Reviewer-Token", str(r))
+        check("Anna meldet sich mit ihrem Token an: oben und im Verlauf steht ihr Name", r.get("ich") == "Verbunden als anna" and r.get("wer") == "Ja von anna"
+              and r.get("breite") == 390, str(r))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def pruefe_verrutschen(weg: str) -> None:
     """Fremder Blick 24.12.: eine Karte verschwindet, die nächste rutscht unter die Maus. Derselbe Klick darf sie nicht freigeben.
     weg: 'obere' oder 'untere' Karte verschwindet. Bei der unteren wird die Seite kürzer und scrollt, die Karte selbst bleibt am Platz."""
@@ -540,6 +584,8 @@ def main() -> int:
     pruefe_knoepfe()
     print("Früheres Nein auf der Karte")
     pruefe_ehrliche_karte()
+    print("Alltag in /live")
+    pruefe_alltag()
     print("Verrutschte Karte in /live")
     pruefe_verrutschen("obere")
     pruefe_verrutschen("untere")

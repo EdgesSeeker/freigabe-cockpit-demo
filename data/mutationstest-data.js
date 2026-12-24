@@ -1,6 +1,6 @@
 // Automatisch erzeugt von mutationstest.py, nicht von Hand ändern
 window.MUTATIONSTEST = {
- "zeit": "2026-12-24T21:45Z",
+ "zeit": "2026-12-24T23:07Z",
  "original": [
   {"reihe": "eval_check.py", "exit_code": 0, "zeile": "Ergebnis: 49/49 Prüffälle bestanden."},
   {"reihe": "demo_connector.py", "exit_code": 0, "zeile": "Ergebnis (HTTP-Gate + Connector): 14/14 Szenarien bestanden."},
@@ -16,7 +16,7 @@ window.MUTATIONSTEST = {
   {"reihe": "test_pruefer.py", "exit_code": 0, "zeile": "Ergebnis (Prüferfunde): 60/60 Prüfungen bestanden."},
   {"reihe": "test_not_aus.py", "exit_code": 0, "zeile": "Ergebnis (Not-Aus): 16/16 Prüfungen bestanden."},
   {"reihe": "test_fremdpruefer.py", "exit_code": 0, "zeile": "Ergebnis (Fremdprüfer): 54/54 Prüfungen bestanden."},
-  {"reihe": "test_offene_punkte.py", "exit_code": 0, "zeile": "Ergebnis (Offene Punkte): 35/35 Prüfungen bestanden."},
+  {"reihe": "test_offene_punkte.py", "exit_code": 0, "zeile": "Ergebnis (Offene Punkte): 40/40 Prüfungen bestanden."},
   {"reihe": "test_behauptungen.py", "exit_code": 0, "zeile": "Ergebnis (Behauptungen): 27/27 Prüfungen bestanden."},
   {"reihe": "test_live_knoepfe.py", "exit_code": 0, "zeile": "Ergebnis (Live-Knöpfe): 24/24 Prüfungen bestanden."},
   {"reihe": "test_probelauf.py", "exit_code": 0, "zeile": "Ergebnis (Probelauf): 48/48 Prüfungen bestanden."},
@@ -24,8 +24,8 @@ window.MUTATIONSTEST = {
   {"reihe": "test_fliesstext.py", "exit_code": 0, "zeile": "Ergebnis (Fließtext-Prüfer): 64/64 Prüfungen bestanden."},
   {"reihe": "test_zufall.py", "exit_code": 0, "zeile": "Ergebnis (Zufallsfolgen): 3/3 Prüfungen bestanden."}
  ],
- "erkannt": 117,
- "gesamt": 118,
+ "erkannt": 120,
+ "gesamt": 121,
  "mutationen": [
   {"id": "M01", "was": "Einmal-Verbrauch: Status-Bedingung beim Verbrauch des Tickets weg", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["eval_check.py", "demo_connector.py", "test_review_funde.py", "test_sperre.py", "test_grenzen.py", "test_offene_punkte.py", "test_zufall.py"]},
   {"id": "M02", "was": "Einmal-Verbrauch: Prüfung der Zeilenzahl weg", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["eval_check.py", "demo_connector.py", "test_review_funde.py", "test_sperre.py", "test_grenzen.py", "test_offene_punkte.py", "test_zufall.py"]},
@@ -144,6 +144,9 @@ window.MUTATIONSTEST = {
   {"id": "W33", "was": "Ältere Fälle ohne Klick bleiben unerreichbar", "datei": "gate_server.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]},
   {"id": "W34", "was": "Abgelaufenes Ticket gilt nach einem Worker-Fehler als offen", "datei": "gate_server.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]},
   {"id": "W35", "was": "Zeit um heißt beim Proxy „nichts eingereicht“", "datei": "mcp_gate_proxy.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]},
-  {"id": "W36", "was": "Andere Feldreihenfolge ergibt eine zweite Karte", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]}
+  {"id": "W36", "was": "Andere Feldreihenfolge ergibt eine zweite Karte", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]},
+  {"id": "A11", "was": "Ein Token darf zwei Rollen haben", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]},
+  {"id": "A12", "was": "Alle Personen heißen im Protokoll gleich", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]},
+  {"id": "A13", "was": "Der Agent liest, wer den Not-Aus ausgelöst hat", "datei": "gate_server.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]}
  ]
 };

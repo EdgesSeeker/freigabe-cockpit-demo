@@ -25,7 +25,7 @@ from gate_server import erstelle_server, lese_proposal_status, liste_offene_prop
 from mcp_gate_proxy import GateClient, propose_action
 from test_live_knoepfe import ruf
 
-ERWARTETE_ANZAHL = 35
+ERWARTETE_ANZAHL = 40
 T0 = 2_000_000_000
 MANDANT = "alpenblick-hotel"
 ergebnisse: list[tuple[str, bool]] = []
@@ -339,6 +339,66 @@ def main() -> int:
     server.server_close()
     weg = ueber_proxy()
     check("Gegenprobe: läuft das Gate gar nicht, heißt es weiter „nichts eingereicht“", weg["error"] == "gate_unreachable" and "nichts eingereicht" in weg["grund"], str(weg))
+
+    # Alltag 1 (24.12.): je Person ein Token. Sonst steht im Protokoll nur „Reviewer“, und niemand weiß, wer geklickt hat.
+    personen = {"token-von-anna": "anna", "token-von-ben": "ben"}
+    try:
+        g = FreigabeGate(db_pfad=Path(tempfile.mkdtemp(prefix="personen-")) / "gate.sqlite", audit_pfad=Path(tempfile.mkdtemp(prefix="personen-")) / "audit.jsonl",
+                         weitere_reviewer_tokens=personen)
+    except TypeError as err:
+        g = None
+        check("Je Person ein Reviewer-Token", False, str(err))
+    if g:
+        rollen = [g.identifiziere_akteur(t) for t in ("token-von-anna", "token-von-ben", REVIEWER, AGENT, EXECUTOR, "token-von-ann")]
+        check("Je Person ein Reviewer-Token. Das alte gilt weiter, Agent und Worker werden nie Reviewer", rollen == [
+            ("reviewer", "anna"), ("reviewer", "ben"), ("reviewer", "account-team@agentur.example"), ("agent", "ad-ops-agent"), ("executor", "ausfuehr-worker"), None], str(rollen))
+        _, ja = vorschlag(g, "p-ja", 95, int(time.time()))
+        _, nein = vorschlag(g, "p-nein", 120, int(time.time()))
+        server = erstelle_server(g, port=0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.server_address[1]
+        c_ja, _ = ruf(port, "/v1/live/decide", {"proposal_id": ja["proposal_id"], "decision": "approve", "notiz": "Budget geprüft", "display_hash": g.anzeige_hash(ja["proposal_id"])},
+                      "token-von-anna")
+        c_nein, _ = ruf(port, "/v1/live/decide", {"proposal_id": nein["proposal_id"], "decision": "reject", "notiz": "zu hoch"}, "token-von-ben")
+        _, neu = vorschlag(g, "p-neu", 130, int(time.time()) + 13 * 3600)
+        _, sicht = ruf(port, "/v1/live/overview", None, "token-von-ben")
+        _, agent = ruf(port, f"/v1/proposals/{ja['proposal_id']}/status", None, AGENT)
+        g.loese_not_aus("token-von-anna", "Kurz angehalten")
+        halt = [ruf(port, "/v1/not-aus", None, t)[1] for t in (AGENT, "token-von-ben")]
+        server.shutdown()
+        server.server_close()
+        verlauf = {x["proposal_id"]: (x.get("von"), x.get("entscheidung")) for x in sicht["letzte"]}
+        wer = {(e["event"], e["akteur_id"]) for e in g.lese_audit_log()}
+        karte = next(p for p in sicht["proposals"] if p["proposal_id"] == neu["proposal_id"])
+        check("Verlauf, Protokoll und die nächste Karte nennen die Person, die entschieden hat", (c_ja, c_nein) == (200, 200)
+              and verlauf[ja["proposal_id"]] == ("anna", "freigegeben") and verlauf[nein["proposal_id"]] == ("ben", "abgelehnt")
+              and {("decision.approved", "anna"), ("decision.rejected", "ben")} <= wer and (karte["frueheres_nein"] or {}).get("von") == "ben" and sicht.get("ich") == "ben",
+              f"{verlauf} {karte['frueheres_nein']} ich {sicht.get('ich')}")
+        check("Der Agent erfährt weiter nicht, wer entschieden hat", "anna" not in str(agent) + str(halt[0]) and agent["status"] == "EXECUTED"
+              and halt[0]["aktiv"] and halt[1].get("von") == "anna", f"{agent.get('status')} {halt}")
+
+    def startet(**mehr: object) -> bool:
+        try:
+            t = Path(tempfile.mkdtemp(prefix="doppelt-"))
+            FreigabeGate(db_pfad=t / "gate.sqlite", audit_pfad=t / "audit.jsonl", **mehr)
+            return True
+        except ValueError:
+            return False
+        except TypeError:
+            return True
+    doppelt = {"Agent": {"weitere_reviewer_tokens": {AGENT: "anna"}}, "Worker": {"weitere_reviewer_tokens": {EXECUTOR: "anna"}},
+               "Reviewer": {"weitere_reviewer_tokens": {REVIEWER: "anna"}}, "zweiter Agent": {"weitere_agent_tokens": {"x-token": "b"}, "weitere_reviewer_tokens": {"x-token": "anna"}},
+               "Agent gleich Reviewer": {"agent_token": REVIEWER}, "ohne Namen": {"weitere_reviewer_tokens": {"x-token": " "}}, "leeres Token": {"weitere_reviewer_tokens": {"": "anna"}}}
+    los = [name for name, mehr in doppelt.items() if startet(**mehr)]
+    check("Ein Token für zwei Rollen, ohne Namen oder leer: das Gate startet nicht. Gegenprobe: verschiedene Tokens gehen", not los and startet(weitere_reviewer_tokens=personen), f"startet trotzdem: {los}")
+    lies = getattr(gate_server, "lies_personen", lambda _text: None)
+    gelesen = []
+    for text in ("", "anna=eins, ben=zwei=drei", "anna", "=eins", "anna=", "anna=eins,ben=eins"):
+        try:
+            gelesen.append(lies(text))
+        except ValueError:
+            gelesen.append("nein")
+    check("GATE_REVIEWER_PERSONEN: „anna=token, ben=token“, alles Halbe hält den Start an", gelesen == [{}, {"eins": "anna", "zwei=drei": "ben"}, "nein", "nein", "nein", "nein"], str(gelesen))
 
     bestanden = sum(1 for _, ok in ergebnisse if ok)
     print(f"\nErgebnis (Offene Punkte): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

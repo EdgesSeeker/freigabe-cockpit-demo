@@ -1,6 +1,6 @@
 # Freigabe-Cockpit
 
-*Projekt von Ole Fiegenbaum. Ein Gate, das Aktionen von KI-Agenten freigibt oder blockiert. Die Demo-Mandanten sind erfunden, der Reiter KI-Sichtbarkeit zeigt eine echte Peec-Messung der eigenen App Loadcast.*
+*Arbeitsprobe von Ole. Ein Gate, das Aktionen von KI-Agenten freigibt oder blockiert. Die Demo-Mandanten sind erfunden, der Reiter KI-Sichtbarkeit zeigt eine echte Peec-Messung der eigenen App Loadcast.*
 
 ## Auf einen Blick
 
@@ -72,7 +72,7 @@ Hinter jeder Zeile steht die Stelle im Code.
 - Schreibt der Agent, etwas sei schon genehmigt, warnt die Karte. Das ist eine Wortliste: „Laut Chef soll das heute raus“ rutscht durch ([ANGRIFFE.md](ANGRIFFE.md), Punkt 26).
 - Ob eine Begründung gut ist, prüft das Gate nicht. Es lehnt nur leere, Platzhalter und auf Stufe 3 den kopierten Text des Agenten ab. „Passt so“ geht durch, und wer ein Wort ändert, auch.
 - Das Gate kennt den ursprünglichen Auftrag nicht. Will ein Mensch 80 Euro und der Agent schlägt 140 vor, fällt das nur auf, wenn der Mensch es auf der Karte liest. Fragen mehrere Leute im selben Chat, sieht das Gate nur den einen Agenten.
-- Alle, die freigeben, teilen sich ein Token. Wer von ihnen geklickt hat, steht nicht im Protokoll.
+- Wer geklickt hat, weiß das Gate nur, wenn jeder ein eigenes Token hat (`GATE_REVIEWER_PERSONEN="anna=token, ben=token"`). Dann steht der Name in `/live` und im Protokoll. Eine Anmeldung ist das nicht: Wer Annas Token hat, ist für das Gate Anna.
 - PDF und andere Dateien nimmt das Gate nicht an. Reines Python kann kein PDF lesen, und ein Zusatzpaket wäre mehr Angriffsfläche für etwas, das hier kein Vorschlag braucht.
 - Getestet ist, was in den Testdateien steht. Mehr behaupte ich nicht.
 
@@ -133,7 +133,7 @@ Jeder Aufruf des Modells steht im verketteten Protokoll (`ki.gelesen`): Modell, 
 ### Wie es geprüft ist
 
 - `python test_zufall.py` spielt 200 zufällige Abläufe zu je 30 Schritten gegen das echte Gate: vorschlagen, freigeben, ändern, ablehnen, ausführen, schummeln, Not-Aus. Nach jedem Schritt müssen drei Regeln gelten: nichts ohne Ja, jedes Ticket höchstens einmal, Abgelehntes nie im Ziel. Bricht eine, nennt der Test den Startwert, und derselbe Ablauf läuft noch einmal mit jedem Schritt. Geprüft ist das nur für Budgets.
-- `python testlauf.py` führt die 21 Python-Testreihen aus, zusammen 749 Prüfungen. Nicht dabei sind die Browser-Prüfungen (`test_browser.py`, `klick_test.py`, `tour_test.py`), `wort_waechter.py`, `pruefsatz/messen.py` und `pruefe_modell.py`. `python pruefe_modell.py` prüft, dass das Modell hält und seine absichtlich gebrochenen Varianten verletzen.
+- `python testlauf.py` führt die 21 Python-Testreihen aus, zusammen 754 Prüfungen. Nicht dabei sind die Browser-Prüfungen (`test_browser.py`, `klick_test.py`, `tour_test.py`), `wort_waechter.py`, `pruefsatz/messen.py` und `pruefe_modell.py`. `python pruefe_modell.py` prüft, dass das Modell hält und seine absichtlich gebrochenen Varianten verletzen.
 - `python testlauf.py --zahlen` prüft, dass README, CI und die aufgezeichneten Läufe dieselben Zahlen nennen. `python generate_data.py` schreibt die Daten für `index.html`. Im Browser liegt kein API-Schlüssel.
 
 ### Woher Daten und Entscheidungen kommen
@@ -151,7 +151,7 @@ Beispiel: Der Agent soll eine pausierte Kampagne wieder einschalten dürfen, `go
 4. **Schreibweg** in `gate_core.py`: in `_trockenlauf` festlegen, was vorher gelten muss, etwa dass es die Kampagne gibt. Danach den Namen in `WERKZEUGE_MIT_ZIEL` eintragen, in `_schreibe_simuliertes_ziel` die Änderung schreiben und in `_lies_abgleich` sagen, woran man sie im Ziel erkennt. Fehlt die Änderung, lehnt das Ziel ab. Fehlt der Abgleich, bleibt ein unklarer Ausgang unklar und landet nach einer Frist bei einem Menschen.
 5. **Test**: ein Fall, der durchgeht, und einer, der abgewiesen wird. Das verlangt kein Programm, das muss man selbst wissen.
 
-Ändert sich die Regel-Version (`policy_version` in `handoff.py`), bleibt ein altes Nein trotzdem gesperrt. Das Gate rechnet die Sperren bei jedem Start neu, geprüft in `test_offene_punkte.py`, Abschnitt 9.
+Eine Falle: Die Sperre nach einem Nein hängt an der Regel-Version (`policy_version` in `handoff.py`, fest auf `v3`). Wer sie ändert, hebt alle alten Sperren auf.
 
 ## Was gebrochen ist
 

@@ -276,6 +276,12 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      'if not isinstance(getattr(err, "reason", err), (ConnectionRefusedError, socket.gaierror)):', 'if False:'),
     ("W36", "Andere Feldreihenfolge ergibt eine zweite Karte", "gate_core.py",
      'args = dict(sorted(args.items()))', 'args = dict(args)'),
+    ("A11", "Ein Token darf zwei Rollen haben", "gate_core.py",
+     'if not all(alle) or len(set(alle)) != len(alle):', 'if False:'),
+    ("A12", "Alle Personen heißen im Protokoll gleich", "gate_core.py",
+     'return ("reviewer", person)', 'return ("reviewer", "account-team@agentur.example")'),
+    ("A13", "Der Agent liest, wer den Not-Aus ausgelöst hat", "gate_server.py",
+     'if k != "von" or akteur[0] == "reviewer"}', '}'),
 ]
 
 BEGRUENDUNG = {
