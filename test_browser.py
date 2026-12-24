@@ -117,6 +117,380 @@ def pruefe_laden() -> None:
               "neu laden" in d["text"] and "python" not in d["text"], str(d))
 
 
+def pruefe_probelauf() -> None:
+    """Lücke 3 (24.12.): Stufe 1 mit echten Klicks einschalten und zurückstellen."""
+    import time
+    from test_probelauf import entwurf, faelle, klick
+
+    tmp = Path(tempfile.mkdtemp(prefix="browser-probelauf-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+    faelle(gate, 20, int(time.time()) - 1000)
+    faelle(gate, 3, int(time.time()) - 800, tool="qa.mark_draft_links")
+    _, lang = entwurf(gate, "lang", int(time.time()) - 700, seite="entwurf/" + "x" * 180)
+    klick(gate, lang["proposal_id"], int(time.time()) - 700)
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        r = browser_lauf(port, """
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          const reif = seite.locator("#probelauf-list .card", {hasText: "cms.save_draft"});
+          const offen = seite.locator("#probelauf-list .card", {hasText: "qa.mark_draft_links"});
+          await reif.waitFor({timeout: 10000});
+          await seite.setViewportSize({width: 390, height: 900});
+          ergebnis.breite = await seite.evaluate(() => document.documentElement.scrollWidth);
+          ergebnis.zaehler = await offen.locator(".pill").innerText();
+          ergebnis.offenKnopf = await offen.locator("button").isVisible();
+          await reif.locator("button").click();
+          await seite.waitForSelector("#banner:has-text('Stufe nicht geändert')", {timeout: 10000});
+          await reif.locator("input").fill("Zwanzig Entwürfe geprüft");
+          await reif.locator("button").click();
+          await reif.locator(".pill:text-is('Stufe 1')").waitFor({timeout: 10000});
+          ergebnis.an = await reif.locator("button").innerText();
+          await seite.fill("#notaus-grund", "Kurz angehalten");
+          await seite.click("#notaus-btn");
+          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus gilt')", {timeout: 10000});
+          ergebnis.beiNotAus = await reif.locator(".stand").innerText();
+          await seite.fill("#notaus-grund", "Geht wieder weiter");
+          await seite.click("#notaus-btn");
+          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus')", {timeout: 10000});
+        """)
+        check("Probelauf: 3 von 20 hat keinen Knopf, 20 von 20 geht mit Begründung auf Stufe 1",
+              r.get("zaehler") == "3 von 20" and r.get("offenKnopf") is False and r.get("an") == "Zurück auf Stufe 2", str(r))
+        check("Ein sehr langer Seitenname sprengt /live bei 390 Pixeln nicht", r.get("breite") == 390, str(r))
+        check("Bei Not-Aus steht am Probelauf, dass der Schritt nicht allein läuft", "läuft auch dieser Schritt nicht allein" in r.get("beiNotAus", ""), str(r))
+        check("Nach dem Klick läuft der nächste Entwurf ohne Freigabe", entwurf(gate, "danach", int(time.time()))[0] == 200)
+        r = browser_lauf(port, """
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          const fall = seite.locator("#auto-list .card", {hasText: "entwurf/seite-danach"});
+          await fall.waitFor({timeout: 10000});
+          await fall.locator("summary").click();
+          await fall.locator("button").click();
+          await seite.waitForSelector("#banner:has-text('Nicht gemeldet')", {timeout: 10000});
+          await fall.locator("input").fill("Falscher Preis im Text");
+          await fall.locator("button").click();
+          await seite.waitForSelector("#banner:has-text('Als falsch gemeldet')", {timeout: 10000});
+          ergebnis.weg = await fall.count();
+          ergebnis.pille = await seite.locator("#recent-list .pill").first().innerText();
+        """)
+        check("„War falsch“ geht nur mit Grund, danach ist der Fall weg und der nächste Entwurf wartet wieder",
+              (r.get("weg"), r.get("pille"), entwurf(gate, "nach-meldung", int(time.time()))[0]) == (0, "War falsch", 202), str(r))
+        with gate._connect() as conn:  # 60 Fälle ohne Klick, der älteste heißt Seite 0
+            spalten = [s[1] for s in conn.execute("PRAGMA table_info(proposals)")]
+            zeile = dict(conn.execute("SELECT * FROM proposals WHERE tool_name = 'cms.save_draft' LIMIT 1").fetchone())
+            for i in range(60):
+                args = {**json.loads(zeile["args_json"]), "page": f"entwurf/alt-{i}"}
+                neue = {**zeile, "proposal_id": f"prop-alt-{i}", "idempotency_key": f"alt-{i}", "vorschlag_id": f"alt-{i}", "status": "AUTO_APPROVED",
+                        "created_at": int(time.time()) + i - 100, "args_json": json.dumps(args)}
+                conn.execute(f"INSERT INTO proposals ({', '.join(spalten)}) VALUES ({', '.join('?' * len(spalten))})", [neue[s] for s in spalten])
+        r = browser_lauf(port, """
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          const karten = seite.locator("#auto-list .card");
+          await karten.nth(49).waitFor({timeout: 10000});
+          ergebnis.erst = [await karten.count(), await seite.locator("#auto-hinweis").innerText()];
+          await seite.click("#auto-mehr");
+          await karten.nth(59).waitFor({timeout: 10000});
+          await seite.waitForTimeout(2500);  // auch das nächste Nachladen behält die älteren
+          ergebnis.dann = [await karten.count(), await karten.last().innerText(), await seite.locator("#auto-mehr").isVisible()];
+        """)
+        check("60 Fälle ohne Klick: /live nennt die 50 neuesten von 60, „Ältere zeigen“ bringt den Rest und bleibt so",
+              r.get("erst", [0, ""])[0] == 50 and "50 neuesten von 60" in r["erst"][1] and r.get("dann", [0, "", True])[0] == 60
+              and "entwurf/alt-0" in r["dann"][1] and r["dann"][2] is False, str(r))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def pruefe_ehrliche_karte() -> None:
+    """Scheibe 8 (24.12.): die Karte sagt, dass es zu diesem Ziel schon ein Nein gab."""
+    tmp = Path(tempfile.mkdtemp(prefix="browser-ehrlich-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+    for vid, budget in (("a", 120), ("b", 121), ("c", 130)):
+        gate.erstelle_proposal(DEMO_AGENT_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "vorschlag_id": vid, "idempotency_key": vid,
+                                       "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": budget}})
+    gate.erstelle_proposal(DEMO_AGENT_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page", "vorschlag_id": "s", "idempotency_key": "s",
+                                              "args": {"slug": "winter", "titel": "Winter", "inhalt": "Text"}})
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        r = browser_lauf(port, """
+          await seite.setViewportSize({width: 390, height: 900});
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          const karte = (b) => seite.locator("#proposals-list .card", {hasText: b + " EUR"});
+          await karte(121).waitFor({timeout: 10000});
+          ergebnis.vorher = await karte(121).locator("[data-nein]").isVisible();
+          await seite.waitForTimeout(1200);
+          // Der Hinweis erscheint auf einer Karte, die stehen bleibt: ihre Knöpfe rutschen, also zählt ein Klick erst nach einer Sekunde
+          let entschieden = 0;
+          await seite.route("**/v1/live/decide", (r) => { entschieden += 1; return r.abort(); });
+          await seite.route("**/v1/live/overview*", async (r) => {
+            const antwort = await r.fetch(); const d = await antwort.json();
+            d.proposals.filter((p) => p.args.daily_budget_eur === 121).forEach((p) => { p.frueheres_nein = {tool_name: "x", budget_eur: 9, notiz: "", am: 1}; });
+            await r.fulfill({response: antwort, json: d});
+          });
+          await karte(121).locator("textarea").fill("Budget geprüft");
+          await karte(121).locator("[data-nein]").waitFor({timeout: 10000});
+          await karte(121).locator("button[data-act=approve]").evaluate((k) => k.dispatchEvent(new MouseEvent("click", {bubbles: true, detail: 1})));
+          ergebnis.gerutscht = [entschieden, await seite.locator("#banner").innerText()];
+          await seite.unroute("**/v1/live/decide"); await seite.unroute("**/v1/live/overview*");
+          await karte(121).locator("[data-nein]").waitFor({state: "hidden", timeout: 10000});
+          await seite.waitForTimeout(1200);
+          await karte(120).locator("textarea").fill("zu teuer <b>wirklich</b>");
+          await karte(120).locator("button[data-act=reject]").click();
+          await karte(121).locator("[data-nein]").waitFor({timeout: 10000});
+          ergebnis.nein = await karte(121).locator("[data-nein]").innerText();
+          ergebnis.breite = await seite.evaluate(() => document.documentElement.scrollWidth);
+          const bericht = seite.locator("#proposals-list .card", {hasText: "cms.publish_page"});
+          await seite.waitForTimeout(1200);
+          await bericht.locator("textarea").fill("Text gelesen");
+          await bericht.locator("button[data-act=approve]").click();
+          await seite.waitForSelector("#banner:has-text('nur protokolliert')", {timeout: 10000});
+          ergebnis.liste = await seite.locator("#recent-list tr", {hasText: "winter"}).first().innerText();
+          // Wer 130 freigibt, ändert das Ziel. Die Karte mit 121 steht noch da und sagt jetzt, dass sie veraltet ist
+          const stand = async () => [await karte(121).locator("[data-veraltet]").isVisible(), await karte(121).locator(".btn-approve").isDisabled(), await karte(121).locator(".btn-reject").isDisabled()];
+          ergebnis.frisch = await stand();
+          await seite.waitForTimeout(1200);
+          await karte(130).locator("textarea").fill("Budget geprüft");
+          await karte(130).locator(".btn-approve").click();
+          await karte(121).locator("[data-veraltet]").waitFor({timeout: 10000});
+          ergebnis.alt = await stand();
+          ergebnis.altText = await karte(121).innerText();
+          ergebnis.breiteAlt = await seite.evaluate(() => document.documentElement.scrollWidth);
+        """)
+        check("Erscheint der Hinweis unter der Maus, zählt der Klick auf dieser Karte noch nicht",
+              r.get("gerutscht", [1, ""])[0] == 0 and "verschoben" in r["gerutscht"][1], str(r))
+        check("Ändert sich das Ziel, steht „Veraltet“ auf der wartenden Karte, Freigeben ist aus und Ablehnen geht",
+              r.get("frisch") == [False, False, False] and r.get("alt") == [True, True, False] and "Veraltet" in r.get("altText", "")
+              and "neu vorschlagen" in r["altText"] and r.get("breiteAlt") == 390, str(r))
+        check("Freigegebene Seite ohne CMS: Banner und Liste sagen „nur protokolliert“, nicht „Ausgeführt“",
+              "Nur protokolliert" in r.get("liste", "") and "Ausgeführt" not in r["liste"], str(r))
+        check("Nach dem Nein zu 120 zeigt die offene Karte mit 121 den Hinweis samt Notiz, als Text und nicht als HTML",
+              r.get("vorher") is False and "schon ein Nein" in r.get("nein", "") and "120 EUR am Tag" in r["nein"] and "<b>wirklich</b>" in r["nein"]
+              and r.get("breite") == 390, str(r))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def pruefe_verrutschen(weg: str) -> None:
+    """Fremder Blick 24.12.: eine Karte verschwindet, die nächste rutscht unter die Maus. Derselbe Klick darf sie nicht freigeben.
+    weg: 'obere' oder 'untere' Karte verschwindet. Bei der unteren wird die Seite kürzer und scrollt, die Karte selbst bleibt am Platz."""
+    tmp = Path(tempfile.mkdtemp(prefix="browser-rutsch-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        pids = [post(port, "/v1/proposals", {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page", "vorschlag_id": s,
+                                             "args": {"slug": s}}, DEMO_AGENT_TOKEN)[1]["proposal_id"] for s in ("harmlos", "heikel")]
+        r = browser_lauf(port, """
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          const knopf = (id) => seite.locator(`[data-proposal-id=${id}] .btn-approve`);
+          await knopf(%s).waitFor({timeout: 10000});
+          // Aus derselben Sekunde ist die Reihenfolge zufällig, darum hier von der Seite ablesen
+          const ids = await seite.locator("#proposals-list [data-proposal-id]").evaluateAll((e) => e.map((x) => x.dataset.proposalId));
+          const [erste, zweite] = %s === "obere" ? ids : ids.reverse();
+          await knopf(erste).scrollIntoViewIfNeeded();
+          const k = await knopf(erste).boundingBox();
+          const x = k.x + k.width / 2, y = k.y + k.height / 2;
+          await seite.mouse.move(x, y);
+          await seite.waitForTimeout(1500);
+          await fetch(basis + "/v1/live/decide", {method: "POST", headers: {"Content-Type": "application/json", "X-Api-Token": reviewer},
+            body: JSON.stringify({proposal_id: erste, decision: "reject", notiz: "von anderer Stelle abgelehnt"})});
+          await seite.waitForSelector(`[data-proposal-id=${erste}]`, {state: "detached", timeout: 10000});
+          await seite.mouse.click(x, y);
+          await seite.waitForSelector("#banner:has-text('verschoben')", {timeout: 3000}).catch(() => {});
+          ergebnis.nachRutschen = await seite.locator(`[data-proposal-id=${zweite}]`).count();
+          await seite.waitForTimeout(1500);
+          await knopf(zweite).click();
+          await seite.waitForSelector(`[data-proposal-id=${zweite}]`, {state: "detached", timeout: 10000});
+          ergebnis.danach = await seite.locator("#banner").innerText();
+        """ % (json.dumps(pids[1]), json.dumps(weg)))
+        check(f"Die {weg} Karte verschwindet, die andere rutscht unter die Maus: der Klick gibt nichts frei, eine Sekunde später geht es",
+              r.get("nachRutschen") == 1 and r.get("danach", "").startswith("Freigegeben und nur protokolliert"), str(r))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def pruefe_umgeschaltet() -> None:
+    """Letzter Blick 24.12.: ein Knopf für An und Aus. Schaltet jemand anders um, während der Grund getippt wird, darf der Klick nicht das Gegenteil tun."""
+    import time
+    from test_probelauf import AGENT_ID, MANDANT, TOOL, faelle, schalte
+
+    tmp = Path(tempfile.mkdtemp(prefix="browser-umgeschaltet-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+    faelle(gate, 20, int(time.time()) - 1000)
+    an = schalte(gate, "einschalten", int(time.time()) - 500)[0]
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        r = browser_lauf(port, """
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          const anderer = (pfad, daten) => fetch(basis + pfad, {method: "POST", headers: {"Content-Type": "application/json", "X-Api-Token": reviewer}, body: JSON.stringify(daten)});
+          const karte = seite.locator("#probelauf-list .card");
+          await karte.locator("button:text-is('Zurück auf Stufe 2')").waitFor({timeout: 10000});
+          await karte.locator("input").fill("Bitte sofort wieder stoppen");
+          await anderer("/v1/stufe1", {aktion: "ausschalten", mandant_id: %s, agent_id: %s, tool_name: %s, grund: "war schneller"});
+          await karte.locator("button:text-is('Auf Stufe 1 stellen')").waitFor({timeout: 10000});
+          await karte.locator("button").dblclick();
+          await seite.waitForTimeout(700);
+          ergebnis.stufe = await karte.locator(".pill").innerText();
+          await seite.fill("#notaus-grund", "Zahlen stimmen nicht");
+          await anderer("/v1/not-aus", {aktion: "ausloesen", grund: "war schneller"});
+          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus gilt')", {timeout: 10000});
+          await seite.dblclick("#notaus-btn");
+          await seite.waitForTimeout(700);
+          ergebnis.notaus = await seite.locator("#notaus-titel").innerText();
+          await seite.fill("#notaus-grund", "Zahlen sind geklärt");
+          await seite.click("#notaus-btn");
+          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus')", {timeout: 10000}).catch(() => {});
+          ergebnis.danach = await seite.locator("#notaus-titel").innerText();
+        """ % tuple(json.dumps(x) for x in (MANDANT, AGENT_ID, TOOL)))
+        check("Stufe 1 wurde nebenan ausgeschaltet: der Klick zum Stoppen schaltet sie nicht wieder ein", an == 200 and r.get("stufe") == "20 von 20", str(r))
+        check("Not-Aus wurde nebenan ausgelöst: der Klick zum Auslösen hebt ihn nicht auf, mit neuem Grund geht es",
+              r.get("notaus") == "Not-Aus gilt" and r.get("danach") == "Not-Aus", str(r))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def pruefe_haengend(knopf: str) -> None:
+    """Letzter Blick 24.12.: zwei hängende Vorgänge. Ein Doppelklick auf den ersten darf den zweiten nicht mit ausführen oder verwerfen."""
+    tmp = Path(tempfile.mkdtemp(prefix="browser-haengend-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        for kampagne in ("skiurlaub-tirol", "winter-spa-tirol"):  # freigegeben, aber kein Worker holt das Ticket ab
+            pid = post(port, "/v1/proposals", {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "vorschlag_id": kampagne,
+                                               "args": {"campaign_id": kampagne, "daily_budget_eur": 90}}, DEMO_AGENT_TOKEN)[1]["proposal_id"]
+            post(port, f"/v1/proposals/{pid}/decide", {"decision": "approve", "notiz": "Budget geprüft", "display_hash": gate.anzeige_hash(pid)}, DEMO_REVIEWER_TOKEN)
+        post(port, "/v1/proposals", {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page", "vorschlag_id": "still", "args": {"slug": "still"}}, DEMO_AGENT_TOKEN)
+        r = browser_lauf(port, """
+          await seite.setViewportSize({width: 390, height: 900});
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          const knoepfe = seite.locator("#haengend-list [data-h=%s]");
+          await knoepfe.first().waitFor({timeout: 10000});
+          ergebnis.vorher = await knoepfe.count();
+          await seite.waitForTimeout(1500);
+          await knoepfe.first().scrollIntoViewIfNeeded();
+          const k = await knoepfe.first().boundingBox();
+          await seite.mouse.dblclick(k.x + k.width / 2, k.y + k.height / 2, {delay: 40});
+          await seite.waitForTimeout(1500);
+          ergebnis.nachDoppelklick = await knoepfe.count();
+          await knoepfe.first().click({timeout: 5000}).catch(() => {});
+          await seite.waitForTimeout(1000);
+          ergebnis.danach = await knoepfe.count();
+          // Die Antwort auf einen Klick geht verloren, das Gate hat aber gearbeitet
+          await seite.waitForTimeout(1500);  // die offene Karte ist eben verrutscht und nimmt erst danach Klicks an
+          await seite.route("**/v1/live/decide", async (r) => { await r.fetch(); await r.abort(); });
+          await seite.locator("[data-proposal-id] .btn-approve").click({timeout: 10000});
+          await seite.waitForSelector("#banner:has-text('Gate nicht erreichbar')", {timeout: 5000});
+          ergebnis.verloren = await seite.locator("#banner").innerText();
+        """ % knopf)
+        check(f"Doppelklick auf „{'Erneut ausführen' if knopf == 'retry' else 'Verwerfen'}“ trifft nur den ersten hängenden Vorgang, der zweite geht danach",
+              (r.get("vorher"), r.get("nachDoppelklick"), r.get("danach")) == (2, 1, 0), str(r))
+        check("Antwort geht nach dem Klick verloren: /live behauptet nicht, es sei nichts ausgeführt",
+              "Ausgang ist offen" in r.get("verloren", "") and "Nicht ausgeführt" not in r.get("verloren", ""), str(r))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def pruefe_knoepfe() -> None:
+    """Lücke 2 (24.12.): Abgleichen, Klären und Not-Aus mit echten Klicks in /live."""
+    import time
+    from gate_core import UNKNOWN_FRIST_SEK
+
+    tmp = Path(tempfile.mkdtemp(prefix="browser-knoepfe-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    echt = gate._schreibe_simuliertes_ziel
+
+    def verloren(**k: object) -> None:
+        if k["campaign_id"] == "skiurlaub-tirol":
+            echt(**k)
+        else:
+            gate.simuliere_externe_aenderung("alpenblick-hotel", str(k["campaign_id"]), 77)
+        raise TimeoutError("Antwort verloren")
+
+    try:
+        gate.ziel_schreiben = verloren
+        for kampagne in ("skiurlaub-tirol", "winter-spa-tirol"):
+            _, p = post(port, "/v1/proposals", {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "vorschlag_id": kampagne,
+                                                "args": {"campaign_id": kampagne, "daily_budget_eur": 100}}, DEMO_AGENT_TOKEN)
+            pid = p["proposal_id"]
+            post(port, "/v1/live/decide", {"proposal_id": pid, "decision": "approve", "notiz": "Budget geprüft",
+                                           "display_hash": gate.anzeige_hash(pid)}, DEMO_REVIEWER_TOKEN)
+        gate.ziel_schreiben = echt
+        with gate._connect() as conn:  # der zweite Vorgang ist über der Frist und landet beim Menschen
+            conn.execute("UPDATE dispatches SET unklar_seit = ? WHERE proposal_id = ?", (int(time.time()) - UNKNOWN_FRIST_SEK - 5, pid))
+        gate.gleiche_ab(DEMO_REVIEWER_TOKEN, pid)
+        post(port, "/v1/proposals", {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.pause_campaign", "vorschlag_id": "pause",
+                                     "args": {"campaign_id": "winter-spa-tirol"}}, DEMO_AGENT_TOKEN)
+        r = browser_lauf(port, """
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          // Nur Selektoren, kein eval: die CSP von /live verbietet es
+          const banner = () => seite.locator("#banner").innerText();
+          await seite.waitForSelector("[data-u=abgleich]", {timeout: 10000});
+          ergebnis.karten = await seite.locator("[data-unklar-id]").count();
+          await seite.click("[data-u=abgleich]");
+          await seite.waitForSelector("[data-u=abgleich]", {state: "detached", timeout: 10000});
+          ergebnis.abgleich = await banner();
+          await seite.click("[data-u=nicht_ausgefuehrt]");
+          await seite.waitForSelector("#banner:has-text('Noch nicht geklärt')", {timeout: 10000});
+          ergebnis.ohneGrund = await seite.locator("[data-unklar-id]").count();
+          await seite.fill("[data-unklar-id] textarea", "im Konto nachgesehen");
+          await seite.waitForTimeout(2500);
+          ergebnis.textBleibt = await seite.inputValue("[data-unklar-id] textarea");
+          await seite.click("[data-u=nicht_ausgefuehrt]");
+          await seite.waitForSelector("[data-unklar-id]", {state: "detached", timeout: 10000});
+          await seite.click("#notaus-btn");
+          await seite.waitForSelector("#banner:has-text('Not-Aus nicht geändert')", {timeout: 10000});
+          await seite.fill("#notaus-grund", "Zahlen stimmen nicht");
+          await seite.click("#notaus-btn");
+          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus gilt')", {timeout: 10000});
+          ergebnis.gesperrt = await seite.locator(".btn-approve").first().isDisabled();
+          ergebnis.notausText = await seite.locator("#notaus-text").innerText();
+          await seite.fill("#notaus-grund", "Zahlen sind geklärt");
+          await seite.click("#notaus-btn");
+          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus')", {timeout: 10000});
+          ergebnis.frei = !(await seite.locator(".btn-approve").first().isDisabled());
+        """)
+        check("Unklarer Ausgang: beide Vorgänge stehen in /live", r.get("karten") == 2, str(r))
+        check("Klick auf „Im Ziel nachlesen“ klärt den ersten Vorgang", "die Änderung ist im Ziel" in r.get("abgleich", ""), str(r))
+        check("Klären ohne Begründung geht nicht, der getippte Text übersteht das Nachladen",
+              r.get("ohneGrund") == 1 and r.get("textBleibt") == "im Konto nachgesehen", str(r))
+        check("Klären mit Begründung landet im Protokoll", "execute.resolved_manual" in [e["event"] for e in gate.lese_audit_log()])
+        check("Not-Aus mit Klick: Freigeben gesperrt, der Grund steht da, nach dem Aufheben geht es weiter",
+              r.get("gesperrt") is True and "Zahlen stimmen nicht" in r.get("notausText", "") and r.get("frei") is True, str(r))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def main() -> int:
     if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode != 0:
         print("Node mit Playwright fehlt. Diese Reihe braucht Chromium.")
@@ -162,6 +536,19 @@ def main() -> int:
     finally:
         server.shutdown()
         server.server_close()
+    print("Knöpfe in /live: Abgleichen, Klären, Not-Aus")
+    pruefe_knoepfe()
+    print("Früheres Nein auf der Karte")
+    pruefe_ehrliche_karte()
+    print("Verrutschte Karte in /live")
+    pruefe_verrutschen("obere")
+    pruefe_verrutschen("untere")
+    pruefe_haengend("retry")
+    pruefe_haengend("discard")
+    print("Knopf wechselt beim Nachladen seine Bedeutung")
+    pruefe_umgeschaltet()
+    print("Probelauf in /live")
+    pruefe_probelauf()
     print("Laden: index.html bei hängenden und fehlenden Daten")
     pruefe_laden()
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)

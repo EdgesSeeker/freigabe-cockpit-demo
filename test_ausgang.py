@@ -21,7 +21,7 @@ from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
 
-ERWARTETE_ANZAHL = 11
+ERWARTETE_ANZAHL = 12
 ergebnisse: list[tuple[str, bool, str]] = []
 
 
@@ -194,6 +194,21 @@ def main() -> int:
     # 6. Nur ein Reviewer darf abgleichen
     c_agent, _ = neu.gleiche_ab(AGENT, pid)
     check("Abgleich mit Agent-Token ergibt 403", c_agent == 403, f"{c_agent}")
+
+    # 7. Neues Werkzeug mit Ziel eingetragen, der Schreibweg aber vergessen: ablehnen, nicht das Falsche tun
+    vorher = gate_core.WERKZEUGE_MIT_ZIEL
+    gate_core.WERKZEUGE_MIT_ZIEL = (*vorher, "google_ads.neu")
+    try:
+        g = neues_gate()
+        g.ziel_schreiben(mandant_id="alpenblick-hotel", tool_name="google_ads.neu", args={"campaign_id": "skiurlaub-tirol"}, campaign_id="skiurlaub-tirol",
+                         zustand_vorher=g.lese_ziel_zustand("alpenblick-hotel", "skiurlaub-tirol"), proposal_id="neu", jetzt_ts=1)
+        grund = "kein Fehler"
+    except gate_core.ZielAbgelehnt as err:
+        grund = str(err)
+    finally:
+        gate_core.WERKZEUGE_MIT_ZIEL = vorher
+    danach = g.lese_ziel_zustand("alpenblick-hotel", "skiurlaub-tirol")["campaign_status"]
+    check("Werkzeug ohne Schreibweg wird abgelehnt und pausiert nicht die Kampagne", "Schreibweg" in grund and danach != "PAUSED", f"{grund}, {danach}")
 
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
     print(f"\nErgebnis (Ausgang): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

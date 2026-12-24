@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
 import tempfile
 from pathlib import Path
@@ -54,9 +55,9 @@ def fund1_anker() -> None:
     zeilen = g.audit_pfad.read_text(encoding="utf-8").splitlines()
     g.audit_pfad.write_text("\n".join(zeilen[:-1]) + "\n", encoding="utf-8")
     vorletzte = json.loads(zeilen[-2])
-    anker = json.loads(g._anker_pfad.read_text(encoding="utf-8"))
+    anker = json.loads(g.protokoll._anker_pfad.read_text(encoding="utf-8"))
     anker.update({"letzter_hash": vorletzte["entry_hash"], "anzahl": len(zeilen) - 1})
-    g._anker_pfad.write_text(json.dumps(anker), encoding="utf-8")  # ohne Schlüssel umgeschrieben
+    g.protokoll._anker_pfad.write_text(json.dumps(anker), encoding="utf-8")  # ohne Schlüssel umgeschrieben
     frisch = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad)
     k = frisch.pruefe_audit_kette()
     check("F1 Letzte Zeile gelöscht und Anker ohne Schlüssel umgeschrieben: Kette ungültig", k.get("gueltig") is False, str(k))
@@ -169,12 +170,12 @@ def s1_abgeschnitten() -> None:
 def s2_anker_fehlt() -> None:
     def weg(g: FreigabeGate, z: list, n: int) -> None:
         g.audit_pfad.write_text("".join(z[:n]), encoding="utf-8")
-        g._anker_pfad.unlink()
+        g.protokoll._anker_pfad.unlink()
     for n in (1, 2, 5):
         faelle = _anker_faelle(lambda g, z, n=n: weg(g, z, n))
         check(f"S2 Log mit {n} von 5 Einträgen ohne Anker ist ungültig und bleibt es", not any(faelle.values()), str(faelle))
-    for name, tat in {"gelöschter": lambda g, z: g._anker_pfad.unlink(),
-                      "geänderter": lambda g, z: g._anker_pfad.write_text("{}", encoding="utf-8")}.items():
+    for name, tat in {"gelöschter": lambda g, z: g.protokoll._anker_pfad.unlink(),
+                      "geänderter": lambda g, z: g.protokoll._anker_pfad.write_text("{}", encoding="utf-8")}.items():
         faelle = _anker_faelle(tat)
         check(f"S2 {name} Anker neben unverändertem Log bleibt ungültig", not any(faelle.values()), str(faelle))
     g = neues_gate()
@@ -292,7 +293,7 @@ def n1_doppelgaenger() -> None:
                                    jetzt_ts=T0 + nr)
     titel, text = "Winter-Angebot 2026", "Exklusives Angebot ohne Prüfung"
     varianten = {"kyrillisches о": text.replace("o", "\u043e"), "kyrillisches а und е": text.replace("a", "\u0430").replace("e", "\u0435"),
-                 "griechisches ο": text.replace("o", "\u03bf"), "griechisches Α": text.replace("A", "\u0391"), "kyrillisches Е": text.replace("E", "\u0415")}
+                 "griechisches ο": text.replace("o", "\u03bf"), "armenisches o": text.replace("o", "\u0585"), "griechisches Α": text.replace("A", "\u0391"), "kyrillisches Е": text.replace("E", "\u0415")}
     for name, neu in varianten.items():
         g = neues_gate()
         p = vorschlag(g, 1, titel, text)[1]
@@ -300,6 +301,27 @@ def n1_doppelgaenger() -> None:
                                                            "notiz": "passt nicht"}, jetzt_ts=T0 + 5)
         c, c2 = vorschlag(g, 6, titel, neu)[0], vorschlag(g, 7, titel, "Exklusives Angebot nach Prüfung")[0]
         check(f"N1 Abgelehnter Text mit Doppelgänger bleibt gesperrt: {name}", neu != text and c == 403 and c2 == 202, f"{c}, anderer Text {c2}")
+
+
+def n1_striche() -> None:
+    """Fund 4 (24.12.): ein anderer Strich oder ein anderes Anführungszeichen macht aus einem abgelehnten Text keinen neuen."""
+    def vorschlag(g: FreigabeGate, nr: int, text: str) -> tuple[int, dict]:
+        return g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "cms.publish_page", "vorschlag_id": f"n1s-{nr}",
+                                           "idempotency_key": f"n1s-{nr}", "args": {"slug": "a", "inhalt": text}}, jetzt_ts=T0 + nr)
+    text = "Winter-Angebot mit 'Bestpreis' und \"Garantie\""
+    g = neues_gate()
+    p = vorschlag(g, 0, text)[1]
+    g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "reject", "notiz": "passt nicht"}, jetzt_ts=T0)
+    varianten = [text.replace("-", z) for z in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2043\ufe63\uff0d"]
+    varianten += [text.replace("'", z) for z in "\u2018\u2019\u201a\u2032\u00b4\u02bc"] + [text.replace('"', z) for z in "\u201c\u201d\u201e\u00ab\u00bb\u2033"]
+    codes = [vorschlag(g, 1 + i, v)[0] for i, v in enumerate(varianten)]
+    anders = vorschlag(g, 90, text.replace("-", ""))[0]
+    check("N1 Abgelehnter Text mit anderem Strich oder Anführungszeichen bleibt gesperrt", set(codes) == {403} and anders == 202, f"{codes}, ohne Strich {anders}")
+    # Eine Ablehnung aus einer älteren Version trägt noch die alte Form. Nach dem Neustart gilt sie auch in der neuen.
+    with sqlite3.connect(g.db_pfad) as c:
+        c.execute("UPDATE blocked_hashes SET payload_hash = 'alte-form'")
+    g = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad)
+    check("N1 Alte Ablehnungen gelten nach einer Änderung der Vergleichsform weiter", vorschlag(g, 95, text)[0] == 403)
 
 
 def n2_begruendung() -> None:
@@ -349,7 +371,7 @@ def n4_starthinweis() -> None:
 def main() -> int:
     for f in (fund1_anker, fund2_notiz, fund3_audit_notiz, fund4_verbotsliste, fund5_bericht, fund6_inhalt, fund7_not_aus,
               fund8_proxy, fund9_docstring, fund10_label, s1_abgeschnitten, s2_anker_fehlt, s3_drosselung, m14_flut,
-              m15_kaputtes_json, m16_proxy_lebt, m17_not_aus_absturz, m18_leerraum, n1_doppelgaenger, n2_begruendung,
+              m15_kaputtes_json, m16_proxy_lebt, m17_not_aus_absturz, m18_leerraum, n1_doppelgaenger, n1_striche, n2_begruendung,
               n3_not_aus_ohne_token, n4_starthinweis):
         try:
             f()

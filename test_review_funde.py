@@ -282,7 +282,7 @@ def main() -> int:
         for i in range(5):
             _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 50 + i})
         log = gate.lese_audit_log()
-        stand = getattr(gate, "_audit_stand", None)
+        stand = gate.protokoll._stand
         check("k10 Audit-Stand im Speicher statt Log je Eintrag neu lesen",
               stand is not None and stand == (log[-1]["entry_hash"], len(log)) and gate.pruefe_audit_kette()["gueltig"],
               f"Stand={stand and stand[1]}, Log={len(log)}")
@@ -477,7 +477,8 @@ def main() -> int:
             server.shutdown()
         check("R3 hängende Freigabe verwerfbar (nur Reviewer)", c_ag == 403 and c_v == 200 and not ov.get("haengend"), f"Agent={c_ag}, Reviewer={c_v}, hängend danach={len(ov.get('haengend', []))}")
 
-        # W6 Verhalten im Browser: nach 409 (Zielsystem extern geändert) bleiben die Knöpfe bedienbar
+        # W6 Verhalten im Browser: weist das Gate den Klick ab, bleiben die Knöpfe bedienbar. Bis 24.12. war das Ziel geändert,
+        # diese Karte sagt es jetzt vorher und hat keinen Freigabe-Knopf mehr (test_browser.py). Darum hier eine Notiz, die das Gate nicht nimmt.
         import shutil
 
         if shutil.which("node") and subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode == 0:
@@ -487,12 +488,11 @@ def main() -> int:
             try:
                 port = server.server_address[1]
                 _vorschlag(gate, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 130})
-                gate.simuliere_externe_aenderung("alpenblick-hotel", "skiurlaub-tirol", 95)
                 skript = (
                     "const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage();"
                     f"await p.goto('http://127.0.0.1:{port}/live');await p.fill('#token-input','{DEMO_REVIEWER_TOKEN}');"
                     "await p.click('#token-form button');await p.waitForSelector('button[data-act=approve]');"
-                    "await p.fill('textarea','Budget geprüft, passt');await p.click('button[data-act=approve]');"
+                    "await p.waitForTimeout(1200);await p.fill('textarea','Budget geprüft\\u202e, passt');await p.click('button[data-act=approve]');"
                     "await p.waitForTimeout(1500);const r=await p.evaluate(()=>({banner:document.getElementById('banner').textContent,"
                     "aus:[...document.querySelectorAll('button[data-act]')].map(x=>x.disabled)}));console.log(JSON.stringify(r));await b.close();})();"
                 )
@@ -500,7 +500,7 @@ def main() -> int:
                 r6 = json.loads(lauf_w6.stdout.decode() or "{}")
             finally:
                 server.shutdown()
-            check("W6 nach 409 bleibt die Karte bedienbar (Browser)", r6.get("aus") == [False, False] and "Nicht ausgeführt" in r6.get("banner", ""), f"{r6}")
+            check("W6 nach einer Abweisung bleibt die Karte bedienbar (Browser)", r6.get("aus") == [False, False] and "Nicht ausgeführt" in r6.get("banner", ""), f"{r6}")
         else:
             print("  übersprungen  W6 Browser-Test (node oder Playwright fehlt)")
             uebersprungen.append("W6")

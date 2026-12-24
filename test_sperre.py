@@ -17,7 +17,7 @@ from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
 
-ERWARTETE_ANZAHL = 9
+ERWARTETE_ANZAHL = 18
 ergebnisse: list[tuple[str, bool, str]] = []
 
 
@@ -60,6 +60,58 @@ def budget(g: FreigabeGate) -> int | None:
 
 def events(g: FreigabeGate) -> list[str]:
     return [e["event"] for e in g.lese_audit_log()]
+
+
+def ziel_nein() -> None:
+    """Ein Nein mit Reichweite „ziel“: gilt je Mandant, Werkzeug und Ziel für jeden Betrag, bis ein Mensch es aufhebt."""
+    g = neues_gate()
+    _, frei = vorschlag(g, "z-frei", 90)
+    _, freigabe = entscheide(g, frei["proposal_id"], "approve")
+    _, offen = vorschlag(g, "z-offen", 95)
+    _, nein = vorschlag(g, "z-nein", 120)
+    c_wort, _ = entscheide(g, nein["proposal_id"], "reject", reichweite="alles")
+    c_ja, _ = entscheide(g, offen["proposal_id"], "approve", reichweite="ziel")
+    c, d = entscheide(g, nein["proposal_id"], "reject", "Kunde Muster will das intern klären", reichweite="ziel")
+    check("Ziel-Nein: nur 'inhalt' oder 'ziel', und 'ziel' nur beim Ablehnen", (c_wort, c_ja, c, d.get("reichweite")) == (400, 400, 200, "ziel"),
+          f"alles {c_wort}, Freigabe {c_ja}, Ablehnung {c}")
+    c, d = vorschlag(g, "z-121", 121)
+    check("Ziel-Nein: auch ein anderer Betrag wird abgewiesen, die Notiz geht nicht an den Agenten",
+          c == 403 and d.get("code") == "ziel_gesperrt" and "Muster" not in str(d), f"{c} {d}")
+    c_offen, _ = entscheide(g, offen["proposal_id"], "approve")
+    c_lauf, _ = fuehre_aus(g, freigabe)
+    check("Ziel-Nein: eine offene Karte und eine alte Freigabe zum selben Ziel wirken nicht mehr", (c_offen, c_lauf) == (403, 403) and budget(g) not in (90, 95),
+          f"freigeben {c_offen}, ausführen {c_lauf}, Budget {budget(g)}")
+
+    def anders(vid: str, **neu: object) -> int:
+        return g.erstelle_proposal(AGENT, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "vorschlag_id": vid, "idempotency_key": vid,
+                                           "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 121}, **neu})[0]
+    codes = (anders("z-pause", tool_name="google_ads.pause_campaign", args={"campaign_id": "skiurlaub-tirol"}),
+             anders("z-spa", args={"campaign_id": "winter-spa-tirol", "daily_budget_eur": 121}))
+    check("Gegenprobe: Pausieren und die andere Kampagne gehen weiter", codes == (202, 202), str(codes))
+
+    bereich = {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "ziel": "skiurlaub-tirol"}
+    codes = (g.hebe_ziel_sperre_auf(AGENT, {**bereich, "grund": "Ich brauche das"})[0], g.hebe_ziel_sperre_auf(REVIEWER, bereich)[0],
+             g.hebe_ziel_sperre_auf(REVIEWER, {**bereich, "ziel": "skiurlaub-tirl", "grund": "Mit dem Kunden geklärt"})[0], anders("z-noch"))
+    check("Aufheben: nicht durch den Agenten, nicht ohne Grund, nicht mit falschem Ziel", codes == (403, 400, 409, 403), str(codes))
+    c, _ = g.hebe_ziel_sperre_auf(REVIEWER, {**bereich, "grund": "Mit dem Kunden geklärt"})
+    c_lauf, d = fuehre_aus(g, freigabe)
+    check("Nach dem Aufheben lebt die alte Freigabe nicht wieder auf", (c_lauf, d.get("error")) == (409, "ticket_verworfen") and budget(g) != 90, f"{c_lauf} {d}")
+    c_neu, _ = vorschlag(g, "z-neu", 121)
+    c_alt, _ = vorschlag(g, "z-alt", 120)
+    check("Nach dem Aufheben geht 121 wieder, die abgelehnten 120 bleiben gesperrt, beides steht im Protokoll",
+          (c, c_neu, c_alt) == (200, 202, 403) and not g.liste_ziel_sperren() and "ziel_sperre.aufgehoben" in events(g)
+          and any(e.get("reichweite") == "ziel" for e in g.lese_audit_log()) and g.pruefe_audit_kette()["gueltig"], f"{c}, 121 {c_neu}, 120 {c_alt}")
+
+    g = neues_gate()
+    seite = {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page"}
+    karten = [g.erstelle_proposal(AGENT, {**seite, "vorschlag_id": f"i{n}", "idempotency_key": f"i{n}", "args": {"slug": "hotels/İzmir", "titel": f"Titel {n}"}})[1]
+              for n in (1, 2)]
+    entscheide(g, karten[0]["proposal_id"], "reject", "Seite wird umgebaut", reichweite="ziel")
+    entscheide(g, karten[1]["proposal_id"], "reject", "", reichweite="ziel")
+    sperren = g.liste_ziel_sperren()
+    check("Ein zweites Nein zum selben Ziel löscht den ersten Grund nicht", [s["notiz"] for s in sperren] == ["Seite wird umgebaut"], str(sperren))
+    c, _ = g.hebe_ziel_sperre_auf(REVIEWER, {**seite, "ziel": sperren[0]["ziel"], "grund": "Umbau ist fertig"}) if sperren else (0, {})
+    check("Jede Sperre lässt sich aufheben, auch bei einem Namen mit İ", c == 200, str(c))
 
 
 def main() -> int:
@@ -130,6 +182,8 @@ def main() -> int:
     c_rep, e_rep = fuehre_aus(g2, f1)
     check("Gegenprobe: ohne Ablehnung läuft ein Ticket einmal, danach greift weiter Replay 409",
           c == 200 and c_rep == 409 and e_rep.get("error") == "replay_blocked", f"{c}, dann {c_rep} {e_rep.get('error')}")
+
+    ziel_nein()
 
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
     print(f"\nErgebnis (Sperre): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

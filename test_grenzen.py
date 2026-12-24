@@ -1,7 +1,7 @@
 """Testreihe Grenzen (20.12.): Zustandsmatrix, Grenzwerte und fester Hash.
 
 Diese Reihe ändert kein Verhalten. Sie hält fest, was das Gate heute an den Rändern tut:
-- Matrix über alle 12 Zustände mal 7 Ereignisse. 8 Zellen sind gültig, die übrigen 76 werden abgelehnt.
+- Matrix über alle 12 Zustände mal 7 Ereignisse. 9 Zellen sind gültig, die übrigen 75 werden abgelehnt.
   Bis Punkt 7 waren es 6 Ereignisse (72 Zellen, 7 gültig). Das siebte ist "klären" (POST /v1/resolve).
 - Cooldown-Grenze 12,0 Stunden, Begründung ab 5 Zeichen, Fristen auf die Sekunde.
 - Freigeben und Ablehnen gleichzeitig: genau eins gewinnt.
@@ -22,6 +22,7 @@ from gate_core import DEMO_HMAC_SECRET, UNKNOWN_FRIST_SEK, FreigabeGate, ZielAbg
 from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from handoff import erzeuge_payload_hash, signiere_ticket
+from test_probelauf import bewaehre
 
 ZUSTAENDE = (
     "PENDING_APPROVAL", "AUTO_APPROVED", "APPROVED", "REJECTED", "EXPIRED", "EXECUTING",
@@ -34,6 +35,7 @@ GUELTIG = {
     ("PENDING_APPROVAL", "edit"): "APPROVED",
     ("PENDING_APPROVAL", "reject"): "REJECTED",
     ("EXPIRED", "reject"): "REJECTED",
+    ("AUTO_APPROVED", "reject"): "REJECTED",  # „War falsch“ im Sammelbericht
     ("APPROVED", "execute"): "EXECUTED",
     ("APPROVED", "verwerfen"): "EXPIRED",
     ("OUTCOME_UNKNOWN", "abgleich"): "RECONCILED_NOT_EXECUTED",
@@ -74,6 +76,7 @@ def vorschlag(g: FreigabeGate, budget: int = 120, *, tool: str = "google_ads.set
 def bringe_in_zustand(g: FreigabeGate, ziel: str) -> tuple[str, dict | None]:
     """Führt einen Vorschlag über echte Aufrufe in den Zustand. Gibt proposal_id und (falls vorhanden) Freigabe zurück."""
     if ziel == "AUTO_APPROVED":
+        bewaehre(g, T0 - 1000)  # Stufe 1 gilt erst nach dem Probelauf
         _, p = vorschlag(g, tool="cms.save_draft", args={"page": "entwurf/winter"})
         return p["proposal_id"], None
     ttl = 60 if ziel == "EXPIRED" else 3600

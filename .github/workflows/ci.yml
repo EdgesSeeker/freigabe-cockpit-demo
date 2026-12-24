@@ -25,7 +25,7 @@ jobs:
       - name: Demo-Daten frisch erzeugen
         run: python generate_data.py
 
-      - name: Regel- und Sicherheits-Prüffälle
+      - name: Regeltests (feste Fälle, kein Sprachmodell)
         run: python eval_check.py
 
       - name: Lokale HTTP- und SQLite-Gate-Szenarien
@@ -63,6 +63,33 @@ jobs:
 
       - name: Funde des zweiten fremden Prüfers
         run: python test_fremdpruefer.py
+
+      - name: Offene Punkte (Meldungen an den Agenten, entzogener Mandant, verworfenes Ticket)
+        run: python test_offene_punkte.py
+
+      - name: Behauptungen des Agenten gegen das Zielsystem
+        run: python test_behauptungen.py
+
+      - name: Knöpfe in /live für Abgleichen, Klären und Not-Aus
+        run: python test_live_knoepfe.py
+
+      - name: Probelauf, 20 fehlerfreie Fälle vor Stufe 1
+        run: python test_probelauf.py
+
+      - name: Eingänge (jede Route und jedes Feld, fremde Agenten, Outbox)
+        run: python test_eingaenge.py
+
+      - name: Fließtext-Prüfer (Attrappe statt Modell, samt Mutationsprobe der Messung)
+        run: python test_fliesstext.py
+
+      - name: Zufallsfolgen (200 Abläufe mit festem Startwert gegen das echte Gate)
+        run: python test_zufall.py
+
+      - name: Messung des Fließtext-Prüfers (Aufzeichnung ohne Netz, rot bei übersehener falscher Aussage)
+        run: python pruefsatz/messen.py
+
+      - name: README, CI und Aufzeichnungen nennen dieselben Zahlen
+        run: python testlauf.py --zahlen
 
       - name: Peec-Anbindung (Replay, nur lesende Werkzeuge, ohne die zwei Browser-Prüfungen)
         run: python test_peec.py --ohne-browser

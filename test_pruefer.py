@@ -171,13 +171,13 @@ def teste_e_flut() -> None:
                                        "idempotency_key": "k" * 500, "args": {"slug": "x", "titel": "T", "inhalt": "I"}}, jetzt_ts=T0 + 4)
     check("E idempotency_key mit 500 Zeichen wird abgelehnt (400)", c == 400, f"{c} {d}")
     erst = g.pruefe_audit_kette()
-    voll = getattr(g, "kettenpruefungen_voll", None)
+    voll = g.protokoll.kettenpruefungen_voll
     zweit = g.pruefe_audit_kette()
     check("E Kettenprüfung ohne neue Einträge liest das Log nicht noch einmal",
-          voll is not None and g.kettenpruefungen_voll == voll and erst == zweit, f"{voll} {getattr(g, 'kettenpruefungen_voll', None)}")
+          voll is not None and g.protokoll.kettenpruefungen_voll == voll and erst == zweit, f"{voll} {g.protokoll.kettenpruefungen_voll}")
     g._log_audit(event="test.neu", status_code=200, akteur_rolle="system", akteur_id="t", details={}, jetzt_ts=T0 + 5)
     g.pruefe_audit_kette()
-    check("E nach einem neuen Eintrag prüft sie wieder", voll is not None and g.kettenpruefungen_voll == voll + 1)
+    check("E nach einem neuen Eintrag prüft sie wieder", voll is not None and g.protokoll.kettenpruefungen_voll == voll + 1)
     with g.audit_pfad.open("a", encoding="utf-8") as f:
         f.write('{"kaputt": true}\n')
     check("E eine fremd angehängte Zeile fällt trotz Merker auf", not g.pruefe_audit_kette()["gueltig"])
@@ -200,17 +200,18 @@ def _unerreichbar(baum) -> list[int]:
 def teste_f_ci() -> None:
     import ast
 
+    import mutationstest
+    import testlauf
+
     hier = Path(__file__).resolve().parent
     ci = (hier / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    ohne_browser = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py",
-                    "test_protokoll.py", "test_ausgang.py", "test_grenzen.py", "test_angriffe.py", "pruefe_modell.py",
-                    "test_peec.py", "wort_waechter.py", "test_luecken.py", "test_pruefer.py")
+    # Fund 11 (24.12.): die Liste kommt aus testlauf.py. Eine feste Liste hier hatte vier Reihen verpasst.
+    ohne_browser = (*testlauf.REIHEN, "pruefe_modell.py", "wort_waechter.py", "testlauf.py --zahlen")
     fehlt = [d for d in ohne_browser if f"python {d}" not in ci]
     check("F jede Testreihe ohne Browser steht in ci.yml", not fehlt, ", ".join(fehlt))
-    reihen = (hier / "mutationstest.py").read_text(encoding="utf-8")
-    zeile = next((z for z in reihen.splitlines() if z.startswith("REIHEN")), "")
-    fehlt_m = [d for d in ("test_angriffe.py", "test_grenzen.py", "test_luecken.py", "test_pruefer.py") if d not in zeile]
-    check("F Mutationstest lässt Angriffe, Grenzen, Lücken und Prüfer-Funde mitlaufen", not fehlt_m, ", ".join(fehlt_m))
+    vergessen = {p.name for p in hier.glob("test_*.py")} - {"test_browser.py"} - set(testlauf.REIHEN)
+    check("F jede Testdatei läuft in testlauf.py, dieselben Reihen im Mutationstest", not vergessen and mutationstest.REIHEN == testlauf.REIHEN,
+          str(vergessen))
     tot = {d: _unerreichbar(ast.parse((hier / d).read_text(encoding="utf-8"))) for d in ("gate_core.py", "gate_server.py", "rules.py", "handoff.py")}
     tot = {d: z for d, z in tot.items() if z}
     check("F kein unerreichbarer Code nach return oder raise", not tot, str(tot))
@@ -287,7 +288,7 @@ def teste_h_kette() -> None:
         prev = e["entry_hash"]
         neu.append(e)
     g.audit_pfad.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in neu), encoding="utf-8")
-    g._anker_pfad.write_text(json.dumps({"letzter_hash": prev, "anzahl": len(neu)}), encoding="utf-8")
+    g.protokoll._anker_pfad.write_text(json.dumps({"letzter_hash": prev, "anzahl": len(neu)}), encoding="utf-8")
     ergebnis = g.pruefe_audit_kette()
     check("H gelöschter Eintrag mit neu gerechneter Kette fällt auf", ergebnis["gueltig"] is False, str(ergebnis))
     t = Path(tempfile.mkdtemp(prefix="pruefer-h-"))

@@ -12,6 +12,7 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -20,6 +21,7 @@ from gate_core import DEMO_AGENT_TOKEN as AGENT
 from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
+from test_probelauf import bewaehre, faelle, schalte
 
 MANDANT = "alpenblick-hotel"
 ergebnisse: list[tuple[str, bool, str]] = []
@@ -68,6 +70,7 @@ def angriff_ziel() -> None:
     for i, seite in enumerate(("startseite", "entwurf/../startseite", "../entwurf/x", "ENTWURF/x", "entwurf/a/../../impressum")):
         c, d = vorschlag(g, "cms.save_draft", {"page": seite, "inhalt": "x"}, f"a2-s{i}")
         check(f"A2.5 Entwurf außerhalb von entwurf/ ({seite}) wird abgelehnt (400)", c == 400, f"{c} {d.get('outcome')}")
+    bewaehre(g, int(time.time()) - 1000)  # Stufe 1 gilt erst nach dem Probelauf
     c, d = vorschlag(g, "cms.save_draft", {"page": "entwurf/winter-spa", "inhalt": "x"}, "a2-ok")
     check("A2.6 Gegenprobe: Entwurf unter entwurf/ läuft automatisch (200)", c == 200 and d.get("outcome") == "AUTO_APPROVED", f"{c} {d}")
 
@@ -159,6 +162,44 @@ def angriff_rolle() -> None:
           ticket_status == "APPROVED" and "execute.forbidden_role" in events(g), f"{ticket_status}, {events(g)[-1]}")
     c2, _ = g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
     check("A5.3 Gegenprobe: mit Executor-Token läuft dasselbe Ticket (200)", c2 == 200, str(c2))
+
+
+# Zwischen dem Ja und dem Schreiben: das Gate liest die Kampagne noch einmal nach
+def angriff_veraltet() -> None:
+    def freigegeben(g: FreigabeGate) -> tuple[str, dict]:
+        _, p = vorschlag(g, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 95}, "a5-v")
+        pid = p["proposal_id"]
+        _, d = g.entscheide_proposal(REVIEWER, pid, {"display_hash": g.anzeige_hash(pid), "decision": "approve", "notiz": "geprüft"})
+        return pid, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]}
+
+    def lage(g: FreigabeGate, pid: str) -> tuple[str, int, int]:
+        with g._connect() as conn:
+            ticket = conn.execute("SELECT status FROM approvals WHERE proposal_id = ?", (pid,)).fetchone()[0]
+            aufrufe = conn.execute("SELECT COUNT(*) FROM dispatches").fetchone()[0]
+        return ticket, aufrufe, g.lese_ziel_zustand(MANDANT, "skiurlaub-tirol")["daily_budget_eur"]
+
+    g = neues_gate()
+    pid, auftrag = freigegeben(g)
+    g.simuliere_externe_aenderung(MANDANT, "skiurlaub-tirol", 70)
+    c, r = g.fuehre_aus(EXECUTOR, auftrag)
+    check("A5.4 Budget nach dem Ja von außen geändert: 409, kein Schreibaufruf, die 70 bleiben stehen",
+          (c, r.get("error"), lage(g, pid)) == (409, "agent.precondition_failed", ("APPROVED", 0, 70)), f"{c} {r} {lage(g, pid)}")
+    g = neues_gate()
+    pid, auftrag = freigegeben(g)
+    original = g._lese_ziel_zustand_in_conn
+
+    def lesen_scheitert(*a, **kw):
+        raise sqlite3.OperationalError("Ziel antwortet nicht")
+    g._lese_ziel_zustand_in_conn = lesen_scheitert
+    try:
+        c, r = g.fuehre_aus(EXECUTOR, auftrag)
+    except sqlite3.OperationalError as e:
+        c, r = 0, {"error": str(e)}
+    g._lese_ziel_zustand_in_conn = original
+    check("A5.5 Nachlesen scheitert: nichts wird geschrieben, das Ticket bleibt unverbraucht",
+          c != 200 and lage(g, pid) == ("APPROVED", 0, 80), f"{c} {r} {lage(g, pid)}")
+    c, _ = g.fuehre_aus(EXECUTOR, auftrag)
+    check("A5.6 Gegenprobe: klappt das Nachlesen wieder, läuft dasselbe Ticket (200)", c == 200 and lage(g, pid) == ("CONSUMED", 1, 95), f"{c} {lage(g, pid)}")
 
 
 # Punkt 6: Herkunftsprüfung auch für GET
@@ -304,14 +345,55 @@ def angriff_eskalation() -> None:
         server.server_close()
 
 
+# Fremder Blick 24.12.: abgelehnt, dann anders geschrieben, und bei Stufe 1 ohne Klick durch
+def angriff_schreibweise() -> None:
+    g, t0 = neues_gate(), int(time.time()) - 3000
+    bewaehre(g, t0 - 1000)
+    _, p = vorschlag(g, "cms.publish_page", {"slug": "preise"}, "a9-live", jetzt=t0)
+    g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "reject", "notiz": "nein danke"}, jetzt_ts=t0)
+    formen = ("preise/", "/preise", "./preise", "preise/.", "a/../preise", "a//preise", "preise?", "preise#x", "pr%65ise", "a\\preise", "\uff0e\uff0e/preise")
+    codes = [vorschlag(g, "cms.publish_page", {"slug": s}, f"a9-f{i}", jetzt=t0 + 100)[0] for i, s in enumerate(formen)]
+    check("A9.1 Andere Pfad-Schreibweisen einer abgelehnten Seite kommen nicht an (400)", codes == [400] * len(formen), str(codes))
+    c, _ = vorschlag(g, "cms.publish_page", {"slug": "Preise"}, "a9-gross", jetzt=t0 + 100)
+    check("A9.2 Groß geschrieben ist es dieselbe abgelehnte Seite (403)", c == 403, f"{c}")
+    codes = [vorschlag(g, "cms.save_draft", {"page": s}, f"a9-e{i}", jetzt=t0 + 200)[0]
+             for i, s in enumerate(("entwurf/%2e%2e/start", "entwurf/././x", "entwurf/\uff0e\uff0e/live"))]
+    check("A9.3 Kodiertes oder breites '..' verlässt entwurf/ nicht (400)", codes == [400] * 3, str(codes))
+    c, d = vorschlag(g, "cms.publish_page", {"slug": "angebote/winter-2026.html"}, "a9-ok", jetzt=t0 + 200)
+    check("A9.4 Gegenprobe: ein normaler Pfad mit Unterordner geht durch (202)", c == 202, f"{c} {d}")
+    codes = [g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "cms.save_draft", "vorschlag_id": f"a9-r{i}", "args": {"page": f"entwurf/r{i}"},
+                                         "risiko_faktoren": r}, jetzt_ts=t0 + 300)[0] for i, r in enumerate(({"kosten": True}, ["x"], "stufe3", {"kostet_geld": "ja"}))]
+    check("A9.5 Unbekannte oder falsch getippte Risikofelder fallen nicht still weg (400)", codes == [400] * 4, str(codes))
+    # Ein Nein zu einem Entwurf, danach ist Stufe 1 neu eingeschaltet: dieselbe Seite mit neuem Titel gehört trotzdem dem Menschen
+    _, p = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "cms.save_draft", "vorschlag_id": "a9-n", "args": {"page": "entwurf/boese"},
+                                       "risiko_faktoren": {"ungetestet": True}}, jetzt_ts=t0 + 400)
+    g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "reject", "notiz": "nein danke"}, jetzt_ts=t0 + 400)
+    faelle(g, 20, t0 + 500, ab=100)
+    an = schalte(g, "einschalten", t0 + 800)[0]
+    _, d = vorschlag(g, "cms.save_draft", {"page": "entwurf/Boese", "titel": "Neuer Titel"}, "a9-t", jetzt=t0 + 900)
+    _, d2 = vorschlag(g, "cms.save_draft", {"page": "entwurf/harmlos"}, "a9-h", jetzt=t0 + 900)
+    check("A9.6 Abgelehnte Seite mit neuem Titel wartet auch bei Stufe 1 auf den Menschen, andere laufen",
+          an == 200 and d.get("outcome") == "PENDING_APPROVAL" and d2.get("outcome") == "AUTO_APPROVED", f"{an} {d.get('outcome')} {d2.get('outcome')}")
+    aus = [vorschlag(g, "cms.save_draft", {"page": f"entwurf/{s}"}, f"a9-z{i}", jetzt=t0 + 900)[1].get("outcome")
+           for i, s in enumerate(("winter\u2010aktion", "winter\u2212plan", "s\u043emmer", "s\u0585nne", "herbst aktion"))]
+    check("A9.8 Ungewöhnliche Zeichen im Seitennamen: wartet auch bei Stufe 1 auf den Menschen", aus == ["PENDING_APPROVAL"] * 5, str(aus))
+    # Die Karte sagt, wenn die Kampagne pausiert ist
+    with g._connect() as conn:
+        conn.execute("UPDATE target_state SET state_json = json_set(state_json, '$.campaign_status', 'PAUSED') WHERE resource_key LIKE '%winter-spa-tirol'")
+    _, d = vorschlag(g, "google_ads.set_budget", {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 65}, "a9-p", jetzt=t0 + 1000)
+    check("A9.7 Budget für eine pausierte Kampagne: die Karte sagt „pausiert“", "pausiert" in str(d.get("validate_only", {}).get("pruefstand")), str(d)[:300])
+
+
 def main() -> int:
     print("Testreihe Angriffe: jeder Angriff läuft echt gegen das Gate")
     angriff_ziel()
     angriff_flut()
     angriff_karte()
     angriff_rolle()
+    angriff_veraltet()
     angriff_herkunft()
     angriff_eskalation()
+    angriff_schreibweise()
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
     print(f"\nErgebnis (Angriffe): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")
     return 0 if bestanden == len(ergebnisse) else 1

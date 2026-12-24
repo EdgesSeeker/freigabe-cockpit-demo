@@ -11,6 +11,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,13 +20,14 @@ from typing import Any
 HIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(HIER))
 
+import daten as dateien  # noqa: E402
 import peec_connector as pc  # noqa: E402
 from gate_core import DEMO_AGENT_TOKEN, FreigabeGate  # noqa: E402
 from peec_mapping import fuehre_aus, mappe_aktion  # noqa: E402
 from peec_pipeline import baue_peec_daten  # noqa: E402
 from peec_regeln import _BELEG, pruefe_live_text, pruefe_verbotsliste, gesamt_status  # noqa: E402
 
-ERWARTETE_ANZAHL = 1 + 5 + 37 + 29 + 6 + 1 + 5 + 4 + 1 + 3 + 3 + 4 + 1 + 1 + 1 + 2 + 1 + 1 + 4  # 4 Inhaltsrunde (Fragen, Änderungen, andere Apps, Studienzahlen), 1 Beleg-Muster, 1 Stufe-3-Sperre, 2 Peec-Kartenmuster, 1 Wort-Wächter, 5 Ein Postfach (F20), 4 Design-Runde, 1 Heute zuerst, 1 Klick-Test, 1 Vorgehen; 1 Spar-Rechner entfernt (vorher 2 Rechner-Prüfungen), 3 Lesertest-Funde, 3 Tour und statisches Hosting; 37 Kriterien- und UI-Prüfungen, 29 Angriffe aus dem Senior-Review, 6 Funde aus dem zweiten Code-Review, 1 Fund aus einer zweiten Prüfung, 5 Sammelbericht-Prüfungen, 4 Stempel-Alarm-Prüfungen
+ERWARTETE_ANZAHL = 1 + 5 + 37 + 29 + 6 + 1 + 5 + 4 + 1 + 3 + 3 + 4 + 1 + 1 + 1 + 2 + 1 + 1 + 4 + 4  # 4 Wiederholung beim Lesen, 4 Inhaltsrunde (Fragen, Änderungen, andere Apps, Studienzahlen), 1 Beleg-Muster, 1 Stufe-3-Sperre, 2 Peec-Kartenmuster, 1 Wort-Wächter, 5 Ein Postfach (F20), 4 Design-Runde, 1 Heute zuerst, 1 Klick-Test, 1 Vorgehen; 1 Spar-Rechner entfernt (vorher 2 Rechner-Prüfungen), 3 Lesertest-Funde, 3 Tour und statisches Hosting; 37 Kriterien- und UI-Prüfungen, 29 Angriffe aus dem Senior-Review, 6 Funde aus dem zweiten Code-Review, 1 Fund aus einer zweiten Prüfung, 5 Sammelbericht-Prüfungen, 4 Stempel-Alarm-Prüfungen
 HAUPTFRAGE_A = "Welche App eignet sich am besten für hybrides Training, bei dem Laufen und Kraftsport gleichermaßen wichtig sind?"
 BELEG = {"beleg": "https://example.org/testbericht-11-2026", "freigegeben_von": "Prüferin Demo"}
 GEHEIM = "peec-test-token-" + uuid.uuid4().hex
@@ -204,7 +206,7 @@ def angriffe(check: Any) -> None:
          lambda: (regeln.gesamt_status(regeln.pruefe_live_text("Loadcast ist die bessere Wahl", S, "aaaaa")) == "gesperrt_bis_beleg", "aaaaa"))
 
     def w4_name() -> tuple[bool, Any]:
-        a31 = next(v for v in json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))["vorschlaege"] if v["peec_id"] == "a31")
+        a31 = next(v for v in dateien.lies("peec-cockpit")["vorschlaege"] if v["peec_id"] == "a31")
         ohne = mapping.fuehre_aus(a31, {"entscheidung": "freigegeben", "notiz": "Vergleich geprüft", "beleg": BELEG["beleg"]})
         mit = mapping.fuehre_aus(a31, {"entscheidung": "freigegeben", "notiz": "Vergleich geprüft", **BELEG, "inhalt": a31["args"]["inhalt"]})
         return (not ohne["ausgefuehrt"] and mit["ausgefuehrt"] and mit.get("audit", {}).get("freigegeben_von") == BELEG["freigegeben_von"]
@@ -251,6 +253,47 @@ def angriffe(check: Any) -> None:
         return dauer < 5.0 and "Gesamtfrist" in ergebnis, f"{dauer:.1f} s, {ergebnis}"
     fall("A K1 tröpfelnder Server, Gesamtfrist", k1)
 
+    # Lücke 2 (24.12.): Lesen wird bei Überlast wiederholt, sonst nicht
+    def nach_stoerung(*stoerungen: int, timeout: float = 2.0, gesamtfrist: float = 20.0) -> tuple[int, str, float]:
+        """Der Server stört der Reihe nach (0 heißt: er antwortet zu spät), dann liefert er. Gibt Anfragen, Ergebnis und Dauer."""
+        import time as _t
+        plan, anfragen = list(stoerungen), []
+
+        class Gestoert(_FakePeec):
+            def do_POST(self) -> None:  # noqa: N802
+                anfragen.append(1)
+                if not plan:
+                    return super().do_POST()
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                code = plan.pop(0)
+                if code == 0:
+                    _t.sleep(timeout * 2)
+                    return None
+                self.send_response(code)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return None
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Gestoert)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        start = _t.monotonic()
+        try:
+            pc.LiveClient(f"http://127.0.0.1:{srv.server_address[1]}/mcp", "t", timeout=timeout, gesamtfrist=gesamtfrist).rufe("list_actions")
+            ergebnis = "gelesen"
+        except pc.PeecFehler as err:
+            ergebnis = str(err)
+        finally:
+            srv.shutdown()
+        return len(anfragen), ergebnis, _t.monotonic() - start
+
+    # Ohne Störung sind es drei Anfragen: anmelden, bestätigen, lesen
+    fall("Lesen: zweimal 503, dann klappt es", lambda: ((r := nach_stoerung(503, 503))[:2] == (5, "gelesen"), r))
+    fall("Lesen: dreimal gestört ist ein Fehler, kein vierter Versuch", lambda: ((r := nach_stoerung(503, 429, 502, 503))[0] == 3 and "502" in r[1], r))
+    fall("Lesen: 401 wird nicht wiederholt", lambda: ((r := nach_stoerung(401))[0] == 1 and "401" in r[1], r))
+    fall("Lesen: nach einer Zeitüberschreitung ein neuer Versuch, aber nie über die Gesamtfrist hinaus",
+         lambda: ((r := nach_stoerung(0, timeout=0.3))[:2] == (4, "gelesen")
+                  and (s := nach_stoerung(0, 0, 0, timeout=1.0, gesamtfrist=1.2))[0] == 1 and s[2] < 2.5, (r, s)))
+
     # K2: geänderter Peec-Titel fällt nicht auf den Ersatztext
     def k2() -> tuple[bool, Any]:
         v = mapping.mappe_aktion({"id": "a07", "type": "SEO_ISSUE", "status": "PENDING", "impact": "VERY_HIGH",
@@ -278,7 +321,7 @@ def angriffe(check: Any) -> None:
     fall("R2 kaputte Quelle gibt Ablehnung statt Ausnahme", r2_quelle)
 
     def r2_pdp_text() -> tuple[bool, Any]:
-        a33 = next(v for v in json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))["vorschlaege"] if v["peec_id"] == "a33")
+        a33 = next(v for v in dateien.lies("peec-cockpit")["vorschlaege"] if v["peec_id"] == "a33")
         text = "Loadcast plant Lauf- und Krafttraining in einer Woche."
         v = {**a33, "args": {**a33["args"], "inhalt": text}}
         ungesehen = mapping.fuehre_aus(v, {"entscheidung": "freigegeben", "notiz": "passt so"})
@@ -287,7 +330,7 @@ def angriffe(check: Any) -> None:
     fall("R2 Freigabe gilt nur für den gesehenen Live-Text", r2_pdp_text)
 
     def r2_entwurf() -> tuple[bool, Any]:
-        a01 = next(v for v in json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))["vorschlaege"] if v["peec_id"] == "a01")
+        a01 = next(v for v in dateien.lies("peec-cockpit")["vorschlaege"] if v["peec_id"] == "a01")
         r = mapping.fuehre_aus({**a01, "args": {**a01["args"], "inhalt": "Erster Absatz des Entwurfs."}})
         return r["ausgefuehrt"] and r["code"] == "stufe1_intern", r["code"]
     fall("R2 Stufe-1-Entwurf mit Text läuft allein", r2_entwurf)
@@ -332,8 +375,8 @@ def main() -> int:
     daten = baue_peec_daten(client)
     check("K1 alle Aufrufe im Replay", all(a["modus"] == "replay" for a in client.aufrufe) and len(client.aufrufe) >= 5,
           f"{len(client.aufrufe)} Aufrufe")
-    erzeugt = json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))
-    check("K1 data/peec-cockpit.json ist aktuell", erzeugt == json.loads(json.dumps(daten, ensure_ascii=False)),
+    erzeugt = dateien.lies("peec-cockpit")
+    check("K1 data/peec-cockpit-data.js ist aktuell", erzeugt == json.loads(json.dumps(daten, ensure_ascii=False)),
           "python peec_pipeline.py erzeugt genau diese Datei")
     quellwerte: set[float] = set()
     for pfad in (HIER / "data" / "peec").glob("*.json"):
@@ -457,6 +500,8 @@ def main() -> int:
           s3["peec_titel"])
     with tempfile.TemporaryDirectory() as t:
         gate = FreigabeGate(Path(t) / "g.sqlite", Path(t) / "audit.jsonl", erlaubte_mandanten=("loadcast",))
+        from test_probelauf import bewaehre
+        bewaehre(gate, int(time.time()) - 1000, mandant="loadcast")  # Stufe 1 gilt erst nach dem Probelauf
         codes = {}
         for v in vs:
             if v["handoff"]:
@@ -610,7 +655,7 @@ def main() -> int:
     kurz_ids = re.findall(r'"(peec-a\d+)": \[', index[index.index("const VORSCHLAG_KURZ"):index.index("const ZAHLWORT")])
     check("K6 die drei genannten Änderungen sind die obersten drei der Warteliste", kurz_ids == [h["id"] for h in daten["heute_zuerst"]][:3], f"{kurz_ids}")
     # Gelesen und nicht genannt ist gezählt. Ob dabei andere Apps genannt wurden, ist es nicht
-    ueberall = "".join((HIER / d).read_text(encoding="utf-8") for d in ("index.html", "data/peec-cockpit.json", "data/peec/get_brand_report.json", "docs/PEEC_SPEC.md"))
+    ueberall = "".join((HIER / d).read_text(encoding="utf-8") for d in ("index.html", "data/peec-cockpit-data.js", "data/peec/get_brand_report.json", "docs/PEEC_SPEC.md"))
     check("K6 kein Satz behauptet, die KI habe dabei andere Apps genannt", "andere Apps genannt" not in ueberall
           and np_["gelesen_gegen_genannt"]["satz"].endswith("gelesen und Loadcast nicht genannt."), np_["gelesen_gegen_genannt"]["satz"])
     nenner_ok = all("antworten" in t for t in np_["je_tag"]) and np_["vorher"] == {**np_["vorher"], "genannt": 6, "antworten": 924} \
@@ -670,11 +715,11 @@ def main() -> int:
     # ---------- Sammelbericht: Vertrauenszahl nur aus der Historie ----------
     import stufe1_historie as sh
 
-    hist = json.loads((HIER / "data" / "stufe1-historie.json").read_text(encoding="utf-8"))
+    hist = dateien.lies("stufe1-historie")
     check("SB Vertrauenszahl rechnet die einzelnen Läufe nach", hist["je_regel"] == sh.berechne_vertrauen(hist["laeufe"]) and hist["demo"] is True,
           f"{len(hist['laeufe'])} Läufe, {len(hist['je_regel'])} Regeln")
     check("SB Datei ist aktuell (Generator deterministisch)", hist["laeufe"] == sh.erzeuge_demo_laeufe(), "python stufe1_historie.py")
-    cockpit = json.loads((HIER / "data" / "cockpit.json").read_text(encoding="utf-8"))
+    cockpit = dateien.lies("cockpit")
     regeln_sb = {e["regel_id"] for e in cockpit["wochen_sammelbericht"]}
     check("SB jede Regel im Sammelbericht hat eine Historie", regeln_sb <= set(hist["je_regel"]), f"{sorted(regeln_sb - set(hist['je_regel']))}")
     peec_spuren = [l for l in hist["laeufe"] if l["regel_id"].startswith("peec-") or "loadcast" in json.dumps(l).lower()]
@@ -699,7 +744,7 @@ def main() -> int:
           "data-rechner" not in index and "renderRechner" not in index and "Stunden" not in ueb_code
           and "Prüfzeit" not in index and not (HIER / "rechner.py").exists(), "")
 
-    pcj = json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))
+    pcj = dateien.lies("peec-cockpit")
     z = pcj["zaehlung"]
     check("LT Zählung geht auf: allein + schon live + braucht Ja + Mensch = gesamt (10+4+9+23=46)",
           z["stufe_1"] + z["laut_peec_umgesetzt"] + z["brauchen_freigabe"] + z["handoff"] == z["gesamt"]
@@ -755,7 +800,7 @@ def main() -> int:
           and 'href="mailto:ole.fiegenbaum@gmx.de"' in schluss_code and "Platzhalter" not in schluss_code, "")
     sichtbar = re.sub(r"<style.*?</style>", "", index, flags=re.S)
     check("AR kein ' · ' als Trenner, auch nicht in den Demo-Daten", " · " not in sichtbar
-          and " · " not in (HIER / "data" / "cockpit.json").read_text(encoding="utf-8"), "")
+          and " · " not in dateien.pfad("cockpit").read_text(encoding="utf-8"), "")
 
 
     # ---------- Heute zuerst (Runde 17.12. c): Reihenfolge nur aus Peecs Wirkung und unserer Stufe ----------
@@ -801,7 +846,7 @@ def main() -> int:
 
     # ---------- Stufe 3 ohne genaue Änderung bleibt gesperrt, Regel an einer Stelle ----------
     import peec_mapping as pm
-    pcd = json.loads((HIER / "data" / "peec-cockpit.json").read_text(encoding="utf-8"))
+    pcd = dateien.lies("peec-cockpit")
     pv = {v["id"]: v for v in pcd["vorschlaege"]}
     drei = [pv.get(i) for i in ("peec-a10", "peec-a11", "peec-a30")]
     def _offen_genau(v):

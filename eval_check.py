@@ -1,5 +1,5 @@
 """
-Automatische Prüffälle (49 feste Tests) für das Freigabe-Cockpit (V4).
+Regeltests: 49 feste Fälle für die Regeln des Freigabe-Cockpits (V4). Wie gut ein Sprachmodell liest, misst pruefsatz/messen.py.
 
 Prüft nach jeder Änderung automatisch:
 1. Risiko-Stufen (R1-R5)
@@ -21,9 +21,11 @@ import sys
 from contextlib import closing
 import tempfile
 import threading
+import time
 
-from gate_core import DEMO_AGENT_TOKEN, DEMO_EXECUTOR_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate, pruefe_audit_kette
+from gate_core import DEMO_AGENT_TOKEN, DEMO_EXECUTOR_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 from handoff import erzeuge_payload_hash, kanonisches_json, pruefe_ticket, signiere_ticket
+from protokoll import pruefe_audit_kette
 from rules import (
     berechne_agenten_score,
     berechne_cockpit_kpis,
@@ -152,10 +154,13 @@ def _pruefe_server_risiko_und_auto_approved() -> bool:
         if code_unbek != 400 or "Unbekanntes Werkzeug" not in str(res_unbek.get("grund", "")):
             return False
         with closing(sqlite3.connect(gate.db_pfad)) as _c:
-            if _c.execute("SELECT COUNT(*) FROM proposals WHERE idempotency_key = 'srv-risk-unknown-01'").fetchone()[0] != 0:
+            if _c.execute("SELECT COUNT(*) FROM proposals WHERE idempotency_key LIKE '%srv-risk-unknown-01'").fetchone()[0] != 0:
                 return False
 
-        # 3. Harmloses Stufe-1-Werkzeug liefert ehrlich AUTO_APPROVED (nicht AUTO_EXECUTED), Hochstufung durch Agent bleibt moeglich
+        # 3. Harmloses Werkzeug liefert ehrlich AUTO_APPROVED (nicht AUTO_EXECUTED), aber erst nach Probelauf und Klick (24.12.)
+        from test_probelauf import bewaehre, entwurf
+        if entwurf(gate, "vor-probelauf", int(time.time()) - 2000)[0] != 202 or bewaehre(gate, int(time.time()) - 1000) != 200:
+            return False
         code_auto, res_auto = gate.erstelle_proposal(
             DEMO_AGENT_TOKEN,
             {

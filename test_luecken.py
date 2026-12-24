@@ -189,7 +189,8 @@ def teste_display_hash() -> None:
     version = getattr(rules, "KARTEN_VORLAGE_VERSION", None)
     nachgerechnet = "sha256:" + hashlib.sha256(kanonisches_json(
         {"vorlage_version": version, "mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "karte": karte,
-         "trockenlauf": liste[p1["proposal_id"]].get("trockenlauf_anzeige")}).encode()).hexdigest()
+         "trockenlauf": liste[p1["proposal_id"]].get("trockenlauf_anzeige"),
+         "pruefstand": liste[p1["proposal_id"]].get("pruefstand")}).encode()).hexdigest()
     check("display_hash = SHA-256 über kanonische Form von Vorlagen-Version und Kartenfakten", gezeigt == nachgerechnet,
           f"{gezeigt} != {nachgerechnet}")
 

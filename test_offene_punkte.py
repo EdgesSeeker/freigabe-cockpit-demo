@@ -1,0 +1,349 @@
+"""Prüfungen aus der Durchsicht der offenen Punkte (23.12.): was das Gate dem Agenten meldet und wann es Nein sagt.
+
+Läuft ohne Zusatzpakete: python test_offene_punkte.py
+Exit 0 nur, wenn alle Prüfungen bestanden sind und keine fehlt.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import gate_server
+import handoff
+import mcp_gate_proxy
+import rules
+from gate_core import DEMO_AGENT_TOKEN as AGENT
+from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
+from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
+from gate_core import FreigabeGate
+from gate_server import erstelle_server, lese_proposal_status, liste_offene_proposals
+from mcp_gate_proxy import GateClient, propose_action
+from test_live_knoepfe import ruf
+
+ERWARTETE_ANZAHL = 35
+T0 = 2_000_000_000
+MANDANT = "alpenblick-hotel"
+ergebnisse: list[tuple[str, bool]] = []
+
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    ergebnisse.append((name, ok))
+    print(f"  {'ok    ' if ok else 'FEHLER'}  {name}")
+    if detail:
+        print(f"          {detail}")
+
+
+def neues_gate(ordner: Path | None = None, mandanten: tuple[str, ...] | None = None) -> FreigabeGate:
+    t = ordner or Path(tempfile.mkdtemp(prefix="offene-punkte-"))
+    extra = {"erlaubte_mandanten": mandanten} if mandanten else {}
+    return FreigabeGate(db_pfad=t / "gate.sqlite", audit_pfad=t / "audit.jsonl", **extra)
+
+
+def vorschlag(g: FreigabeGate, vid: str, budget: int = 120, ts: int = T0) -> tuple[int, dict]:
+    return g.erstelle_proposal(AGENT, {
+        "mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": vid, "idempotency_key": vid,
+        "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": budget}}, jetzt_ts=ts)
+
+
+def entscheide(g: FreigabeGate, pid: str, art: str = "approve", **mehr: object) -> tuple[int, dict]:
+    return g.entscheide_proposal(REVIEWER, pid, {
+        "decision": art, "notiz": "Budget geprüft", "display_hash": g.anzeige_hash(pid), **mehr}, jetzt_ts=T0)
+
+
+def ausfuehren(g: FreigabeGate, d: dict) -> tuple[int, dict]:
+    return g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget",
+                                   "args": d["final_args"], "ticket": d["ticket"]}, jetzt_ts=T0)
+
+
+def antwort_verloren(g: FreigabeGate, schreiben: bool) -> None:
+    """Der Schreibaufruf kommt an (oder nicht), die Antwort geht in jedem Fall verloren."""
+    echt = g._schreibe_simuliertes_ziel
+
+    def ziel(**k: object) -> None:
+        if schreiben:
+            echt(**k)
+        raise TimeoutError("Antwort verloren")
+
+    g.ziel_schreiben = ziel
+
+
+def events(g: FreigabeGate) -> list[str]:
+    return [str(e["event"]) for e in g.lese_audit_log()]
+
+
+def main() -> int:
+    # 1. Nach dem Lese-Abgleich erfährt der Agent die Wahrheit, auch wenn der Mensch den Wert geändert hat
+    g = neues_gate()
+    _, p = vorschlag(g, "a1")
+    pid = p["proposal_id"]
+    _, d = entscheide(g, pid, "edit", edited_args={"daily_budget_eur": 100})
+    antwort_verloren(g, schreiben=True)
+    code, _ = ausfuehren(g, d)
+    unklar = lese_proposal_status(g, pid, jetzt_ts=T0) or {}
+    check("Ausgang unklar: der Agent liest den Status OUTCOME_UNKNOWN und nicht „ausgeführt“",
+          code == 504 and unklar["status"] == "OUTCOME_UNKNOWN" and unklar["ausgefuehrt"] is False)
+    check("Ausgang unklar: der Agent liest den freigegebenen Wert 100, nicht seinen eigenen Wert 120",
+          unklar.get("zielwert_daily_budget_eur") == 100, str(unklar.get("zielwert_daily_budget_eur")))
+    g.gleiche_ab(REVIEWER, pid, jetzt_ts=T0)
+    s = lese_proposal_status(g, pid, jetzt_ts=T0) or {}
+    check("Abgleich findet die Änderung: der Agent liest ausgefuehrt = true",
+          s["status"] == "RECONCILED_OK" and s["ausgefuehrt"] is True, f"{s['status']}, {s['ausgefuehrt']}")
+    check("Abgleich findet die Änderung: gemeldeter Zielwert ist der echte Wert im Ziel",
+          s.get("zielwert_daily_budget_eur") == 100 == g.lese_ziel_zustand(MANDANT, "skiurlaub-tirol")["daily_budget_eur"],
+          str(s.get("zielwert_daily_budget_eur")))
+    g = neues_gate()
+    _, p = vorschlag(g, "a2")
+    _, d = entscheide(g, p["proposal_id"])
+    antwort_verloren(g, schreiben=False)
+    ausfuehren(g, d)
+    g.gleiche_ab(REVIEWER, p["proposal_id"], jetzt_ts=T0)
+    s = lese_proposal_status(g, p["proposal_id"], jetzt_ts=T0) or {}
+    check("Gegenprobe: Abgleich findet nichts, der Agent liest ausgefuehrt = false",
+          s["status"] == "RECONCILED_NOT_EXECUTED" and s["ausgefuehrt"] is False)
+
+    # 2. Dieselbe Anfrage nach Fristende: beide Antworten nennen denselben Zustand
+    g = neues_gate()
+    _, p = vorschlag(g, "b1")
+    spaet = int(p["proposal_expires_at"]) + 1
+    _, vorher = vorschlag(g, "b1", ts=spaet - 1)
+    _, nochmal = vorschlag(g, "b1", ts=spaet)
+    status = (lese_proposal_status(g, p["proposal_id"], jetzt_ts=spaet) or {})["status"]
+    check("Wiederholte Anfrage nach Fristende meldet EXPIRED, wie die Status-Abfrage",
+          nochmal["outcome"] == "EXPIRED" == status and nochmal["dedupliziert"] is True, f"{nochmal['outcome']}, {status}")
+    check("Gegenprobe: in der letzten Sekunde der Frist wartet der Vorschlag noch", vorher["outcome"] == "PENDING_APPROVAL")
+
+    # 3. Verworfen ist nicht verbraucht
+    g = neues_gate()
+    _, p = vorschlag(g, "c1")
+    _, d = entscheide(g, p["proposal_id"])
+    g.verwerfe_abgelaufene_freigaben(jetzt_ts=T0, nur_id=p["proposal_id"], sofort=True, akteur=("reviewer", "test"))
+    code, r = ausfuehren(g, d)
+    check("Verworfenes Ticket: 409 mit dem Grund „verworfen“, nicht „bereits verbraucht“",
+          code == 409 and r["error"] == "ticket_verworfen", f"{code} {r.get('error')}")
+    check("Verworfenes Ticket: auch das Protokoll nennt den richtigen Grund",
+          "execute.blocked_ticket_verworfen" in events(g) and "execute.blocked_replay" not in events(g))
+    g = neues_gate()
+    _, p = vorschlag(g, "c2")
+    _, d = entscheide(g, p["proposal_id"])
+    ausfuehren(g, d)
+    code, r = ausfuehren(g, d)
+    check("Gegenprobe: ein verbrauchtes Ticket bleibt 409 replay_blocked", code == 409 and r["error"] == "replay_blocked")
+
+    # 4. Ein Mandant fällt nach dem Vorschlag von der Allowlist (Neustart mit kürzerer Liste, dieselbe Datenbank)
+    ordner = Path(tempfile.mkdtemp(prefix="offene-punkte-liste-"))
+    g = neues_gate(ordner)
+    _, frei = vorschlag(g, "d1", 100)
+    _, offen = vorschlag(g, "d2", 110)
+    _, d = entscheide(g, frei["proposal_id"])
+    g = neues_gate(ordner, ("bergwerk-sport",))
+    code, r = ausfuehren(g, d)
+    check("Entzogener Mandant: ein schon ausgestelltes Ticket ergibt 403, das Ziel bleibt bei 80",
+          code == 403 and r.get("code") == "mandant_nicht_erlaubt"
+          and g.lese_ziel_zustand(MANDANT, "skiurlaub-tirol")["daily_budget_eur"] == 80, f"{code}")
+    code, r = entscheide(g, offen["proposal_id"])
+    check("Entzogener Mandant: Freigeben ergibt 403", code == 403 and r.get("code") == "mandant_nicht_erlaubt", f"{code}")
+    code, _ = entscheide(g, offen["proposal_id"], "reject")
+    check("Entzogener Mandant: Ablehnen geht weiter", code == 200, f"{code}")
+
+    # 5. Fließtext: unsichtbare Zeichen, die nicht auf der Liste der erlaubten stehen
+    versteckt = [0x206A, 0x206F, 0xFFF9, 0xFFFB, 0x1D173, 0x1D17A, 0x1BCA0, 0x1BCA3, 0x2028, 0x2029]
+    durch = [f"U+{z:04X}" for z in versteckt if rules.pruefe_feldtext("inhalt", f"Winter{chr(z)}angebot") is None]
+    check("Fließtext: weitere unsichtbare Steuerzeichen werden abgewiesen", not durch, ", ".join(durch))
+    erlaubt = ["Winter\u00adangebot", "\U0001F468\u200d\U0001F469", "a\u200cb", "a\u200eb", "a\u200fb", "a\u061cb", "Zeile 1\nZeile 2"]
+    check("Gegenprobe: Trennstrich, Emoji-Verbinder, Richtungsmarken und Zeilenumbruch bleiben erlaubt",
+          all(rules.pruefe_feldtext("inhalt", t) is None for t in erlaubt))
+
+    # 6. Ein Ticket läuft ab, und niemand öffnet /live: der Agent liest trotzdem „abgelaufen“
+    g = neues_gate()
+    _, p = vorschlag(g, "e1")
+    _, d = entscheide(g, p["proposal_id"])
+    bis = int(d["ticket"]["ticket_expires_at"])
+    status = [(lese_proposal_status(g, p["proposal_id"], jetzt_ts=t) or {})["status"] for t in (bis, bis + 1)]
+    check("Abgelaufenes Ticket: die Status-Abfrage meldet EXPIRED, in der letzten Sekunde noch APPROVED", status == ["APPROVED", "EXPIRED"], str(status))
+    antworten = [vorschlag(g, "e1", ts=t)[1]["outcome"] for t in (bis, bis + 1)]
+    check("Abgelaufenes Ticket: dieselbe Anfrage noch einmal meldet dasselbe", antworten == ["APPROVED", "EXPIRED"], str(antworten))
+
+    # 7. Derselbe Vorschlag kommt über den Proxy zweimal: eine Karte. Hat sich etwas geändert, gibt es eine neue
+    g = neues_gate()
+    server = erstelle_server(g, port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    proxy = GateClient(f"http://127.0.0.1:{server.server_address[1]}", AGENT)
+
+    def ueber_proxy(budget: int = 120, **mehr: object) -> dict:
+        return propose_action(proxy, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget",
+                                      "args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": budget}, **mehr})["structuredContent"]
+    a, b = ueber_proxy(), ueber_proxy()
+    check("Zweimal dasselbe über den Proxy: eine Karte, der Agent bekommt dieselbe Kennung und erfährt es",
+          a["proposal_id"] == b["proposal_id"] and (a["dedupliziert"], b["dedupliziert"]) == (False, True) and "keine zweite Karte" in b["hinweis"]
+          and len(liste_offene_proposals(g)) == 1, f"{a['proposal_id']} {b['proposal_id']}")
+    andere = [ueber_proxy(121), ueber_proxy(begruendung="Mehr Buchungen im Winter"), ueber_proxy(risiko_faktoren={"unumkehrbar": True}),
+              ueber_proxy(idempotency_key="mit-absicht")]
+    check("Gegenprobe: anderer Betrag, anderer Text, höheres Risiko oder ein eigener Schlüssel ergeben eine eigene Karte",
+          len({x["proposal_id"] for x in [a, *andere]}) == 5, str([x["proposal_id"] for x in andere]))
+    felder = {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 130}
+    aussage = {"aussage": "gibt_es", "quelle": "google_ads", "kennung": "skiurlaub-tirol"}
+    risiko = {"unumkehrbar": True, "fehler": True}
+    gedreht = [ueber_proxy(args=f, behauptungen=[b], risiko_faktoren=r) for f, b, r in (
+        (felder, aussage, risiko), *[tuple(dict(reversed(d.items())) if k == n else d for k, d in enumerate((felder, aussage, risiko))) for n in range(3)])]
+    check("Dieselben Felder in anderer Reihenfolge sind derselbe Vorschlag: Werte, Aussagen und Risiko",
+          len({x.get("proposal_id", str(x)) for x in gedreht}) == 1 and "proposal_id" in gedreht[0], str([x.get("proposal_id", x) for x in gedreht]))
+
+    def pause() -> str:
+        return propose_action(proxy, {"mandant_id": MANDANT, "tool_name": "google_ads.pause_campaign", "args": {"campaign_id": "skiurlaub-tirol"}})["structuredContent"]["proposal_id"]
+    p1, p2 = pause(), pause()
+    g.simuliere_externe_aenderung(MANDANT, "skiurlaub-tirol", 90)
+    p3 = pause()
+    check("Gegenprobe: hat sich das Ziel geändert, ist es eine neue Karte, denn die alte lässt sich nicht mehr freigeben", p1 == p2 != p3, f"{p1} {p2} {p3}")
+    with ThreadPoolExecutor(8) as pool:
+        ids = {x["proposal_id"] for x in pool.map(lambda _: ueber_proxy(130), range(8))}
+    check("Acht gleiche Anfragen zur selben Zeit: eine Karte", len(ids) == 1, str(ids))
+    server.shutdown()
+    server.server_close()
+
+    # 8. Das Schreiben dauert länger, als der Worker wartet: dann heißt es „offen“ und nicht „nicht ausgeführt“
+    g = neues_gate()
+    server = erstelle_server(g, port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    server.handle_error = lambda *_: None  # der Worker legt hier mit Absicht vorher auf
+    echt, weiter = g._schreibe_simuliertes_ziel, threading.Event()
+
+    def langsam(**k: object) -> dict:
+        weiter.wait(10)
+        return echt(**k)
+    g.ziel_schreiben = langsam
+    lange, gate_server.WORKER_WARTEN_SEK = getattr(gate_server, "WORKER_WARTEN_SEK", 15.0), 0.5
+    _, p = vorschlag(g, "f1", 100, ts=int(time.time()))
+    klick = {"proposal_id": p["proposal_id"], "decision": "approve", "notiz": "Budget geprüft", "display_hash": g.anzeige_hash(p["proposal_id"])}
+    code, r = ruf(server.server_address[1], "/v1/live/decide", klick)
+    check("Worker wartet nicht mehr, das Gate schreibt noch: „Ausgang offen“ und kein Angebot zum Wiederholen",
+          code == 504 and r["ausfuehrung"]["error"] == "outcome_unknown" and "erneut_moeglich" not in r["ausfuehrung"], f"{code} {r['ausfuehrung']}")
+    weiter.set()
+    ende = time.time() + 10
+    while (lese_proposal_status(g, p["proposal_id"]) or {})["status"] != "EXECUTED" and time.time() < ende:
+        time.sleep(0.05)
+    weiter.clear()
+    jetzt = int(time.time())
+    _, p2 = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": "f2", "idempotency_key": "f2",
+                                        "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 90}}, jetzt_ts=jetzt)
+    g.entscheide_proposal(REVIEWER, p2["proposal_id"], {"decision": "approve", "notiz": "Budget geprüft", "display_hash": g.anzeige_hash(p2["proposal_id"])}, jetzt_ts=jetzt)
+    code, r = ruf(server.server_address[1], "/v1/live/retry", {"proposal_id": p2["proposal_id"]})
+    check("Dasselbe beim zweiten Anlauf", code == 504 and r["ausfuehrung"]["error"] == "outcome_unknown", f"{code} {r['ausfuehrung']}")
+    weiter.set()
+    gate_server.WORKER_WARTEN_SEK = lange
+    gelesen = {}
+    for stand in ("EXPIRED", "FAILED_DEFINITE", "RECONCILED_NOT_EXECUTED", "RECONCILED_OK", "OUTCOME_UNKNOWN", "ESCALATED_MANUAL"):
+        with g._connect() as conn:
+            conn.execute("UPDATE proposals SET status = ? WHERE proposal_id = ?", (stand, p2["proposal_id"]))
+        c, r = gate_server.lies_nach_worker_fehler(g, p2["proposal_id"], 502, {"error": "worker_failed", "grund": "Zeit um"})
+        gelesen[stand] = (c, r.get("error"))
+    check("Steht der Vorgang schon fest, heißt es auch so: abgelaufen und abgelehnt sind nicht „offen“, gefunden ist ausgeführt",
+          gelesen == {"EXPIRED": (409, "nicht_ausgefuehrt"), "FAILED_DEFINITE": (409, "nicht_ausgefuehrt"), "RECONCILED_NOT_EXECUTED": (409, "nicht_ausgefuehrt"),
+                      "RECONCILED_OK": (200, None), "OUTCOME_UNKNOWN": (504, "outcome_unknown"), "ESCALATED_MANUAL": (504, "outcome_unknown")}, str(gelesen))
+    check("Der Worker wartet länger als alle fünf Wartezeiten der Datenbank zusammen", lange > 5 * 10.0, str(lange))
+    server.shutdown()
+    server.server_close()
+
+    # 9. Eine neue Regel-Version ändert jeden Inhalts-Hash. Ein altes Nein gilt nach dem Neustart trotzdem weiter
+    ordner = Path(tempfile.mkdtemp(prefix="offene-punkte-version-"))
+    g = neues_gate(ordner)
+    _, p = vorschlag(g, "g1", 130)
+    entscheide(g, p["proposal_id"], "reject")
+    inhalt = (MANDANT, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 130})
+    alt, fest = rules.erzeuge_sperr_hash(*inhalt), handoff.erzeuge_payload_hash.__defaults__
+    handoff.erzeuge_payload_hash.__defaults__ = ("v4",)
+    try:
+        g = neues_gate(ordner)
+        anders = rules.erzeuge_sperr_hash(*inhalt) != alt
+        code, r = vorschlag(g, "g2", 130)
+        code_neu, _ = vorschlag(g, "g3", 131)
+    finally:
+        handoff.erzeuge_payload_hash.__defaults__ = fest
+    check("Neue Regel-Version: der abgelehnte Inhalt bleibt gesperrt, ein anderer Betrag geht", anders and (code, code_neu) == (403, 202), f"{anders} {code} {code_neu} {r}")
+
+    # 10. Das Ziel ändert sich, während die Karte wartet: Karte und Agent erfahren es, nicht erst der Klick
+    g = neues_gate()
+    _, p = vorschlag(g, "h1", 120)
+    _, q = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "cms.publish_page", "vorschlag_id": "h2", "idempotency_key": "h2",
+                                       "args": {"slug": "winter", "titel": "Winter", "inhalt": "Text"}}, jetzt_ts=T0)
+
+    def veraltet(pid: str) -> list[object]:
+        karte = next(k for k in liste_offene_proposals(g, jetzt_ts=T0) if k["proposal_id"] == pid)
+        return [karte.get("veraltet", "fehlt"), (lese_proposal_status(g, pid, jetzt_ts=T0) or {}).get("veraltet", "fehlt")]
+    vorher, stand = veraltet(p["proposal_id"]), g.lese_ziel_zustand(MANDANT, "skiurlaub-tirol")["daily_budget_eur"]
+    g.simuliere_externe_aenderung(MANDANT, "skiurlaub-tirol", 90)
+    nachher, code = veraltet(p["proposal_id"]), entscheide(g, p["proposal_id"])[0]
+    check("Ziel geändert: die Karte und der Agent lesen, dass der Vorschlag veraltet ist, und der Klick ergibt 409",
+          vorher == [None, None] and code == 409 and all(isinstance(v, str) and "geändert" in v for v in nachher), f"{stand} {vorher} {nachher} {code}")
+    check("Gegenprobe: eine Karte ohne Kampagne bleibt gültig", veraltet(q["proposal_id"]) == [None, None], str(veraltet(q["proposal_id"])))
+
+    # 11. Ein Feld, das das Gate beim Entscheiden nicht kennt, fällt nicht still weg
+    g = neues_gate()
+    _, p = vorschlag(g, "i1")
+    pid = p["proposal_id"]
+    schlecht = [entscheide(g, pid, **mehr)[0] for mehr in ({"auflage": "nur bis 18 Uhr"}, {"Notiz": "x"}, {"edited_args": {"daily_budget_eur": 90}})]
+    schlecht.append(entscheide(g, pid, "reject", edited_args={"daily_budget_eur": 90})[0])
+    offen = (lese_proposal_status(g, pid, jetzt_ts=T0) or {})["status"]
+    check("Unbekanntes Feld oder ein geänderter Wert ohne „edit“: 400, nichts ist entschieden, das Protokoll nennt es",
+          schlecht == [400] * 4 and offen == "PENDING_APPROVAL" and events(g).count("decision.rejected_bad_request") == 4, f"{schlecht} {offen}")
+    code, _ = entscheide(g, pid, "edit", edited_args={"daily_budget_eur": 90}, ticket_ttl_seconds=600, reichweite="inhalt")
+    check("Gegenprobe: alle erlaubten Felder zusammen gehen", code == 200, str(code))
+
+    # 12. Ohne Klick liefen mehr Fälle durch, als /live zuerst zeigt: auch der älteste lässt sich ansehen und melden
+    g = neues_gate()
+    vorschlag(g, "j1")
+    with g._connect() as conn:
+        spalten = [r[1] for r in conn.execute("PRAGMA table_info(proposals)")]
+        zeile = dict(conn.execute("SELECT * FROM proposals").fetchone())
+        for i in range(52):
+            neue = {**zeile, "proposal_id": f"prop-ohne-{i:02}", "idempotency_key": f"ohne-{i}", "vorschlag_id": f"ohne-{i}", "status": "AUTO_APPROVED", "created_at": T0 + i}
+            conn.execute(f"INSERT INTO proposals ({', '.join(spalten)}) VALUES ({', '.join('?' * len(spalten))})", [neue[s] for s in spalten])
+    server = erstelle_server(g, port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def uebersicht(frage: str) -> tuple[int, list[str]]:
+        code, r = ruf(server.server_address[1], "/v1/live/overview" + frage)
+        return code, [f["proposal_id"] for f in (r.get("ohne_klick") or {"faelle": []})["faelle"]]
+    erste, alle = uebersicht("")[1], uebersicht("?ohne_klick=100")[1]
+    check("52 Fälle ohne Klick: zuerst die 50 neuesten, auf Wunsch auch die ältesten",
+          len(erste) == 50 and len(alle) == 52 and alle[:50] == erste and alle[-1] == "prop-ohne-00", f"{len(erste)} {len(alle)}")
+    codes = [uebersicht(f"?ohne_klick={w}")[0] for w in ("0", "-1", "abc", "1e9", "99999999999999999999", "%D9%A3")]
+    check("Keine brauchbare Zahl: 400 statt Absturz", codes == [400] * 6, str(codes))
+    server.shutdown()
+    server.server_close()
+
+    # 13. Der Proxy wartet nicht mehr, das Gate legt die Karte trotzdem an: der Agent darf nicht „nichts eingereicht“ lesen
+    g = neues_gate()
+    server = erstelle_server(g, port=0)
+    server.handle_error = lambda *_: None  # der Proxy legt hier mit Absicht vorher auf
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    proxy = GateClient(f"http://127.0.0.1:{server.server_address[1]}", AGENT)
+    anlegen = g.erstelle_proposal
+
+    def spaet_antworten(*a: object, **k: object) -> tuple[int, dict]:
+        antwort = anlegen(*a, **k)
+        time.sleep(1.5)
+        return antwort
+    g.erstelle_proposal = spaet_antworten
+    lange, mcp_gate_proxy.HTTP_TIMEOUT_SEKUNDEN = mcp_gate_proxy.HTTP_TIMEOUT_SEKUNDEN, 0.5
+    offen = ueber_proxy()
+    mcp_gate_proxy.HTTP_TIMEOUT_SEKUNDEN, g.erstelle_proposal = lange, anlegen
+    check("Zeit um, aber die Karte liegt da: der Proxy sagt „offen“, und dasselbe noch einmal ergibt keine zweite Karte",
+          offen["error"] == "gate_antwortet_nicht" and "nichts eingereicht" not in offen["grund"] and ueber_proxy()["dedupliziert"] is True
+          and len(liste_offene_proposals(g)) == 1, str(offen))
+    server.shutdown()
+    server.server_close()
+    weg = ueber_proxy()
+    check("Gegenprobe: läuft das Gate gar nicht, heißt es weiter „nichts eingereicht“", weg["error"] == "gate_unreachable" and "nichts eingereicht" in weg["grund"], str(weg))
+
+    bestanden = sum(1 for _, ok in ergebnisse if ok)
+    print(f"\nErgebnis (Offene Punkte): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")
+    return 0 if bestanden == len(ergebnisse) == ERWARTETE_ANZAHL else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
