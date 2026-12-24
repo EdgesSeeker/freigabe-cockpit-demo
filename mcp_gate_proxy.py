@@ -44,7 +44,7 @@ SERVER_VERSION = "0.1.0"
 STANDARD_GATE_URL = "http://127.0.0.1:8787"
 # Muss dem Demo-Agent-Token in gate_core.py entsprechen (test_mcp_proxy.py prueft das).
 DEMO_AGENT_TOKEN = "demo-agent-readonly-token-01"
-HTTP_TIMEOUT_SEKUNDEN = 5.0
+HTTP_TIMEOUT_SEKUNDEN = 15.0  # über dem Zeitlimit in fliesstext_pruefer.py, sonst bricht der Agent vor dem Gate ab
 
 UNTERSTUETZTE_PROTOKOLLE = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 STANDARD_PROTOKOLL = "2025-06-18"
@@ -59,6 +59,8 @@ ERLAUBTE_PROPOSAL_FELDER = (
     "idempotency_key",
     "risiko_faktoren",
     "proposal_ttl_seconds",
+    "behauptungen",
+    "begruendung",
 )
 
 # JSON-RPC-Fehlercodes
@@ -106,7 +108,7 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "idempotency_key": {
                     "type": "string",
-                    "description": "Optional. Gleicher Schlüssel = gleicher Vorschlag (Schutz gegen Doppel-Einreichung).",
+                    "description": "Optional. Gleicher Schlüssel = gleicher Vorschlag. Ohne Schlüssel erkennt das Gate selbst, wenn genau dieselbe Karte schon wartet.",
                 },
                 "risiko_faktoren": {
                     "type": "object",
@@ -117,6 +119,30 @@ TOOLS: list[dict[str, Any]] = [
                     "minimum": 60,
                     "maximum": 86400,
                     "description": "Optional. Wie lange der Vorschlag auf Freigabe wartet (Standard 3600 Sekunden).",
+                },
+                "begruendung": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "Optional. Warum, in eigenen Worten. Steht als Zitat auf der Karte. Widerspricht eine Aussage darin dem Zielsystem, wird der Vorschlag abgewiesen.",
+                },
+                "behauptungen": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "description": (
+                        "Optional. Worauf sich der Vorschlag stützt. Das Gate liest Aussagen mit quelle 'google_ads' selbst nach. "
+                        "Stimmt eine nicht, wird der Vorschlag abgewiesen. Andere Quellen stehen als nicht geprüft auf der Karte."
+                    ),
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "aussage": {"type": "string", "enum": ["gibt_es", "gibt_es_nicht", "budget_ist"]},
+                            "quelle": {"type": "string", "description": "Wo es steht, z. B. 'google_ads' oder 'cms'."},
+                            "kennung": {"type": "string", "description": "Worum es geht, bei google_ads die campaign_id."},
+                            "wert": {"type": "integer", "description": "Nur bei budget_ist: das Tagesbudget in EUR."},
+                        },
+                        "required": ["aussage", "quelle", "kennung"],
+                        "additionalProperties": False,
+                    },
                 },
             },
             "required": ["mandant_id", "tool_name", "args"],
@@ -181,6 +207,16 @@ class GateClient:
             status, body = err.code, err.read()
         except (urllib.error.URLError, ConnectionError, socket.timeout, TimeoutError, OSError) as err:
             log.warning("Gate nicht erreichbar (%s %s): %s", methode, pfad, err)
+            if not isinstance(getattr(err, "reason", err), (ConnectionRefusedError, socket.gaierror)):
+                # Die Anfrage kann angekommen sein. „Nichts eingereicht“ wäre geraten.
+                return 0, {
+                    "error": "gate_antwortet_nicht",
+                    "grund": (
+                        f"Freigabe-Gate auf {self.anzeige} hat nicht rechtzeitig geantwortet. Ob die Anfrage angekommen ist, ist offen. "
+                        "Wiederhole sie unverändert: Ein wartender Vorschlag bekommt keine zweite Karte."
+                    ),
+                    "ausgefuehrt": False,
+                }
             return 0, {
                 "error": "gate_unreachable",
                 "grund": (
@@ -243,7 +279,6 @@ def propose_action(gate: GateClient, argumente: dict[str, Any]) -> dict[str, Any
 
     body = {k: argumente[k] for k in ERLAUBTE_PROPOSAL_FELDER if k in argumente}
     body.setdefault("vorschlag_id", f"mcp-{uuid.uuid4().hex[:12]}")
-    body.setdefault("idempotency_key", f"mcp-idem-{uuid.uuid4().hex[:16]}")
 
     status, antwort = gate.anfrage("POST", "/v1/proposals", body)
     ergebnis = {"http_status": status, **_ohne_tickets(antwort)}
@@ -253,6 +288,8 @@ def propose_action(gate: GateClient, argumente: dict[str, Any]) -> dict[str, Any
             "Vorschlag liegt beim Menschen zur Freigabe. Nichts wurde ausgeführt. "
             "Nenne dem Nutzer die proposal_id und frage den Stand später mit check_proposal_status ab."
         )
+        if antwort.get("dedupliziert"):
+            ergebnis["hinweis"] = "Genau dieser Vorschlag liegt schon beim Menschen, es gibt keine zweite Karte. " + ergebnis["hinweis"]
     elif status == 200 and outcome == "AUTO_APPROVED":
         ergebnis["hinweis"] = "Routine-Aktion (Stufe 1) automatisch freigegeben, aber noch nicht ausgeführt."
     elif status == 0:

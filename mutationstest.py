@@ -1,6 +1,6 @@
 """Mutationstest: Schutzregeln absichtlich kaputt machen und prüfen, ob ein Test anschlägt.
 
-Aufruf: python mutationstest.py  (schreibt data/mutationstest.json und data/mutationstest-data.js)
+Aufruf: python mutationstest.py  (schreibt data/mutationstest-data.js)
 Nach dem Vorbild eines früheren Mutationstests, an den heutigen Code angepasst
 und um die Peec-Schutzregeln erweitert. Je Mutation eine frische Kopie des Repos, alle Testreihen je als eigener Prozess.
 Eine Mutation gilt als erkannt, wenn mindestens eine Reihe mit Exit-Code ungleich 0 endet.
@@ -10,7 +10,6 @@ Exit 0, wenn das Original grün ist und jede Mutation genau eine Fundstelle hatt
 from __future__ import annotations
 
 import datetime as dt
-import json
 import shutil
 import subprocess
 import sys
@@ -18,8 +17,10 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import daten
+
 HIER = Path(__file__).resolve().parent
-REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_luecken.py", "test_pruefer.py", "test_not_aus.py", "test_fremdpruefer.py")
+REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_luecken.py", "test_pruefer.py", "test_not_aus.py", "test_fremdpruefer.py", "test_offene_punkte.py", "test_behauptungen.py", "test_live_knoepfe.py", "test_probelauf.py", "test_eingaenge.py", "test_fliesstext.py", "test_zufall.py")
 
 # (id, was kaputt gemacht wird, Datei, alt, neu). Die Strings müssen genau einmal vorkommen.
 MUTATIONEN: list[tuple[str, str, str, str, str]] = [
@@ -27,7 +28,7 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      "                SET status = 'CONSUMED', consumed_at = ?\n                WHERE proposal_id = ? AND status = 'APPROVED'",
      "                SET status = 'CONSUMED', consumed_at = ?\n                WHERE proposal_id = ?"),
     ("M02", "Einmal-Verbrauch: Prüfung der Zeilenzahl weg", "gate_core.py",
-     "            if cursor.rowcount != 1:\n                conn.execute(\"ROLLBACK\")", "            if False:\n                conn.execute(\"ROLLBACK\")"),
+     "            if cursor.rowcount != 1:\n                freigabe =", "            if False:\n                freigabe ="),
     ("M03", "Agent darf selbst freigeben (Rollentrennung weg)", "gate_core.py",
      "        if rolle != \"reviewer\":", "        if rolle not in (\"reviewer\", \"agent\"):"),
     ("M04", "Reviewer darf Vorschläge anlegen", "gate_core.py",
@@ -35,17 +36,19 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("M05", "Token-Vergleich mit == statt compare_digest", "gate_core.py",
      "        if hmac.compare_digest(token_bytes, self.agent_token.encode(\"utf-8\")):",
      "        if token_bytes == self.agent_token.encode(\"utf-8\"):"),
-    ("M06", "Audit-Kette: prev_hash wird nicht geprüft", "gate_core.py",
+    ("M06", "Audit-Kette: prev_hash wird nicht geprüft", "protokoll.py",
      "        if obj.get(\"prev_hash\") != erwarteter_prev:", "        if False:"),
-    ("M07", "Audit-Kette: Eintrags-Hash wird nicht geprüft", "gate_core.py",
+    ("M07", "Audit-Kette: Eintrags-Hash wird nicht geprüft", "protokoll.py",
      "        if not isinstance(gespeicherter_hash, str) or not hmac.compare_digest(gespeicherter_hash, berechnet):",
      "        if not isinstance(gespeicherter_hash, str):"),
     ("M08", "Idempotenz: anderer Inhalt mit gleichem Schlüssel wird nicht erkannt", "gate_core.py",
-     "                if not hmac.compare_digest(vorhanden_hash, inhalt_hash):", "                if False:"),
+     "if not hmac.compare_digest(vorhanden_hash, inhalt_hash) or", "if"),
     ("M09", "Frist: abgelaufener Vorschlag darf freigegeben werden", "gate_core.py",
      "            if now > int(prop[\"proposal_expires_at\"]) and not ablehnen_nach_frist:", "            if False:"),
     ("M10", "Zielsystem extern geändert wird bei der Freigabe nicht erkannt", "gate_core.py",
      "                if not hmac.compare_digest(aktueller_witness, str(prop[\"state_witness_hash\"])):", "                if False:"),
+    ("M26", "Zielsystem nach der Freigabe geändert wird beim Ausführen nicht erkannt", "handoff.py",
+     "    if not hmac.compare_digest(aktueller_witness.encode(\"utf-8\"), str(ticket[\"state_witness_hash\"]).encode(\"utf-8\")):", "    if False:"),
     ("M11", "Sperre: abgelehnte ID darf wieder vorgelegt werden", "rules.py",
      "    return ziel not in gesperrt\n\n\ndef darf_inhalt", "    return True\n\n\ndef darf_inhalt"),
     ("M12", "Sperre: abgelehnter Inhalt darf wieder vorgelegt werden", "rules.py",
@@ -70,9 +73,9 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      "    if werkzeug is None and False:\n        return _abgelehnt(\"handoff_nur_mensch\","),
     # Sperre gilt beim Freigeben und Ausführen (Funde I3a, I3b, F5)
     ("M15", "Sperre: Freigeben prüft die Sperre nicht (auch nach Edit)", "gate_core.py",
-     '            sperrgrund = self._sperrgrund_in_conn(conn, prop["mandant_id"], prop["vorschlag_id"], final_hash)', "            sperrgrund = None"),
+     '            sperrgrund = self._sperrgrund_in_conn(conn, prop["mandant_id"], prop["vorschlag_id"], final_hash, prop["tool_name"], final_args)', "            sperrgrund = None"),
     ("M16", "Sperre: Ausführen prüft die Sperre nicht (altes Ticket nach Ablehnung)", "gate_core.py",
-     '            sperrgrund = self._sperrgrund_in_conn(conn, mandant_id, str(vorschlag_zeile["vorschlag_id"]) if vorschlag_zeile else "", ausfuehr_hash)',
+     '            sperrgrund = self._sperrgrund_in_conn(conn, mandant_id, str(vorschlag_zeile["vorschlag_id"]), ausfuehr_hash, tool_name, args)',
      "            sperrgrund = None"),
     # Protokoll-Funde (F2, F6, F4)
     ("M17", "Verwerfen über /live wird wieder als system/gate geloggt", "gate_server.py",
@@ -94,7 +97,7 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("M22", "Geschwister sendet trotz unklarem Ausgang (Fund aus modell_gate)", "gate_core.py",
      '            offen = self._offen_gleicher_inhalt(conn, mandant_id, tool_name, ausfuehr_hash, proposal_id)', "            offen = None"),
     ("M23", "Lese-Abgleich erkennt nie, dass nichts angekommen ist", "gate_core.py",
-     '        if tool in ("google_ads.set_budget", "google_ads.pause_campaign") and erzeuge_state_witness(jetzt) == erzeuge_state_witness(vorher):',
+     '        if tool in WERKZEUGE_MIT_ZIEL and erzeuge_state_witness(jetzt) == erzeuge_state_witness(vorher):',
      "        if False:"),
     # Ein Postfach (F20): Peec-Karten in derselben Warteschlange
     ("M24", "Not-Aus hält die Ausführung nicht an", "gate_core.py",
@@ -103,17 +106,18 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("M25", "Not-Aus hält die Freigabe nicht an", "gate_core.py",
      '                return self._not_aus_abweisung("decision.not_aus_aktiv", rolle, akteur_id, {"proposal_id": proposal_id}, now, stand)',
      "                pass"),
+    ("P20", "Peec: ein 401 wird wiederholt", "peec_connector.py", "if err.code in VORUEBERGEHEND else PeecFehler", "if err.code else PeecFehler"),
     ("P08", "Postfach: gesperrte Peec-Karte lässt sich freigeben", "index.html",
      '      if (istPeec && typ !== "abgelehnt" && !peecFreigebbar(karte.peec)) return;', "      if (false) return;"),
     ("P09", "Postfach: Peec-Karten kommen nicht in die Warteschlange", "index.html",
      "...baseData.freigabe_karten, ...peecKarten()]", "...baseData.freigabe_karten]"),
     # Fremdprüfer 21.12.: je neue Regel ein Mutant
-    ("F01", "Anker-Signatur wird nicht geprüft", "gate_core.py",
+    ("F01", "Anker-Signatur wird nicht geprüft", "protokoll.py",
      "        if not anker_echt:\n", "        if False:\n"),
     ("F02", "Begründung ohne Wörter zählt", "rules.py",
      "    if len({z for z in t.casefold() if z.isalpha()}) < 3:", "    if False:"),
     ("F03", "Füllzeichen im Fließtext erlaubt", "rules.py",
-     "+ _TAGS + _VARIATION) | FUELLZEICHEN", "+ _TAGS + _VARIATION)"),
+     "+ _TAGS + _VARIATION + _FORMAT_REST) | FUELLZEICHEN", "+ _TAGS + _VARIATION + _FORMAT_REST)"),
     ("F04", "Notiz steht nicht im Audit-Ereignis der Freigabe", "gate_core.py",
      '                    "notiz": notiz,  # Fremdprüfer', '                    "notiz_x": notiz,  # Fremdprüfer'),
     ("F05", "Kundenbericht wieder umkehrbar", "rules.py",
@@ -126,9 +130,152 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      "PROPOSAL_ID_PATTERN.fullmatch(proposal_id)", "PROPOSAL_ID_PATTERN.match(proposal_id)"),
     ("F09", "Verbotsliste ohne gemeinsame Normalisierung", "peec_regeln.py",
      "    t = sichtbarer_text(t)  # Fremdprüfer", "    t = t  # Fremdprüfer"),
-    ("N01", "Gleich aussehende Buchstaben umgehen die Sperre", "rules.py", ".translate(_DOPPELGAENGER)", ""),
+    ("N01", "Gleich aussehende Buchstaben umgehen die Sperre", "rules.py",
+     "wert.translate(_DOPPELGAENGER)).translate(_DOPPELGAENGER)", "wert)"),
     ("N02", "Not-Aus prüft die Aktion vor dem Token", "gate_server.py",
      "if self._rolle_oder_abweisen(event_prefix=\"not_aus\", pfad=pfad,", "if True or self._rolle_oder_abweisen(event_prefix=\"not_aus\", pfad=pfad,"),
+    # Offene Punkte 23.12.: je Korrektur ein Mutant
+    ("O01", "Agent erfährt nach dem Abgleich nicht, dass ausgeführt wurde", "gate_server.py",
+     'status in ("EXECUTED", "RECONCILED_OK"),', 'status == "EXECUTED",'),
+    ("O02", "Wiederholte Anfrage meldet nach Fristende noch „wartet“", "gate_core.py",
+     '"outcome": anzeige_status(vorhanden["status"], vorhanden["proposal_expires_at"], now, vorhanden["ticket_json"]),', '"outcome": vorhanden["status"],'),
+    ("O03", "Verworfenes Ticket gilt als verbraucht", "gate_core.py",
+     'if freigabe and freigabe["status"] == "EXPIRED":', "if False:"),
+    ("O04", "Allowlist gilt nicht beim Freigeben", "gate_core.py",
+     'if entscheidung != "reject" and not mandant_check["erlaubt"]:', "if False:"),
+    ("O05", "Allowlist gilt nicht beim Ausführen", "gate_core.py",
+     '            if not mandant_check["erlaubt"]:\n                conn.execute("ROLLBACK")', '            if False:\n                conn.execute("ROLLBACK")'),
+    ("O06", "Seltene unsichtbare Zeichen im Fließtext erlaubt", "rules.py",
+     "+ _VARIATION + _FORMAT_REST) | FUELL", "+ _VARIATION) | FUELL"),
+    # Lücken 24.12.: je Regel ein Mutant
+    ("L01", "Falsche Behauptung kommt trotzdem zum Menschen", "gate_core.py",
+     '        falsch = widerlegte(dry_run["pruefstand"])\n', "        falsch = None\n"),
+    ("L02", "Beim Freigeben wird nicht neu nachgelesen", "gate_core.py",
+     '            if falsch:\n                return self._abweisen(\n                    "decision.denied_claim"',
+     '            if False:\n                return self._abweisen(\n                    "decision.denied_claim"'),
+    ("L03", "Aussage ohne Quelle gilt als belegt", "rules.py",
+     '            zeilen.append({"status": "nicht_geprueft", "text": f"Der Agent sagt', '            zeilen.append({"status": "belegt", "text": f"Der Agent sagt'),
+    ("L04", "Prüfstand steckt nicht im display_hash", "rules.py",
+     '"pruefstand": (validate_only or {}).get("pruefstand") or []})', '"pruefstand": []})'),
+    # Fließtext-Prüfer (24.12.)
+    ("K01", "Antwort des Modells in falscher Form gilt als gelesen", "fliesstext_pruefer.py",
+     '    if fehler:\n        raise ModellFehler("form")', "    if fehler:\n        return []"),
+    ("K02", "Tagesbudget mit Quelle cms wird nicht nachgelesen", "fliesstext_pruefer.py",
+     '{**b, "quelle": PRUEFBARE_QUELLE}', "b"),
+    ("K03", "Vom Modell Gelesenes heißt auf der Karte belegt", "rules.py",
+     'zeilen.append({"status": "gelesen", "text": text.replace', 'zeilen.append({"status": "belegt", "text": text.replace'),
+    ("K04", "Aussagen aus dem Fließtext werden beim Klick nicht neu nachgelesen", "gate_core.py",
+     'gespeichert.get("text_behauptungen") or []', "[]"),
+    ("K05", "Die Messung zählt übersehene falsche Aussagen nicht mehr", "pruefsatz/messen.py",
+     'fall["enthaelt_falsches"] and ergebnis == "gelesen"', "False"),
+    ("K06", "Obergrenze an Modell-Aufrufen gilt nicht", "fliesstext_pruefer.py",
+     "len(self._aufrufe) >= self._max or", "False or"),
+    ("K07", "Ein Agent darf alle Modell-Aufrufe verbrauchen", "fliesstext_pruefer.py",
+     "sum(a == agent for _, a in self._aufrufe) >= self._max_je_agent", "False"),
+    ("K08", "Nach dem Modell wird nicht von vorn geprüft", "gate_core.py",
+     "vorschlag_id, now)\n            return self.erstelle_proposal(token, daten, jetzt_ts=jetzt_ts, gelesen=gelesen)", "vorschlag_id, now)"),
+    ("K11", "Kontaktdaten gehen an das Modell", "fliesstext_pruefer.py", "if enthaelt_kontaktdaten(text):", "if False:"),
+    ("K12", "Behauptete Zustimmung ohne Warnung", "rules.py", "if beruft_sich_auf_zustimmung(begruendung):", "if False:"),
+    ("K13", "Der Text des Agenten zählt als Begründung des Menschen", "gate_core.py", "and abgeschrieben(notiz, zitat):", "and False:"),
+    ("S01", "Ein Nein für das ganze Ziel wirkt nicht", "gate_core.py", "return bool(ziel and conn.execute(", "return bool(False and conn.execute("),
+    ("K10", "Ein KI-Aufruf steht nicht im Protokoll", "gate_core.py",
+     'self._merke_ki_aufrufe(gelesen.get("aufrufe") or [], ', "self._merke_ki_aufrufe([], "),
+    ("K09", "Andere Begründung unter demselben Schlüssel fällt still weg", "gate_core.py",
+     "gleicher_text = alte_begruendung == begruendung", "gleicher_text = True"),
+    ("L05", "/live verschweigt unklare Ausgänge", "gate_server.py",
+     '"unklar": liste_unklare_ausgaenge(gate),', '"unklar": [],'),
+    ("L06", "/live zeigt den Not-Aus nicht", "gate_server.py",
+     '"not_aus": gate.not_aus_status(),', '"not_aus": {"aktiv": False},'),
+    ("L07", "Stufe 1 gilt ohne Probelauf", "gate_core.py",
+     'if risiko["stufe"] == 1 and not self._stufe1_gilt(mandant_id, akteur_id, tool_name, now, args):', "if False:"),
+    ("L13", "Pfade dürfen mehrere Schreibweisen haben", "rules.py",
+     "(pruefe_pfad(wert) if feld in PFAD_FELDER else None)", "None"),
+    ("L14", "Groß geschriebene Seite gilt als neu", "rules.py",
+     "v.lower() if k in PFAD_FELDER and isinstance(v, str) else v", "v"),
+    ("L15", "Abgelehnte Seite mit neuem Text läuft auf Stufe 1 durch", "gate_core.py",
+     'return bool(stand["frei"]) and not abgelehnt and', 'return bool(stand["frei"]) and'),
+    ("L17", "Agent schreibt eigene Sätze in die Zeile „Geprüft“", "rules.py",
+     "if not EINFACHER_NAME.fullmatch(wert) or len(wert) > 100:", "if False:"),
+    ("L18", "Ungewöhnliche Zeichen im Seitennamen laufen auf Stufe 1 durch", "gate_core.py",
+     'and bool(EINFACHER_NAME.fullmatch(name))', "and True"),
+    ("L16", "Vertippte Risikofelder fallen still weg", "gate_core.py",
+     "form_fehler = form_fehler or pruefe_risikofaktoren_form(risiko_faktoren)", "form_fehler = form_fehler or None"),
+    ("L08", "Einschalten geht ohne 20 fehlerfreie Fälle", "gate_core.py",
+     '(stand["reif"] and not not_aus["aktiv"]) if ein', '(not not_aus["aktiv"]) if ein'),
+    ("L09", "Eine Abweichung stellt Stufe 1 nicht zurück", "gate_core.py",
+     "aktiv = eingeschaltet and set(abweichungen) <= bekannt", "aktiv = eingeschaltet"),
+    ("L10", "Derselbe Inhalt zählt mehrfach", "gate_core.py",
+     "                if inhalt in gesehen:\n", "                if False:\n"),
+    ("L19", "Ein als falsch gemeldeter Fall zählt nicht als Abweichung", "gate_core.py",
+     "AND p.tool_name = ? ORDER BY a.decided_at DESC", "AND p.tool_name = ? AND a.entscheidung != 'war_falsch' ORDER BY a.decided_at DESC"),
+    ("L11", "Not-Aus hält Stufe 1 nicht an", "gate_core.py",
+     '"frei": aktiv and not self._not_aus_in_conn(conn)["aktiv"]', '"frei": aktiv'),
+    ("L12", "Stufe 1 wird beim Schreiben nicht neu geprüft", "gate_core.py",
+     'if outcome == "AUTO_APPROVED" and not self._stufe1_stand(', "if False and not self._stufe1_stand("),
+    # Dritter Fremdbericht 24.12.: R08 und R09 hatten überlebt, dazu je neue Regel ein Mutant
+    ("R08", "„Gibt es nicht“ vergleicht nur den genauen Namen", "rules.py",
+     'sperr_form(b["kennung"]) not in {sperr_form(k) for k in kampagnen}', 'b["kennung"] not in kampagnen'),
+    ("R09", "Abweichung hinter den 20 jüngsten Fällen zählt nicht", "gate_core.py",
+     "for b in befunde]\n", "for b in befunde if gesamt < PROBELAUF_FAELLE]\n"),
+    ("R10", "Ein bekannter Vorgang darf nach dem Einschalten beliebig schlechter werden", "gate_core.py",
+     "[f\"{r['proposal_id']}:{b}\" for b in befunde]", "[r['proposal_id'] for b in befunde]"),
+    ("R11", "Änderung durch den Menschen zählt nicht als Abweichung", "gate_core.py",
+     'befunde = [r["entscheidung"]] if r["entscheidung"] != "freigegeben" else []', "befunde = []"),
+    ("R12", "Anderer Strich gilt als neuer Text", "rules.py",
+     '"-" if z in _STRICHE or unicodedata.category(z) == "Pd" else z\n', "z\n"),
+    ("R13", "Alte Ablehnungen verfallen, wenn sich die Vergleichsform ändert", "gate_core.py",
+     "p.proposal_id WHERE p.status = 'REJECTED'\").fetchall():", "p.proposal_id WHERE 0\").fetchall():"),
+    ("R14", "Fremde Buchstaben im Seitennamen laufen auf Stufe 1 durch", "gate_core.py",
+     'name = next((str(args[f]).lower() for f in PFAD_FELDER if f in args), "")', 'name = ziel or ""'),
+    ("R15", "Beim Ausführen wird nicht neu nachgelesen", "gate_core.py",
+     "            falsch = self._falsche_aussage(conn, vorschlag_zeile)\n", "            falsch = None\n"),
+    ("R27", "Ticket ohne Vorschlag in der Datenbank wird nicht abgewiesen", "gate_core.py",
+     "            if vorschlag_zeile is None:", "            if False:"),
+    ("R16", "Großschrift meint einen anderen Bereich", "gate_core.py",
+     'return str(daten.get("mandant_id", "")).strip().lower(), str(daten.get("tool_name", "")).strip().lower()',
+     'return str(daten.get("mandant_id", "")).strip(), str(daten.get("tool_name", "")).strip()'),
+    ("R17", "Einschalten geht für entzogene Mandanten", "gate_core.py",
+     'if ein and not mandant_check["erlaubt"]:', "if False:"),
+    ("R18", "Ausschalten mit Vertipper meldet Erfolg", "gate_core.py", 'if ein else stand["seit"] is not None)', "if ein else True)"),
+    ("R19", "Stufe-1-Route nimmt jeden Text als Kennung", "gate_core.py", "        if kennung_fehler:", "        if False:"),
+    ("R20", "Notiz einer Ablehnung wird nicht geprüft", "gate_core.py",
+     'pruefe_feldtext("notiz", notiz) or (pruefe_begruendung(notiz) if war_falsch else None)', "(pruefe_begruendung(notiz) if war_falsch else None)"),
+    ("R21", "Zurückstellen bleibt in der Outbox liegen", "gate_core.py",
+     "        if zurueckgestellt:\n            self._leere_outbox()", "        if False:\n            self._leere_outbox()"),
+    ("R22", "Unsichtbare Zeichen aus Abweisungen stehen roh im Protokoll", "protokoll.py",
+     "sichtbar = zeige_unsichtbares(text)", "sichtbar = text"),
+    ("R23", "Agent liest fremde Vorschläge", "gate_server.py",
+     'nur_agent=akteur[1] if akteur[0] == "agent" else None', "nur_agent=None"),
+    ("R24", "idempotency_key gilt über Agenten hinweg", "gate_core.py", 'return f"{agent_id}\\x1f{idempotency_key}"', "return idempotency_key"),
+    ("R25", "Agent erfährt die Kennung eines fremden Vorgangs", "gate_core.py",
+     '"grund": "Derselbe Inhalt hat ein unklares Ergebnis. Erst nach', '"grund": f"Derselbe Inhalt ({offen}) hat ein unklares Ergebnis. Erst nach'),
+    ("R26", "Parallele Klärung wird ohne Protokoll abgewiesen", "gate_core.py",
+     'return self._abweisen("execute.resolve_not_escalated", 409, akteur[0], akteur[1], {"proposal_id": proposal_id, "grund": grund}, now,\n                                      {"error": "not_escalated", "grund": grund})',
+     'return 409, {"error": "not_escalated", "grund": grund}'),
+    ("W12", "Abgelaufenes Ticket heißt weiter freigegeben", "gate_core.py",
+     'if gespeichert == "APPROVED" and jetzt > int(', 'if False and jetzt > int('),
+    ("W13", "Gleicher Vorschlag ergibt zwei Karten", "gate_core.py",
+     'gleiche_karte_suchen=not eigener_schluessel,', 'gleiche_karte_suchen=False,'),
+    ("W14", "Veraltete Karte gilt als dieselbe", "gate_core.py",
+     '"AND state_witness_hash = ?",\n                    (now, akteur_id, mandant_id, tool_name, json.dumps(args), json.dumps(risiko), json.dumps(dry_run), witness_hash),', '"AND ? != \'\'",\n                    (now, akteur_id, mandant_id, tool_name, json.dumps(args), json.dumps(risiko), json.dumps(dry_run), witness_hash),'),
+    ("W17", "Läuft noch heißt „nicht ausgeführt“", "gate_server.py",
+     'if nachher.get("status") == "APPROVED":', 'if True:'),
+    ("W23", "Neue Regel-Version hebt alte Sperren auf", "gate_core.py",
+     'WHERE p.status = \'REJECTED\'").fetchall():', 'WHERE 0").fetchall():'),
+    ("W30", "Veraltete Karte sieht aus wie eine gültige", "gate_core.py",
+     '            return "Das Ziel hat sich seit dem Vorschlag geändert."\n', '            return None\n'),
+    ("W31", "Unbekanntes Feld beim Entscheiden fällt still weg", "gate_core.py",
+     'if set(daten) - ENTSCHEID_FELDER:', 'if False:'),
+    ("W32", "Geänderter Wert ohne „edit“ fällt still weg", "gate_core.py",
+     'elif "edited_args" in daten and art != "edit":', 'elif False:'),
+    ("W33", "Ältere Fälle ohne Klick bleiben unerreichbar", "gate_server.py",
+     'gate.liste_ohne_klick(int(wunsch)),', 'gate.liste_ohne_klick(),'),
+    ("W34", "Abgelaufenes Ticket gilt nach einem Worker-Fehler als offen", "gate_server.py",
+     'if nachher.get("status") in ("EXPIRED", "FAILED_DEFINITE", "RECONCILED_NOT_EXECUTED"):', 'if False:'),
+    ("W35", "Zeit um heißt beim Proxy „nichts eingereicht“", "mcp_gate_proxy.py",
+     'if not isinstance(getattr(err, "reason", err), (ConnectionRefusedError, socket.gaierror)):', 'if False:'),
+    ("W36", "Andere Feldreihenfolge ergibt eine zweite Karte", "gate_core.py",
+     'args = dict(sorted(args.items()))', 'args = dict(args)'),
 ]
 
 BEGRUENDUNG = {
@@ -167,7 +314,7 @@ def kopie(ziel: Path) -> Path:
 
 
 def main() -> int:
-    # --nur M19,M20: nur diese Mutationen neu laufen lassen und in data/mutationstest.json ersetzen (nach einer Korrektur am Anker)
+    # --nur M19,M20: nur diese Mutationen neu laufen lassen und in data/mutationstest-data.js ersetzen (nach einer Korrektur am Anker)
     nur = next((a.split("=", 1)[1].split(",") for a in sys.argv[1:] if a.startswith("--nur=")), None)
     def pruefe(m: tuple[str, str, str, str, str]) -> dict:
         mid, was, datei, alt, neu = m
@@ -186,7 +333,6 @@ def main() -> int:
         return {
             "id": mid, "was": was, "datei": datei, "status": status,
             "rot_in": [r["reihe"] for r in rot],
-            "reihen": reihen,
             **({"begruendung": BEGRUENDUNG[mid]} if status == "ueberlebt" and mid in BEGRUENDUNG else {}),
         }
 
@@ -199,23 +345,17 @@ def main() -> int:
         with ThreadPoolExecutor(max_workers=3) as pool:  # je Mutation eine eigene Kopie, die Reihen darin nacheinander
             ergebnisse = list(pool.map(pruefe, [m for m in MUTATIONEN if nur is None or m[0] in nur]))
     if nur is not None:
-        alt_daten = json.loads((HIER / "data" / "mutationstest.json").read_text(encoding="utf-8"))
+        alt_daten = daten.lies("mutationstest")
         neu_je_id = {e["id"]: e for e in ergebnisse}
         ergebnisse = [neu_je_id.pop(e["id"], e) for e in alt_daten["mutationen"]] + list(neu_je_id.values())
     erkannt = sum(1 for e in ergebnisse if e["status"] == "erkannt")
-    daten = {
+    daten.schreibe("mutationstest", {
         "zeit": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
         "original": original,
         "erkannt": erkannt,
         "gesamt": len(ergebnisse),
         "mutationen": ergebnisse,
-    }
-    text = json.dumps(daten, ensure_ascii=False, indent=1) + "\n"
-    (HIER / "data" / "mutationstest.json").write_text(text, encoding="utf-8")
-    (HIER / "data" / "mutationstest-data.js").write_text(
-        "// Automatisch erzeugt von mutationstest.py (Fallback für lokales file://-Öffnen)\n" f"window.MUTATIONSTEST = {text.strip()};\n",
-        encoding="utf-8",
-    )
+    }, "mutationstest.py")
     print(f"\nErgebnis (Mutationstest): {erkannt} von {len(ergebnisse)} erkannt.")
     rot = rote_faelle(ergebnisse)
     if rot:

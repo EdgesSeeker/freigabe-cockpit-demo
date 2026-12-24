@@ -32,11 +32,19 @@ LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 PEEC_HOSTS = ("peec.ai",)
 GESAMTFRIST_SEKUNDEN = 60.0
 HTTP_TIMEOUT_SEKUNDEN = 20.0
+# Lesen darf wiederholt werden, es ändert nichts. Das Gate wiederholt beim Schreiben nie (gate_core.py, OUTCOME_UNKNOWN).
+MAX_LESEVERSUCHE = 3
+PAUSE_SEKUNDEN = 0.5  # verdoppelt sich nach jedem Versuch
+VORUEBERGEHEND = {429, 502, 503, 504}
 MAX_ANTWORT_BYTES = 4_000_000
 
 
 class PeecFehler(Exception):
     """Allgemeiner Fehler des Connectors (ohne Token im Text)."""
+
+
+class _PeecVoruebergehend(PeecFehler):
+    """Überlastet oder zu langsam. Ein zweiter Versuch kann helfen, bei 401 oder 404 nicht."""
 
 
 class PeecWerkzeugVerboten(PeecFehler):
@@ -175,22 +183,38 @@ class LiveClient(_Basis):
         return kopf
 
     def _post(self, nachricht: dict[str, Any]) -> dict[str, Any] | None:
+        """Höchstens MAX_LESEVERSUCHE, alle zusammen innerhalb der Gesamtfrist."""
+        ende = time.monotonic() + self._gesamtfrist
+        for versuch in range(1, MAX_LESEVERSUCHE + 1):
+            try:
+                return self._sende(nachricht, ende)
+            except _PeecVoruebergehend:
+                pause = PAUSE_SEKUNDEN * 2 ** (versuch - 1)
+                if versuch == MAX_LESEVERSUCHE or time.monotonic() + pause >= ende:
+                    raise
+                time.sleep(pause)
+        raise AssertionError("unerreichbar")
+
+    def _sende(self, nachricht: dict[str, Any], ende: float) -> dict[str, Any] | None:
         anfrage = urllib.request.Request(
             self.url, data=json.dumps(nachricht).encode("utf-8"), headers=self._kopf(), method="POST"
         )
         try:
-            with self._opener.open(anfrage, timeout=self._timeout) as antwort:
+            with self._opener.open(anfrage, timeout=max(0.01, min(self._timeout, ende - time.monotonic()))) as antwort:
                 sid = antwort.headers.get("Mcp-Session-Id")
                 if sid:
                     self._session_id = sid
                 art = (antwort.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-                roh = self._lese_mit_frist(antwort)
+                roh = self._lese_mit_frist(antwort, ende)
         except PeecFehler:
             raise
         except urllib.error.HTTPError as err:
-            raise PeecFehler(f"Peec-MCP antwortet mit HTTP {err.code}.") from None
+            art_des_fehlers = _PeecVoruebergehend if err.code in VORUEBERGEHEND else PeecFehler
+            raise art_des_fehlers(f"Peec-MCP antwortet mit HTTP {err.code}.") from None
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as err:
-            raise PeecFehler(f"Peec-MCP nicht erreichbar ({type(err).__name__}).") from None
+            zu_langsam = isinstance(err, TimeoutError) or isinstance(getattr(err, "reason", None), TimeoutError)
+            art_des_fehlers = _PeecVoruebergehend if zu_langsam else PeecFehler
+            raise art_des_fehlers(f"Peec-MCP nicht erreichbar ({type(err).__name__}).") from None
         if len(roh) > MAX_ANTWORT_BYTES:
             raise PeecFehler("Antwort des Peec-MCP ist zu groß.")
         if "id" not in nachricht or not roh.strip():
@@ -204,9 +228,8 @@ class LiveClient(_Basis):
             raise PeecFehler("Antwort des Peec-MCP ist kein JSON.") from None
         return daten if isinstance(daten, dict) else None
 
-    def _lese_mit_frist(self, antwort: Any) -> bytes:
+    def _lese_mit_frist(self, antwort: Any, ende: float) -> bytes:
         """Liest in Stücken und bricht nach einer Gesamtfrist ab, auch wenn der Server Byte für Byte tröpfelt (K1)."""
-        ende = time.monotonic() + self._gesamtfrist
         teile: list[bytes] = []
         groesse = 0
         while True:

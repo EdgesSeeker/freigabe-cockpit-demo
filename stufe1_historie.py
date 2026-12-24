@@ -1,6 +1,6 @@
 """Vertrauenszahl je Stufe-1-Regel: wie oft lief sie schon, wie oft ohne Fehler, und wo gab es Fehler.
 
-Aufruf: python stufe1_historie.py  (schreibt data/stufe1-historie.json und data/stufe1-historie-data.js)
+Aufruf: python stufe1_historie.py  (schreibt data/stufe1-historie-data.js)
 
 - Die Zahl im Sammelbericht kommt nur aus berechne_vertrauen() über die einzelnen Läufe in der Datei.
   Kein Satz in der Oberfläche enthält eine fest eingetippte Zahl.
@@ -11,10 +11,11 @@ Aufruf: python stufe1_historie.py  (schreibt data/stufe1-historie.json und data/
 from __future__ import annotations
 
 import datetime as dt
-import json
 import sys
 from pathlib import Path
 from typing import Any
+
+import daten
 
 HIER = Path(__file__).resolve().parent
 ZEITRAUM_ENDE = dt.date(2026, 12, 15)
@@ -77,20 +78,15 @@ def berechne_vertrauen(laeufe: list[dict[str, Any]]) -> dict[str, dict[str, Any]
 
 def main() -> int:
     laeufe = erzeuge_demo_laeufe()
-    daten = {
+    historie = {
         "hinweis": "Erfundene Demo-Historie der Stufe-1-Regeln. Für die echte Peec-Messung gibt es hier keinen Lauf.",
         "demo": True,
         "zeitraum": {"bis": ZEITRAUM_ENDE.isoformat(), "tage": ZEITRAUM_TAGE},
         "laeufe": laeufe,
         "je_regel": berechne_vertrauen(laeufe),
     }
-    text = json.dumps(daten, ensure_ascii=False, indent=1) + "\n"
-    (HIER / "data" / "stufe1-historie.json").write_text(text, encoding="utf-8")
-    (HIER / "data" / "stufe1-historie-data.js").write_text(
-        "// Automatisch erzeugt von stufe1_historie.py (Fallback für lokales file://-Öffnen)\n" f"window.STUFE1_HISTORIE = {text.strip()};\n",
-        encoding="utf-8",
-    )
-    for regel_id, r in daten["je_regel"].items():
+    daten.schreibe("stufe1-historie", historie, "stufe1_historie.py")
+    for regel_id, r in historie["je_regel"].items():
         print(f"{regel_id:28} {r['ohne_fehler']} von {r['laeufe']} ohne Fehler")
     return 0
 

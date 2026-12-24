@@ -1,5 +1,5 @@
 """
-Erzeugt data/cockpit.json und data/cockpit-data.js für die Demo-Website.
+Erzeugt data/cockpit-data.js für die Demo-Website.
 
 Architektur:
 Keine Live-KI und kein API-Schlüssel im Browser. Dieses Skript führt die
@@ -7,9 +7,8 @@ reinen Regeln aus rules.py einmalig aus und schreibt das Ergebnis als statisches
 Alle Mandanten, Pakete, Zahlen und Berichte sind vollständig erfunden.
 """
 
-from pathlib import Path
-import json
 
+import daten
 from rules import (
     berechne_agenten_score,
     berechne_cockpit_kpis,
@@ -1151,24 +1150,14 @@ def baue_demo_daten() -> dict:
 
 
 def main() -> None:
-    basis = Path(__file__).parent
-    ausgabe_pfad = basis / "data" / "cockpit.json"
-    fallback_js = basis / "data" / "cockpit-data.js"
-    ausgabe_pfad.parent.mkdir(parents=True, exist_ok=True)
-    daten = baue_demo_daten()
-    json_text = json.dumps(daten, ensure_ascii=False, indent=2) + "\n"
-    ausgabe_pfad.write_text(json_text, encoding="utf-8")
-    fallback_js.write_text(
-        "// Automatisch erzeugt von generate_data.py (Fallback für lokales file://-Öffnen)\n"
-        f"window.COCKPIT_DATA = {json_text.strip()};\n",
-        encoding="utf-8",
-    )
+    demo = baue_demo_daten()
+    ziel = daten.schreibe("cockpit", demo, "generate_data.py")
     print(
-        f"OK: {ausgabe_pfad} + cockpit-data.js geschrieben "
-        f"({len(daten['freigabe_karten'])} Freigabe-Karten, "
-        f"{len(daten['faellige_nachpruefungen'])} Nachprüfung fällig, "
-        f"{len(daten['wochen_sammelbericht'])} Sammelbericht-Einträge, "
-        f"{daten['meta']['geblockte_wiederholungen']} geblockte Wiederholung)."
+        f"OK: {ziel} geschrieben "
+        f"({len(demo['freigabe_karten'])} Freigabe-Karten, "
+        f"{len(demo['faellige_nachpruefungen'])} Nachprüfung fällig, "
+        f"{len(demo['wochen_sammelbericht'])} Sammelbericht-Einträge, "
+        f"{demo['meta']['geblockte_wiederholungen']} geblockte Wiederholung)."
     )
 
 

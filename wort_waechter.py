@@ -2,7 +2,7 @@
 
 Die Wörter "automatisch", "dauerhaft", "jede", "gemessen", "versiegelt", "heute" und "echt" stimmen fast nur dort,
 wo es um das Gate oder die echte Peec-Messung geht. Auf der statischen Seite beschreiben sie oft nur, was das Gate täte.
-Der Wächter listet jede Fundstelle in index.html und generate_data.py (Texte, die die Seite zeigt) und prüft sie gegen
+Der Wächter listet jede Fundstelle in index.html, generate_data.py und gate_server.py (Texte, die die Seite zeigt) und prüft sie gegen
 eine kurze Erlaubt-Liste. Jede Zeile der Liste nennt einen Grund. Eine neue Fundstelle ohne Eintrag ist rot.
 
 Bezeichner (heute_zuerst, renderHeuteZuerst), CSS und Kommentare zählen nicht.
@@ -15,7 +15,7 @@ import re
 import sys
 
 HIER = pathlib.Path(__file__).resolve().parent
-DATEIEN = ("index.html", "generate_data.py")
+DATEIEN = ("index.html", "generate_data.py", "gate_server.py")  # seit 24.12. auch /live
 WOERTER = re.compile(r"(?<![\w-])(automatisch\w*|dauerhaft\w*|jede[rsmn]?|gemessen\w*|versiegelt\w*|heute\w*|echt\w*)(?![\w-])", re.I)
 
 # (Ausschnitt der Zeile, Grund). Der Ausschnitt muss in der Zeile stehen, in der das Wort vorkommt.
@@ -64,7 +64,6 @@ ERLAUBT: list[tuple[str, str]] = [
     ("wird automatisch eine Stufe-2-Warnkarte", "erfundene Demo-Geschichte eines Stufe-1-Laufs"),
     ("wurde automatisch als Stufe-2-Karte", "erfundene Demo-Geschichte eines Stufe-1-Laufs"),
     ("49 automatische Prüffälle in eval_check.py", "eval_check.py läuft wirklich automatisch"),
-    ("// Automatisch erzeugt von generate_data.py", "Dateikopf der erzeugten Datei"),
     # jede: Regel mit Test oder Methode
     ("Jede Zahl mit Nenner", "Regel, test_peec prüft Nenner"),
     ("Jede Zeile baut einen Fehler", "mutationstest.py, je Mutation eine Kopie"),
@@ -74,6 +73,10 @@ ERLAUBT: list[tuple[str, str]] = [
     ("Jeder Kommentar einzeln umkehrbar", "erfundener Stufe-1-Lauf eines Demo-Mandanten"),
     ("vergleicht jedes JSON-LD-Feld", "erfundener Demo-Lauf"),
     ("Im echten Gate ist es versiegelt und gilt 5 Minuten", "Tour-Beleg (Fable): versiegelt wird nur im echten Gate, das steht dabei"),
+    # /live und die Ausgabe im Terminal
+    ("Liste fasst jede volle Warteschlange", "Kommentar zur Obergrenze der Liste"),
+    ("Abgelehnt  Vorschlag dauerhaft gesperrt", "Terminalzeile des Gates, gilt dort (blocked_hashes)"),
+    ("Für echten Betrieb alle fünf Variablen setzen", "Starthinweis im Terminal"),
     # heute: Klassen und Bezeichner im Markup
 ]
 

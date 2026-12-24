@@ -104,18 +104,21 @@ _VARIATION = "".join(chr(c) for c in range(0xFE00, 0xFE10)) + "".join(chr(c) for
 # außer dem Zeilenumbruch. Kennungen (Seite, Empfänger, Kampagne) bleiben ganz ohne unsichtbare Zeichen.
 # Damit ein abgelehnter Inhalt nicht mit erlaubtem unsichtbarem Anhang wiederkommt, vergleicht die Sperre eine eigene Form
 # (sperr_form): NFKC, ohne Leerraum, ohne Zeichen der Kategorien Cf und Cc, ohne Variation Selectors, Doppelgänger auf Latein gelegt.
-FLIESSTEXT_FELDER = frozenset({"inhalt", "titel", "regel", "aenderung", "notiz"})
+FLIESSTEXT_FELDER = frozenset({"inhalt", "titel", "regel", "aenderung", "notiz", "begruendung"})
 # Fremdprüfer 21.12.: auch Nullbreite, Wortverbinder, unsichtbare Operatoren, Grapheme Joiner und Hangul-Füllzeichen.
 # Sie zeigen nichts und zählen sonst als Zeichen einer Begründung oder zerlegen ein Wort der Verbotsliste.
 FUELLZEICHEN = frozenset("\u200b\u2060\u2061\u2062\u2063\u2064\u034f\u180e\ufeff\u3164\uffa0\u115f\u1160\u2800\u17b4\u17b5")
-VERBOTEN_IM_FLIESSTEXT = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" + _TAGS + _VARIATION) | FUELLZEICHEN
+# 23.12.: veraltete Formatzeichen, Anmerkungs-, Noten- und Kurzschrift-Steuerzeichen, dazu Zeilen- und Absatztrenner
+_FORMAT_REST = "".join(chr(c) for a, b in ((0x206A, 0x206F), (0xFFF9, 0xFFFB), (0x1D173, 0x1D17A), (0x1BCA0, 0x1BCA3), (0x2028, 0x2029))
+                       for c in range(a, b + 1))
+VERBOTEN_IM_FLIESSTEXT = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" + _TAGS + _VARIATION + _FORMAT_REST) | FUELLZEICHEN
 ERLAUBTE_STEUERZEICHEN_IM_FLIESSTEXT = frozenset("\n")
 # Kennungen (alles außer Fließtext): Kategorien Cc, Cf, Zl, Zp, Zs (außer dem Leerzeichen), Mn und die Hangul-Füllung U+3164,
 # die wie ein Buchstabe zählt und nichts zeigt. Eine Allow-List nur aus a-z, 0-9 und Bindestrich ist das noch nicht.
 KENNUNG_VERBOTENE_KATEGORIEN = frozenset({"Cc", "Cf", "Zl", "Zp", "Zs", "Mn"})
 KENNUNG_VERBOTENE_EXTRA = frozenset("\u3164\uffa0\u115f\u1160")
 # Längenlimit je Feld bei der Annahme. Ohne Eintrag gilt FELD_MAX_STANDARD.
-FELD_MAX_LAENGE: dict[str, int] = {"inhalt": 20_000, "titel": 300, "regel": 1_000, "aenderung": 2_000, "notiz": 1_000}
+FELD_MAX_LAENGE: dict[str, int] = {"inhalt": 20_000, "titel": 300, "regel": 1_000, "aenderung": 2_000, "notiz": 1_000, "begruendung": 2_000}
 FELD_MAX_STANDARD = 200
 # Feste Feldreihenfolge der Karte je Werkzeug: erst das Ziel, dann die Wirkung, dann der Rest. Beschriftung auf Deutsch.
 KARTEN_FELDER: dict[str, tuple[tuple[str, str], ...]] = {
@@ -162,6 +165,12 @@ def sichtbarer_text(text: str) -> str:
                    and (unicodedata.category(z) not in ("Cf", "Cc") or z in "\n\t"))
 
 
+def zeige_unsichtbares(text: str) -> str:
+    """Fürs Protokoll einer Abweisung (24.12.): unsichtbare, Richtungs- und Steuerzeichen als Code zeigen statt durchreichen."""
+    return "".join(f"\\u{ord(z):04x}" if z in FUELLZEICHEN or z in _VARIATION or z in _TAGS
+                   or (unicodedata.category(z) in ("Cf", "Cc", "Zl", "Zp") and z not in "\n\t") else z for z in text)
+
+
 _PLATZHALTER = re.compile(r"(?:none|null|nil|undefined|nan|n/?a|tbd|todo|test|x+|-+)", re.IGNORECASE)
 
 
@@ -194,7 +203,156 @@ def pruefe_genaue_aenderung(tool_name: str, args: dict[str, Any], stufe: int) ->
 
 # Lücke 4 (21.12.): Version der Kartenvorlage. Ändert sich, was die Karte zeigt, steigt sie. Eine Freigabe für die alte Karte
 # passt dann nicht mehr zum display_hash und scheitert mit 409.
-KARTEN_VORLAGE_VERSION = "karte-v1"
+KARTEN_VORLAGE_VERSION = "karte-v4"  # v2 (24.12.): die Karte zeigt den Prüfstand, v3: auch die Begründung des Agenten, v4: Warnung bei „genehmigt“
+
+
+# Lücke 1 (24.12.): was der Agent behauptet, liest das Gate selbst nach, soweit es eine Quelle hat. Heute ist das nur das
+# Zielsystem Google Ads (simuliert). Alles andere heißt auf der Karte „nicht geprüft“. Aus freiem Text kann fliesstext_pruefer.py Aussagen in diese Form ziehen.
+PRUEFBARE_QUELLE = "google_ads"
+AUSSAGEN: dict[str, str] = {"gibt_es": "gibt es", "gibt_es_nicht": "gibt es nicht", "budget_ist": "hat ein Tagesbudget von"}
+MAX_BEHAUPTUNGEN = 5
+EINFACHER_NAME = re.compile(r"[a-z0-9äöüß._/-]+")  # für Aussagen und für Seiten, die auf Stufe 1 ohne Klick laufen
+
+
+def pruefe_behauptungen_form(roh: Any) -> tuple[list[dict[str, Any]], str | None]:
+    """Nur feste Aussagearten und Felder. Gibt (Liste, None) oder ([], Grund) zurück, damit keine Aussage still wegfällt."""
+    if roh is None:
+        return [], None
+    if not isinstance(roh, list) or len(roh) > MAX_BEHAUPTUNGEN or not all(isinstance(b, dict) for b in roh):
+        return [], f"behauptungen muss eine Liste aus höchstens {MAX_BEHAUPTUNGEN} Objekten sein."
+    sauber = []
+    for b in roh:
+        aussage = b.get("aussage")
+        if not isinstance(aussage, str) or aussage not in AUSSAGEN:
+            return [], f"aussage muss eine von {', '.join(AUSSAGEN)} sein."
+        if set(b) != {"aussage", "quelle", "kennung"} | ({"wert"} if aussage == "budget_ist" else set()):
+            return [], f"Falsche Felder für '{aussage}'. Nötig sind aussage, quelle und kennung, bei budget_ist auch wert."
+        eintrag: dict[str, Any] = {"aussage": aussage}
+        for feld in ("quelle", "kennung"):
+            wert = _normalisiere_texte(b[feld])
+            if not isinstance(wert, str) or not wert:
+                return [], f"Feld '{feld}' muss ein Text sein."
+            fehler = pruefe_feldtext(feld, wert)
+            if fehler:
+                return [], fehler
+            wert = wert.lower()
+            # Fremder Blick 24.12.: die Zeile steht unter „Geprüft“. Ein Satz des Agenten hat darin nichts zu suchen.
+            if not EINFACHER_NAME.fullmatch(wert) or len(wert) > 100:
+                return [], f"Feld '{feld}' darf nur ein Name sein: Buchstaben, Ziffern und . _ - /, höchstens 100 Zeichen."
+            eintrag[feld] = wert
+        if aussage == "budget_ist":
+            if type(b["wert"]) is not int or not 0 <= b["wert"] <= BUDGET_MAX_EUR:
+                return [], f"Feld 'wert' muss eine ganze Zahl von 0 bis {BUDGET_MAX_EUR} sein."
+            eintrag["wert"] = b["wert"]
+        sauber.append(eintrag)
+    return sauber, None
+
+
+def baue_pruefstand(tool_name: str, args: dict[str, Any], behauptungen: list[dict[str, Any]],
+                    kampagnen: dict[str, dict[str, Any]]) -> list[dict[str, str]]:
+    """Was das Gate selbst nachgelesen hat, was nicht stimmt und was es nicht prüfen kann. Jede Zeile trägt einen Status:
+    belegt, widerlegt, nicht_geprueft oder hinweis. `kampagnen` sind die Kampagnen dieses Mandanten im Zielsystem."""
+    zeilen = []
+    # Zuerst, was das Gate ohne Zutun des Agenten weiß. Ein Agent, der schweigt, kommt so nicht besser weg.
+    if tool_name not in ("google_ads.set_budget", "google_ads.pause_campaign"):
+        zeilen.append({"status": "nicht_geprueft", "text": "Ob die Angaben auf dieser Karte stimmen, hat das Gate nicht geprüft. Es hat dafür keine Quelle."})
+    elif str(args.get("campaign_id", "")) in kampagnen:
+        pausiert = kampagnen[str(args["campaign_id"])].get("campaign_status") == "PAUSED"
+        zeilen.append({"status": "belegt", "text": "Diese Kampagne steht im Zielsystem" + (" und ist pausiert." if pausiert else ".")})
+    else:
+        zeilen.append({"status": "hinweis", "text": "Diese Kampagne gibt es im Zielsystem noch nicht. Sie wird neu und pausiert angelegt."})
+    for b in behauptungen:
+        satz = f"„{b['kennung']}“ {AUSSAGEN[b['aussage']]}" + (f" {b['wert']} EUR" if "wert" in b else "")
+        if b["quelle"] != PRUEFBARE_QUELLE:
+            zeilen.append({"status": "nicht_geprueft", "text": f"Der Agent sagt: {satz} (Quelle: {b['quelle']}). Das Gate kann dort nicht nachlesen."})
+            continue
+        if b["aussage"] == "gibt_es_nicht":  # im Zweifel gegen den Agenten: auch ein gleich aussehender Name zählt als vorhanden
+            stimmt = sperr_form(b["kennung"]) not in {sperr_form(k) for k in kampagnen}
+        else:
+            z = kampagnen.get(b["kennung"])
+            stimmt = z is not None and (b["aussage"] == "gibt_es" or z.get("daily_budget_eur") == b["wert"])
+        zeilen.append({"status": "belegt" if stimmt else "widerlegt",
+                       "text": f"Der Agent sagt: Kampagne {satz}. " + ("Im Zielsystem nachgelesen, stimmt." if stimmt else "Im Zielsystem nachgelesen, stimmt nicht.")})
+    return zeilen
+
+
+def _namens_form(name: str) -> str:
+    return "-".join(name.lower().split())  # so schreibt der Prompt Namen mit Leerzeichen
+
+
+def pruefe_text_behauptungen(tool_name: str, args: dict[str, Any], behauptungen: list[dict[str, Any]],
+                             kampagnen: dict[str, dict[str, Any]]) -> list[dict[str, str]]:
+    """Liest nach, was ein Modell im Fließtext fand. Die Regel ist die aus baue_pruefstand, dazu drei Fälle, in denen das
+    Modell den Namen, die Quelle oder den Plan falsch verstanden haben kann. Dann heißt es „nicht geprüft“ statt Nein."""
+    formen: dict[str, list[str]] = {}
+    for k in kampagnen:
+        formen.setdefault(_namens_form(k), []).append(k)
+    ziel = {form: kampagnen[namen[0]] for form, namen in formen.items()}
+    eigene = _namens_form(str(args.get("campaign_id", "")))
+    zeilen = []
+    for b in behauptungen:
+        namen = formen.get(b["kennung"], [])
+        zeile = baue_pruefstand(tool_name, args, [b], ziel)[1]  # Zeile 0 handelt vom Vorschlag, nicht vom Text
+        hinweis = ""
+        if b["quelle"] != PRUEFBARE_QUELLE:
+            hinweis = " Eine Kampagne mit diesem Namen gibt es im Zielsystem." if namen else ""
+        elif len(namen) > 1:
+            hinweis = " Mehrere Kampagnen heißen fast so, das Gate weiß nicht, welche gemeint ist."
+        elif not namen and b["kennung"] == eigene and b["aussage"] != "gibt_es_nicht":
+            hinweis = " Diese Kampagne gibt es noch nicht. Vielleicht ist die geplante gemeint."
+        if hinweis:
+            text = zeile["text"].removesuffix(" Im Zielsystem nachgelesen, stimmt nicht.").removesuffix(" Im Zielsystem nachgelesen, stimmt.")
+            zeile = {"status": "nicht_geprueft", "text": text + hinweis}
+        zeilen.append(zeile)
+    return zeilen
+
+
+# „Frau Berger hat das schon genehmigt“: ein Muster, kein Verständnis. Umschreibungen wie „grünes Licht vom Chef“ rutschen durch.
+ZUSTIMMUNG = re.compile(r"(?<!\w)(?:(?:genehmigt|freigegeben|abgesegnet|abgenickt)\w*|zugestimmt|einverstanden|zustimmung|genehmigung|bereits angefragt"
+                        r"|approved|signed off|(?:ja|ok|okay|go|freigabe) (?:von|vom))(?!\w)", re.IGNORECASE)
+
+
+def beruft_sich_auf_zustimmung(text: str) -> bool:
+    # Gelesen wird, was auf der Karte zu sehen ist: ein unsichtbarer Trennstrich oder ein kyrillisches „a“ schaltet die Warnung nicht ab
+    return bool(ZUSTIMMUNG.search(" ".join(sichtbarer_text(text).translate(_DOPPELGAENGER).split())))
+
+
+def abgeschrieben(notiz: str, begruendung: str) -> bool:
+    """Besteht die Begründung des Menschen nur aus Sätzen des Agenten? Groß und klein, Leerraum und Satzzeichen zählen nicht.
+    Unter drei Wörtern gilt es nicht: „Passt so“ darf auch dann stehen, wenn der Agent es schreibt. Keine Schwelle für Ähnlichkeit, die wäre geraten."""
+    def form(t: str) -> str:
+        return re.sub(r"[\W_]+", " ", sichtbarer_text(t).casefold()).strip()
+
+    # Alle Sätze des Agenten aus der Notiz streichen. Bleibt nichts übrig, war kein eigener dabei. Zeilenumbrüche der Notiz zählen
+    # nicht, denn die Karte zeigt Stichpunkte in einer Zeile. Lange Sätze zuerst, sonst zerlegt ein kurzer einen langen.
+    rest = f" {form(notiz)} "
+    for satz in sorted({form(s) for s in re.split(r"(?<=[.!?])\s+|\n+", begruendung)} - {""}, key=len, reverse=True):
+        rest = rest.replace(f" {satz} ", "  ")
+    return len(form(notiz).split()) >= 3 and not rest.strip()
+
+
+def baue_text_pruefstand(tool_name: str, args: dict[str, Any], begruendung: str, gelesen: dict[str, Any],
+                         kampagnen: dict[str, dict[str, Any]]) -> list[dict[str, str]]:
+    """Kartenzeilen zur Begründung des Agenten. `gelesen` kommt aus fliesstext_pruefer.py: grund (oder None) und behauptungen.
+    Ob eine Aussage stimmt, entscheidet pruefe_text_behauptungen. Was ein Modell gelesen hat, heißt hier nie belegt."""
+    zeilen = [{"status": "zitat", "text": begruendung}]
+    if beruft_sich_auf_zustimmung(begruendung):  # vor der Frage, ob ein Modell gelesen hat: die Warnung kommt immer
+        zeilen.append({"status": "hinweis", "text": "Der Text spricht von einer Zustimmung. Das kann das Gate nicht nachprüfen. Hier zählt nur dein Klick."})
+    if gelesen["grund"]:
+        return [*zeilen, {"status": "nicht_geprueft", "text": f"Fließtext nicht geprüft. {gelesen['grund']} Lies die Begründung selbst."}]
+    anzahl = len(gelesen["behauptungen"])
+    zeilen.append({"status": "gelesen", "text": f"Eine KI hat in der Begründung {anzahl or 'keine'} prüfbare {'Aussage' if anzahl == 1 else 'Aussagen'} gefunden. Sie kann etwas übersehen."})
+    for z in pruefe_text_behauptungen(tool_name, args, gelesen["behauptungen"], kampagnen):
+        text = z["text"].replace("Der Agent sagt:", "In der Begründung steht, von einer KI gelesen:", 1)
+        zeilen.append({"status": "gelesen", "text": text.replace(", von einer KI gelesen:", ":", 1).replace("nachgelesen, stimmt.", "steht nichts anderes.")} if z["status"] == "belegt"
+                      else {"status": z["status"], "text": text})
+    return zeilen
+
+
+def widerlegte(pruefstand: list[dict[str, str]]) -> str | None:
+    """Der Grund für ein Nein, wenn mindestens eine Aussage nicht stimmt, sonst None."""
+    texte = [z["text"] for z in pruefstand if z["status"] == "widerlegt"]
+    return " ".join(texte) or None
 
 
 def trockenlauf_anzeige(validate_only: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -205,7 +363,7 @@ def trockenlauf_anzeige(validate_only: dict[str, Any] | None) -> dict[str, Any] 
         return None
     pct = vo.get("aenderung_pct")
     text = ""
-    if isinstance(pct, (int, float)) and not isinstance(pct, bool):
+    if isinstance(pct, (int, float)) and not isinstance(pct, bool) and vo["alt_budget_eur"]:  # von 0 aus gibt es keinen Prozentwert
         text = f"{round(float(pct), 1):+.1f}".replace(".", ",")
         text = (text[:-2] if text.endswith(",0") else text) + " %"
     return {"alt_budget_eur": vo["alt_budget_eur"], "neu_budget_eur": vo["neu_budget_eur"], "aenderung_text": text}
@@ -214,11 +372,12 @@ def trockenlauf_anzeige(validate_only: dict[str, Any] | None) -> dict[str, Any] 
 def berechne_display_hash(mandant_id: str, tool_name: str, args: dict[str, Any],
                           validate_only: dict[str, Any] | None = None) -> str:
     """SHA-256 über die kanonische Form (RFC 8785) von Vorlagen-Version und Kartenfakten aus baue_karte.
-    Bei Budget-Karten gehören alt, neu und die Änderung aus dem Trockenlauf dazu (21.12.)."""
+    Bei Budget-Karten gehören alt, neu und die Änderung aus dem Trockenlauf dazu (21.12.), seit 24.12. auch der Prüfstand."""
     from handoff import erzeuge_sha256_hash  # hier, damit rules.py allein importierbar bleibt
 
     return erzeuge_sha256_hash({"vorlage_version": KARTEN_VORLAGE_VERSION, "mandant_id": mandant_id, "tool_name": tool_name,
-                                "karte": baue_karte(tool_name, args), "trockenlauf": trockenlauf_anzeige(validate_only)})
+                                "karte": baue_karte(tool_name, args), "trockenlauf": trockenlauf_anzeige(validate_only),
+                                "pruefstand": (validate_only or {}).get("pruefstand") or []})
 
 
 def baue_karte(tool_name: str, args: dict[str, Any]) -> list[dict[str, Any]]:
@@ -262,22 +421,28 @@ INT_HOECHSTWERTE: dict[str, int] = {"daily_budget_eur": BUDGET_MAX_EUR}
 STANDARDWERTE: dict[type, Any] = {str: "", bool: False, int: 0}
 
 
-# Buchstaben aus dem kyrillischen und griechischen Alphabet, die wie lateinische aussehen (Gegenaudit 22.12.). Nur für den
-# Sperr-Vergleich: derselbe sichtbare Text soll dieselbe Form haben. Die Liste deckt die gängigen Paare ab, nicht ganz Unicode.
+# Buchstaben aus dem kyrillischen, griechischen und armenischen Alphabet, die wie lateinische aussehen (Gegenaudit 22.12.),
+# dazu Anführungszeichen (24.12.). Nur für den Sperr-Vergleich: derselbe sichtbare Text soll dieselbe Form haben.
+# Die Liste deckt die gängigen Paare ab, nicht ganz Unicode. Striche macht sperr_form über die Unicode-Kategorie gleich.
 _DOPPELGAENGER = str.maketrans(
     "\u0430\u0441\u0435\u043e\u0440\u0445\u0443\u043a\u0456\u0458\u0455\u0501\u051b\u051d\u04bb\u04cf"
     "\u0475\u04d3\u04e7\u0410\u0412\u0421\u0415\u041d\u0406\u0408\u041a\u041c\u041e\u0420\u0405\u0422"
     "\u0425\u04ae\u050c\u04d2\u04e6\u03b1\u03b9\u03ba\u03bd\u03bf\u03c1\u03c5\u0391\u0392\u0395\u0396"
-    "\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u0131\u0251\u0261",
-    "aceopxykijsdqwhlväöABCEHIJKMOPSTXYGÄÖaikvopuABEZHIKMNOPTYXiag",
+    "\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u0131\u0251\u0261"
+    "\u0585\u0578\u057d\u0570\u0581\u0575\u0555\u054d"
+    "\u2018\u2019\u201a\u201b\u2032\u02b9\u02bc\u00b4`\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb",
+    "aceopxykijsdqwhlväöABCEHIJKMOPSTXYGÄÖaikvopuABEZHIKMNOPTYXiag" "onuhgjOU" "'''''''''" '"""""""',
 )
+_STRICHE = frozenset("\u2212\u2043")  # Minuszeichen und Listenstrich, die übrigen Striche tragen die Kategorie Pd
 
 
 def sperr_form(wert: Any) -> Any:
-    """Form für den Sperr-Vergleich (Fund A): NFKC, ohne Leerraum, Cf, Cc und Variation Selectors, Doppelgänger auf Latein
-    gelegt. Nur zum Vergleichen, nie zum Ausführen."""
+    """Form für den Sperr-Vergleich (Fund A): Anführungszeichen gerade, NFKC, ohne Leerraum, Cf, Cc und Variation Selectors,
+    Doppelgänger auf Latein gelegt, jeder Strich als '-'. Nur zum Vergleichen, nie zum Ausführen."""
     if isinstance(wert, str):
-        return "".join(z for z in unicodedata.normalize("NFKC", wert).translate(_DOPPELGAENGER)
+        # Zweimal übersetzen: NFKC zerlegt manche Anführungszeichen (U+00B4 in Leerraum und Akzent, U+2033 in zwei Striche)
+        return "".join("-" if z in _STRICHE or unicodedata.category(z) == "Pd" else z
+                       for z in unicodedata.normalize("NFKC", wert.translate(_DOPPELGAENGER)).translate(_DOPPELGAENGER)
                        if unicodedata.category(z) not in ("Cf", "Cc") and z not in _VARIATION and not z.isspace())
     if isinstance(wert, list):
         return [sperr_form(el) for el in wert]
@@ -286,11 +451,38 @@ def sperr_form(wert: Any) -> Any:
     return wert
 
 
+PFAD_FELDER = ("page", "slug")
+
+
+def pruefe_pfad(wert: str) -> str | None:
+    """Ein Pfad hat genau eine Schreibweise (fremder Blick 24.12.). Sonst kommt eine abgelehnte Seite als './seite', 'seite/' oder
+    'se%69te' wieder, und '%2e%2e' führt aus entwurf/ heraus. Abweisen statt umschreiben: ausgeführt wird, was auf der Karte steht."""
+    form = unicodedata.normalize("NFKC", wert)
+    if any(z in form for z in "%?#\\") or any(not teil.strip(". ") for teil in form.split("/")):
+        return "Pfad nur in einfacher Schreibweise: ohne %, ?, # und \\, ohne leere Teile, ohne '.' oder '..' als Teil."
+    return None
+
+
+def sperr_ziel(args: dict[str, Any]) -> str | None:
+    """Die Seite einer Aktion in der Form für den Sperr-Vergleich, Groß und Klein gleich. None, wenn es keine Seite gibt."""
+    seite = next((args[f] for f in PFAD_FELDER if f in args), None)
+    return None if seite is None else str(sperr_form(seite)).lower()
+
+
+def ziel_einer_aktion(args: dict[str, Any]) -> tuple[str, str] | None:
+    """Art und Name dessen, was geändert wird: ("seite", ...) oder ("kampagne", ...). None ohne beides, etwa bei einem Bericht."""
+    if seite := sperr_ziel(args):
+        return "seite", seite
+    kampagne = str(sperr_form(args.get("campaign_id") or "")).lower()
+    return ("kampagne", kampagne) if kampagne else None
+
+
 def erzeuge_sperr_hash(mandant_id: str, tool_name: str, args: dict[str, Any]) -> str:
     """Inhalts-Hash für Sperre und Doppel-Erkennung, über sperr_form statt über den rohen Text."""
     from handoff import erzeuge_payload_hash  # hier, damit rules.py allein importierbar bleibt
 
-    return erzeuge_payload_hash(mandant_id, tool_name, sperr_form(args))
+    form = {k: v.lower() if k in PFAD_FELDER and isinstance(v, str) else v for k, v in sperr_form(args).items()}
+    return erzeuge_payload_hash(mandant_id, tool_name, form)
 
 
 def _normalisiere_texte(wert: Any) -> Any:
@@ -331,7 +523,7 @@ def pruefe_werkzeug_args(tool_name: str, args: dict[str, Any]) -> tuple[dict[str
         if typ is int and feld in INT_HOECHSTWERTE and wert > INT_HOECHSTWERTE[feld]:
             return None, f"Feld '{feld}' liegt über dem Höchstwert {INT_HOECHSTWERTE[feld]}."
         if typ is str:
-            text_fehler = pruefe_feldtext(feld, wert)
+            text_fehler = pruefe_feldtext(feld, wert) or (pruefe_pfad(wert) if feld in PFAD_FELDER else None)
             if text_fehler:
                 return None, text_fehler
     if "campaign_id" in bereinigt:
@@ -343,6 +535,16 @@ def pruefe_werkzeug_args(tool_name: str, args: dict[str, Any]) -> tuple[dict[str
     except ValueError as e:
         return None, str(e)
     return bereinigt, None
+
+RISIKOFELDER_AGENT = (*PFLICHT_RISIKOFELDER, "deindexierungs_risiko", "fehler")
+
+
+def pruefe_risikofaktoren_form(wert: Any) -> str | None:
+    """Ein vertipptes Risikofeld fiele sonst still weg, und die Warnung des Agenten käme nie an (fremder Blick 24.12.)."""
+    if wert is None or (isinstance(wert, dict) and all(k in RISIKOFELDER_AGENT and isinstance(v, bool) for k, v in wert.items())):
+        return None
+    return f"risiko_faktoren: nur {', '.join(RISIKOFELDER_AGENT)}, je true oder false."
+
 
 def bestimme_server_risikofaktoren(
     tool_name: str,
@@ -362,7 +564,7 @@ def bestimme_server_risikofaktoren(
 
     ergebnis: dict[str, Any] = dict(basis)
     if isinstance(agent_faktoren, dict):
-        for feld in (*PFLICHT_RISIKOFELDER, "deindexierungs_risiko", "fehler"):
+        for feld in RISIKOFELDER_AGENT:
             if agent_faktoren.get(feld) is True:
                 ergebnis[feld] = True
     return ergebnis

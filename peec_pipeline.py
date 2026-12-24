@@ -1,4 +1,4 @@
-"""Peec misst, der Agent liest, das Cockpit sortiert: erzeugt data/peec-cockpit.json und data/peec-cockpit-data.js.
+"""Peec misst, der Agent liest, das Cockpit sortiert: erzeugt data/peec-cockpit-data.js.
 
 Aufruf: python peec_pipeline.py
 Ohne PEEC_MCP_URL liest der Connector nur data/peec/ (Replay). Jede Zahl im Ergebnis trägt ihre Quelle
@@ -8,11 +8,10 @@ Ohne PEEC_MCP_URL liest der Connector nur data/peec/ (Replay). Jede Zahl im Erge
 from __future__ import annotations
 
 import datetime as dt
-import json
 import sys
-from pathlib import Path
 from typing import Any
 
+import daten
 from peec_connector import ERLAUBTE_WERKZEUGE, PeecFehler, PeecWerkzeugVerboten, erstelle_client
 from peec_mapping import MANDANT_ID, WIRKUNG_REIHENFOLGE, mappe_aktion, pruefe_brief_texte, pruefe_optimize
 from rules import pruefe_messwert
@@ -242,17 +241,10 @@ def baue_peec_daten(client=None) -> dict[str, Any]:
 
 
 def main() -> int:
-    basis = Path(__file__).resolve().parent
-    daten = baue_peec_daten()
-    text = json.dumps(daten, ensure_ascii=False, indent=2) + "\n"
-    (basis / "data" / "peec-cockpit.json").write_text(text, encoding="utf-8")
-    (basis / "data" / "peec-cockpit-data.js").write_text(
-        "// Automatisch erzeugt von peec_pipeline.py (Fallback für lokales file://-Öffnen)\n"
-        f"window.PEEC_DATA = {text.strip()};\n",
-        encoding="utf-8",
-    )
-    z = daten["zaehlung"]
-    print(f"OK ({daten['meta']['modus']}): {z['gesamt']} Peec-Aktionen, Stufe 1: {z['stufe_1']}, Stufe 2: {z['stufe_2']}, "
+    peec = baue_peec_daten()
+    daten.schreibe("peec-cockpit", peec, "peec_pipeline.py")
+    z = peec["zaehlung"]
+    print(f"OK ({peec['meta']['modus']}): {z['gesamt']} Peec-Aktionen, Stufe 1: {z['stufe_1']}, Stufe 2: {z['stufe_2']}, "
           f"Stufe 3: {z['stufe_3']}, Handoff: {z['handoff']}.")
     return 0
 
