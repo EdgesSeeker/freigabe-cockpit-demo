@@ -1,16 +1,18 @@
 # Zustände des Gates
 
-Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein Bild. Stand: 22.12. (mit Not-Aus, `display_hash` und Grenze je Agent).
+Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein Bild. Stand: 24.12.
 
 ## Vorschlag (Tabelle `proposals.status`)
 
 | Von | Ereignis | Nach | Bedingung |
 |---|---|---|---|
 | (neu) | Agent schlägt vor | `PENDING_APPROVAL` | Stufe 2 oder 3, Inhalt und ID nicht gesperrt |
-| (neu) | Agent schlägt vor | `AUTO_APPROVED` | Stufe 1 |
+| (neu) | Agent schlägt vor | `AUTO_APPROVED` | Stufe 1: internes Werkzeug, der Bereich (Mandant, Agent, Werkzeug) hat 20 fehlerfreie Fälle und ein Reviewer hat ihn eingeschaltet (`POST /v1/stufe1`), seither keine neue Abweichung (auch nicht aus einer älteren Freigabe), kein Not-Aus, zu dieser Seite gab es nie ein Nein. Sonst Stufe 2 |
 | (neu) | Agent schlägt vor | keiner, 403 | Inhalt oder ID gesperrt |
 | (neu) | Agent schlägt vor | keiner, 400 `ziel_nicht_erlaubt` | Berichtsempfänger nicht auf der Liste des Mandanten, Entwurf nicht unter `entwurf/` oder mit `..` |
-| (neu) | Agent schlägt vor | keiner, 400 | Feld zu lang, unsichtbare Zeichen in einer Kennung oder Bidi-Steuerzeichen |
+| (neu) | Agent schlägt vor | keiner, 400 | Feld zu lang, unsichtbare Zeichen in einer Kennung oder Bidi-Steuerzeichen, Pfad nicht in einfacher Schreibweise, unbekanntes Feld oder Risikofeld |
+| (neu) | Agent schlägt vor | keiner, 409 `behauptung_widerlegt` | eine Aussage in `behauptungen` oder eine, die ein Modell in `begruendung` gelesen hat, widerspricht dem Zielsystem |
+| (neu) | Agent schlägt vor | keiner, 400 `validate_only_failed` | Pausieren einer Kampagne, die es im Zielsystem nicht gibt |
 | (neu) | Agent schlägt vor | keiner, 429 `warteschlange_voll` | schon 50 offene Vorschläge für diesen Mandanten oder 40 offene dieses Agenten |
 | (neu) | Agent schlägt vor | keiner, 429 `rate_limit` | schon 30 Vorschläge dieses Agenten in den letzten 60 Sekunden |
 | (neu) | Agent schlägt vor | keiner, 409 `ausfuehrung_unklar` | derselbe Inhalt ist `EXECUTING`, `OUTCOME_UNKNOWN` oder `ESCALATED_MANUAL` |
@@ -18,12 +20,18 @@ Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein
 | `PENDING_APPROVAL` | Reviewer gibt frei | bleibt, 403 `content_blocked` | Inhalt oder ID inzwischen gesperrt |
 | `PENDING_APPROVAL` | Reviewer gibt frei | `EXPIRED`, 410 | Frist vorbei |
 | `PENDING_APPROVAL` | Reviewer gibt frei | bleibt, 409 `display_mismatch` | die Karte hat sich seit dem Anzeigen geändert (ohne `display_hash` 400) |
+| `PENDING_APPROVAL` | Reviewer gibt frei | bleibt, 409 `behauptung_widerlegt` | eine Aussage des Agenten stimmt beim Klick nicht mehr |
 | `PENDING_APPROVAL` | Reviewer gibt frei | bleibt, 423 `not_aus_aktiv` | Not-Aus gilt. Ablehnen geht weiter |
 | `PENDING_APPROVAL` oder `EXPIRED` (nie entschieden) | Reviewer lehnt ab | `REJECTED`, sperrt ID und Inhalt | auch nach Fristende |
+| `AUTO_APPROVED` | Reviewer meldet „War falsch“, mit Grund | `REJECTED`, sperrt ID und Inhalt | zählt als Abweichung, der Bereich geht zurück auf Stufe 2. Ohne Grund 400, ein zweites Mal 409, ein Agent 403 |
 | `APPROVED` | Ticket wird mit Agent- oder Reviewer-Token eingelöst | bleibt, 403 | nur die Rolle executor führt aus, das Ticket bleibt unverbraucht |
 | `APPROVED` | Ticket wird eingelöst | `EXECUTING` | Ticket gültig, Sperre frei, Zielsystem unverändert, kein Vorgang gleichen Inhalts unklar. Ticket verbraucht und Aufruf vermerkt in einer Transaktion, erst danach geht genau ein Schreibaufruf raus |
+| `PENDING_APPROVAL` | Reviewer gibt frei | bleibt, 403 `mandant_nicht_erlaubt` | Mandant steht nicht mehr auf der Allowlist. Ablehnen geht weiter |
+| `APPROVED` | Ticket wird eingelöst | bleibt, 403 `mandant_nicht_erlaubt` | Mandant steht nicht mehr auf der Allowlist, das Ticket bleibt unverbraucht |
 | `APPROVED` | Ticket wird eingelöst | bleibt, 403 `content_blocked` | Inhalt oder ID nach der Freigabe gesperrt |
 | `APPROVED` | Ticket wird eingelöst | bleibt, 409 `ausfuehrung_unklar` | ein Vorgang gleichen Inhalts ist `EXECUTING`, `OUTCOME_UNKNOWN` oder `ESCALATED_MANUAL` |
+| `APPROVED` | Ticket wird eingelöst | bleibt, 409 `behauptung_widerlegt` | eine Aussage des Agenten stimmt jetzt nicht mehr, das Ticket bleibt unverbraucht |
+| (fehlt) | Ticket wird eingelöst | keiner, 409 `vorschlag_fehlt` | zu einem gültigen Ticket gibt es keinen Vorschlag in der Datenbank |
 | `EXECUTING` | Ziel bestätigt | `EXECUTED` | |
 | `EXECUTING` | Ziel lehnt eindeutig ab (`ZielAbgelehnt`) | `FAILED_DEFINITE`, 409 | nichts geändert, Korrektur braucht einen neuen Vorschlag |
 | `EXECUTING` | Zeitüberschreitung, Abbruch, 5xx, unbekannter Fehler | `OUTCOME_UNKNOWN`, 504 | kein Neuversuch |
@@ -44,11 +52,13 @@ Ein Reviewer löst ihn mit Grund aus und hebt ihn mit Grund auf. Solange er gilt
 
 ## Freigabe und Ticket (Tabelle `approvals.status`)
 
-`APPROVED` (Ticket ausgestellt) wird beim Einlösen in derselben Transaktion `CONSUMED`, zusammen mit dem Eintrag in `dispatches` (`proposal_id` als Primärschlüssel, also höchstens ein Schreibaufruf je Ticket). Ein zweites Senden ergibt 409 `replay_blocked`. Verworfen oder abgelaufen wird `EXPIRED`. Eine Ablehnung legt `REJECTED` an, ohne Ticket.
+`APPROVED` (Ticket ausgestellt) wird beim Einlösen in derselben Transaktion `CONSUMED`, zusammen mit dem Eintrag in `dispatches` (`proposal_id` als Primärschlüssel, also höchstens ein Schreibaufruf je Ticket). Ein zweites Senden ergibt 409 `replay_blocked`. Verworfen oder abgelaufen wird `EXPIRED`, ein verworfenes Ticket ergibt 409 `ticket_verworfen`. Eine Ablehnung legt `REJECTED` an, ohne Ticket.
 
-## Sperre (Tabellen `blocked_ids`, `blocked_hashes`)
+## Sperre (Tabellen `blocked_ids`, `blocked_hashes`, `blocked_targets`)
 
-Jede Ablehnung sperrt die `vorschlag_id` und den Inhalts-Hash. Geprüft wird beim Anlegen, beim Freigeben (gegen den endgültigen Inhalt) und beim Ausführen, jeweils in der Transaktion des Zustandswechsels. Eine Sperre wird nie aufgehoben.
+Jede Ablehnung sperrt die `vorschlag_id` und den Inhalts-Hash. Geprüft wird beim Anlegen, beim Freigeben (gegen den endgültigen Inhalt) und beim Ausführen, jeweils in der Transaktion des Zustandswechsels. Diese Sperre wird nie aufgehoben.
+
+Beim Ablehnen kann der Reviewer das Nein auf das ganze Ziel ausdehnen (`reichweite`: `ziel`). Dann ist dieses Werkzeug für diese Seite oder Kampagne bei diesem Mandanten gesperrt, gleich mit welchem Inhalt. Geprüft wird an denselben drei Stellen. Eine noch nicht ausgeführte Freigabe zu diesem Ziel wird dabei `EXPIRED` und lebt nach dem Aufheben nicht wieder auf. Nur ein Reviewer hebt die Sperre wieder auf, mit Grund (`POST /v1/ziel-sperre`). Der abgelehnte Inhalt selbst bleibt danach gesperrt.
 
 ## Protokoll (Audit-Kette mit Outbox)
 
@@ -65,4 +75,4 @@ Jeder Zustandswechsel schreibt seinen Eintrag in derselben SQLite-Transaktion in
 
 Stufe 1 (AUTO) stellt kein Ticket aus und sendet nicht über diesen Weg. AUTO bleiben nur interne, umkehrbare, kostenlose Aktionen (`rules.py`).
 
-Geprüft durch `test_grenzen.py` (alle 84 Zellen aus 12 Zuständen mal 7 Ereignissen: 8 gültig, 76 abgelehnt), `test_angriffe.py` (Angriffe aus ANGRIFFE.md), `test_sperre.py` (I3a, I3b), `test_protokoll.py` (I10, F2, F6), `test_ausgang.py` (OUTCOME_UNKNOWN, I_SENDEN, I_UNKLAR), `eval_check.py` (I2 mit 30 parallelen Versuchen) und `modell_gate.py` (alle sechs im Modell). `pruefe_modell.py` prüft das Modell gegen `modell_erwartungen.json`: normal ok, `--alt` muss I3a, I3b, I10 und I_UNKLAR verletzen, `--ohne-verbrauch` muss I_SENDEN verletzen.
+Geprüft durch `test_grenzen.py` (alle 84 Zellen aus 12 Zuständen mal 7 Ereignissen: 9 gültig, 75 abgelehnt), `test_angriffe.py` (Angriffe aus ANGRIFFE.md), `test_sperre.py` (I3a, I3b), `test_protokoll.py` (I10, F2, F6), `test_ausgang.py` (OUTCOME_UNKNOWN, I_SENDEN, I_UNKLAR), `test_offene_punkte.py` (Allowlist nach Entzug, verworfenes Ticket, Meldungen an den Agenten), `test_behauptungen.py` (Aussagen des Agenten gegen das Zielsystem), `test_live_knoepfe.py` (unklarer Ausgang und Not-Aus in /live), `test_probelauf.py` (20 fehlerfreie Fälle vor Stufe 1), `test_eingaenge.py` (jede Route und jedes Feld, fremde Agenten, Outbox), `eval_check.py` (I2 mit 30 parallelen Versuchen) und `modell_gate.py` (alle sechs im Modell). `pruefe_modell.py` prüft das Modell gegen `modell_erwartungen.json`: normal ok, `--alt` muss I3a, I3b, I10 und I_UNKLAR verletzen, `--ohne-verbrauch` muss I_SENDEN verletzen.

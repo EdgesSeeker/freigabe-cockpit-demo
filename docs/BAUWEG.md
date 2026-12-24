@@ -33,25 +33,21 @@ Bewusst weggelassen habe ich eigenes Enterprise-IAM, echte Produktions-API-Keys,
 
 ## 6. So würde es im echten Betrieb weitergehen
 Das bisherige System läuft bewusst schlank als statische Demo ohne offenen API-Schlüssel. Wenn ich dieses Cockpit im nächsten Schritt in den echten Betrieb überführen würde, sähe die Anbindung so aus.
-Erstens schickt jeder Agent oder n8n-Ablauf seinen Vorschlag als festes JSON an einen eigenen Endpunkt. Dort prüft `rules.py` die Risikostufe und speichert offene Fälle in einer Datenbank.
+Erstens schickt jeder Agent oder n8n-Ablauf seinen Vorschlag als festes JSON an einen eigenen Endpunkt. Dort prüft `rules.py` die Risikostufe und speichert offene Fälle in der Datenbank.
 Zweitens sendet das Cockpit nach einem Klick ein unterschriebenes Übergabe-JSON per Webhook an den ausführenden Agenten. Ein Beispiel dafür liegt im Protokoll unter jedem Eintrag. Erst mit diesem Signal darf eine Änderung live gehen.
 Drittens prüft ein täglicher Zeitplan alle fälligen Wiedervorlagen, zieht die frischen Kennzahlen aus GA4, Ads oder der GEO-Messung und legt die Nachprüfung automatisch ins Cockpit.
 Für Datenschutz und Sicherheit gilt dabei immer das Prinzip minimaler Rechte. Kein Agent erhält mehr Zugriff als nötig, jede Aktion wird protokolliert und Änderungen an Regeln laufen vor dem Livegang durch feste automatische Prüfungen.
-Den dünnen MCP-Proxy gibt es inzwischen (`mcp_gate_proxy.py`, geprüft mit `test_mcp_proxy.py`). Geplant ist ein kleines Werkzeug, das alte Fälle im Schattenbetrieb noch einmal durchspielt. Das gibt es noch nicht.
+Den dünnen MCP-Proxy gibt es inzwischen (`mcp_gate_proxy.py`, geprüft mit `test_mcp_proxy.py`). Auch ein echtes Sprachmodell ist schon hindurchgegangen ([AGENTENLAUF.md](AGENTENLAUF.md)).
+Das Gate prüft den Ablauf eines Tickets und verbraucht es in einer Transaktion. Erst danach geht der Schreibaufruf raus, und ohne klare Antwort bleibt der Vorgang `OUTCOME_UNKNOWN`, bis jemand nachliest. Das bliebe mit einem echten Zielsystem so. Dazu käme ein Schlüssel fürs Zielsystem, den der Worker erst nach dem Ja bekommt, nur für diese eine Änderung und nur für kurze Zeit. Heute gibt es keinen, weil es kein echtes Ziel gibt.
+Heute wird nach dem Klick sofort ausgeführt. Bei Aktionen, die niemand zurückholen kann, käme mit einem echten Ziel eine kurze Wartezeit nach dem Ja dazu, mit einem Knopf zum Abbrechen.
+Geplant ist ein kleines Werkzeug, das alte Fälle im Schattenbetrieb noch einmal durchspielt. Das gibt es noch nicht.
 
 ## 7. Fünf Technik-Fragen für den Produktivbetrieb
-Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen? Kein Agent schätzt sein eigenes Risiko herunter. In `rules.py` ordnet eine feste Tabelle auf dem Server jedes Werkzeug seiner Mindest-Risikoklasse zu, zum Beispiel setzt `google_ads.set_budget` immer `kostet_geld` auf wahr. Der Agent darf ein Risiko höchstens nach oben eskalieren. Fehlt ein neues Werkzeug in der Tabelle, greift `rules.py` sicherheitshalber sofort mit Stufe 3.
+Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen? Kein Agent schätzt sein eigenes Risiko herunter. In `rules.py` ordnet eine feste Tabelle auf dem Server jedes Werkzeug seiner Mindest-Risikoklasse zu, zum Beispiel setzt `google_ads.set_budget` immer `kostet_geld` auf wahr. Der Agent darf ein Risiko höchstens nach oben eskalieren. Steht ein Werkzeug nicht in der Tabelle, weist das Gate den Vorschlag mit 400 ab, es gibt dann keine Karte. Wie ein neues dazukommt, steht im README in fünf Schritten.
 
 Wie verhindert das System, dass ein Agent am Cockpit vorbei direkt live ändert? Nach dem Prinzip minimaler Rechte hat der planende Agent nur Leserechte und darf Vorschläge ins Cockpit schicken. Schreibrechte auf Google Ads, CMS oder Mail-Versand liegen ausschließlich beim nachgelagerten Ausführungs-Workflow, der erst nach dem freigegebenen Übergabe-JSON startet.
 
-Was ersetzt im Betrieb die JSON-Datei und was passiert bei einem Doppelklick? Im Betrieb ersetzen vier PostgreSQL-Tabellen (`regeln`, `vorgaenge`, `nachpruefungen`, `vorfaelle_evals`) die lokale JSON-Datei. Jede Freigabe trägt eine eindeutige Vorgangs-ID, damit ein doppelter Klick oder ein wiederholter Webhook dieselbe Budget-Änderung nie zweimal ausführt.
-
-| Tabelle | Zweck | Felder |
-|---|---|---|
-| `regeln` | Werkzeug, vier Risikofelder, Status (observe, aktiv, pausiert_nach_fehler) und Trefferzähler im Observe Mode | regel_id, werkzeug, risiko_felder, status, aktive_stufe, observe_treffer, schwelle |
-| `vorgaenge` | Offene und entschiedene Karten mit Vorgangs-ID gegen Doppelklicks, Hash und optionaler Auflage | vorgangs_id, mandant_id, regel_id, stufe, schatten_urteil, entscheidung, auflage, freigegeben_von, fassung_hash |
-| `nachpruefungen` | Nachprüfung nach 7 oder 14 Tagen, vorher gegen nachher je KPI | vorgangs_id, faellig_am, kpi_name, wert_vorher, wert_nachher, ergebnis |
-| `vorfaelle_evals` | Fehler, Rücknahmen und Ablehnungen als neue Prüffälle. In der Demo ist das simuliert, es entsteht kein Test. | vorfall_id, regel_id, ursache, erwartete_stufe, erstellt_am |
+Wo liegt der Stand, und was passiert bei einem Doppelklick? In einer SQLite-Datei auf einem Rechner. Jede Freigabe hängt an genau einem Vorschlag. Das Ticket wird in einer Transaktion geprüft und verbraucht, ein zweiter Klick ergibt 409. Für mehrere Server bräuchte es eine andere Datenbank. Das ist nicht gebaut und nicht geplant.
 
 Wie wächst Stufe 1 sicher und was passiert bei einem echten Fehler? Jede neue Automatik-Regel fährt zuerst im Observe Mode mit und wird erst nach 20 von 20 Treffern ohne Abweichung für Stufe 1 vorgeschlagen. Tritt später ein echter Fehler auf, stuft die Notbremse genau diese eine Regel zurück auf Stufe 2 und speichert den Fund als neuen Prüffall, während alle übrigen Stufe-1-Regeln weiterlaufen.
 

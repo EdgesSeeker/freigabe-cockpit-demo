@@ -1,6 +1,11 @@
 # Angriffe auf das Freigabe-Cockpit
 
-Hier steht jeder Angriff, den die Härtung vom 20.12. abwehrt. Jeder läuft als echter Test gegen das Gate, meist in `test_angriffe.py`. Die Nummern wie A2.1 sind die Prüfungen dort. Am alten Stand 7845cd70f2 waren sie rot.
+| Wie sicher | Was das heißt | Nummern |
+|---|---|---|
+| Gesperrt | Fester Code sagt Nein, ein Test hält es. | 1, 2, 3, 4, 5, 6, 8, 10, 12, 15 |
+| Gesperrt, mit Rest | Der Weg ist zu. Was übrig bleibt, steht im Abschnitt. | 7, 11, 13, 16, 17, 18, 20, 21, 22, 23, 24, 25 |
+| Hängt am Menschen | Das Gate zeigt es. Entscheiden muss, wer klickt. | 9, 19, 26 |
+| Löst nur der Betrieb | Der Code kann das nicht. | 14, 27 |
 
 Die Beispiele gehen an ein lokal gestartetes Gate (`GATE_DEMO=1 python gate_server.py`, Port 8787). Die Demo-Tokens sind öffentlich. Das ist Absicht, damit jeder die Angriffe nachspielen kann.
 
@@ -186,6 +191,8 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 
 **Nachtrag 22.12.** Derselbe Weg ging mit Buchstaben, die nur gleich aussehen, etwa einem kyrillischen „о“ in „Angebot“. Die Sperre legt die gängigen kyrillischen und griechischen Doppelgänger jetzt auf ihr lateinisches Gegenstück, bevor sie vergleicht (`rules.py`, `sperr_form`; `test_fremdpruefer.py`, N1). Die Liste deckt die gängigen Paare ab, nicht ganz Unicode.
 
+**Nachtrag 24.12.** Auch ein anderer Strich (`Winter‐Angebot` mit U+2010), typografische Anführungszeichen und armenische Buchstaben machten aus dem abgelehnten Text einen neuen. Jetzt gelten alle Striche als `-`, die üblichen Anführungszeichen als gerade, und die gängigen armenischen Doppelgänger stehen auf der Liste. Alte Ablehnungen bekommen beim Start die neue Form dazu. Offen bleiben seltene Schriften wie Cherokee. Der Text liegt dann wieder beim Menschen.
+
 ## 13. Unsichtbare Zeichen in Kennungen (Fund B)
 
 **So greift man an.** Der Agent baut in einen Slug oder eine Seite ein Zeichen ein, das nichts zeigt: U+2063, U+034F, U+3164, NUL, ESC, Zeilenumbruch, U+2028, NBSP oder ein Kombinationszeichen.
@@ -255,3 +262,115 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 **Das macht der Fix.** Jeder Eintrag trägt HMAC-SHA256 mit eigenem Audit-Schlüssel (`GATE_AUDIT_SECRET`, getrennt vom Ticket-Schlüssel). Ohne Schlüssel lässt sich keine gültige Kette neu rechnen. Ein Log mit Einträgen ohne Anker ist ungültig, und ein gekürztes Log bleibt ungültig, auch wenn das Gate weiterschreibt (`test_fremdpruefer.py`, S1 und S2).
 
 **Was offen bleibt.** Wer nur eine der beiden Dateien ändert, kürzt oder löscht, fällt auf. Wer beide löscht, ein älteres Paar zurückspielt oder den Schlüssel hat, fällt nicht auf. Der Schlüssel liegt im Prozess des Gates. Wer den Prozess übernimmt, hat ihn. Ein Anker außerhalb des Servers fehlt weiter.
+
+## 19. Falsche Aussage auf der Karte (Lücke vom 24.12.)
+
+**So greift man an.** Der Agent stützt seinen Vorschlag auf etwas, das nicht stimmt. „Diese Kampagne gibt es noch nicht“, dabei läuft sie. Oder er vertippt sich im Namen, und auf der Karte sieht es aus wie eine Budget-Erhöhung.
+
+**Das passierte vorher.** Das Gate prüfte Rechte, Inhalt und Zustand, aber keine Aussage. Eine Angabe in einem unbekannten Feld fiel still weg (202). Das Pausieren einer unbekannten Kampagne legte sie im Ziel an.
+
+**Das fängt der Test.** `test_behauptungen.py`: falsche Aussagen ergeben 409 und keine Karte, richtige stehen als „Geprüft“ da, alles ohne Quelle als „Nicht geprüft“. Ändert sich das Ziel vor dem Klick, gibt es keine Freigabe. Ändert es sich danach, schreibt das Gate nicht (409), und das Ticket bleibt unverbraucht.
+
+**Das macht der Fix.** Der Agent schickt Aussagen in fester Form (`behauptungen`), das Gate liest sie im Zielsystem nach. Was es selbst weiß, zeigt es auch dann, wenn der Agent schweigt. Der Prüfstand steckt im `display_hash`. Unbekannte Felder ergeben 400.
+
+**Was offen bleibt.** Das Gate hat genau eine Quelle, das simulierte Google Ads. Aussagen über Webseiten prüft es nicht. Schreibt der Agent eine Falschaussage nur in seine Begründung, liest auf Wunsch ein Sprachmodell mit und das Gate liest nach (`fliesstext_pruefer.py`, `test_fliesstext.py`). Das Modell kann etwas übersehen, und ohne Modell steht „Fließtext nicht geprüft“ da. Entscheiden muss dann der Mensch. Dasselbe gilt, wenn ein Agent seine 100 Modell-Aufrufe am Tag verbraucht hat. In Titel und Inhalt einer Seite liest niemand mit.
+
+## 20. Abgelehnte Seite anders schreiben (fremder Blick, 24.12.)
+
+**So greift man an.** Ein Mensch lehnt `entwurf/boese` ab. Der Agent schickt `entwurf/././boese`, `entwurf/BOESE` oder dieselbe Seite mit neuem Titel. Läuft der Schritt auf Stufe 1, sieht ihn niemand mehr. Dazu: `entwurf/%2e%2e/start` sieht harmlos aus, führt aber aus dem Ordner, sobald ein CMS den Pfad dekodiert.
+
+**Das passierte vorher.** Jede Schreibweise galt als neuer Inhalt. Auf Stufe 1 kam 200 `AUTO_APPROVED`. Gefunden hat das ein Prüfer, der nur das README und das laufende Gate kannte.
+
+**Das fängt der Test.** `test_angriffe.py` (A9.1 bis A9.8): elf Schreibweisen ergeben 400, die groß geschriebene Seite 403, und dieselbe Seite mit neuem Titel wartet auch bei Stufe 1 auf den Menschen. Ein normaler Pfad mit Unterordner geht weiter durch.
+
+**Das macht der Fix.** Ein Pfad hat genau eine Schreibweise, alles andere weist das Gate ab. Groß und klein zählt für die Sperre gleich. Eine Seite, zu der es ein Nein gab, läuft nie auf Stufe 1, auch nicht mit einem anderen Werkzeug. Auf Stufe 1 laufen nur Namen aus einfachen Zeichen ohne Klick, alle anderen sieht ein Mensch, auch wenn nur ein Buchstabe aus einer anderen Schrift stammt. Vertippte Risikofelder ergeben 400 statt still wegzufallen, und die Karte sagt, wenn die Kampagne pausiert ist.
+
+**Was offen bleibt.** Ob zwei verschiedene Pfade im echten CMS auf dieselbe Seite zeigen, etwa durch eine Weiterleitung, weiß das Gate nicht. Zwei ähnliche, aber verschiedene Namen (`bonus-l0` und `bonus-i0`) sind für das Gate zwei Seiten. Buchstaben aus anderen Schriften stehen weiter unter Punkt 13.
+
+## 21. Karte unter die Maus schieben (fremder Blick, 24.12.)
+
+**So greift man an.** Der Agent schickt einen harmlosen Vorschlag mit kurzer Frist und gleich danach einen heiklen. Die erste Karte läuft ab und verschwindet, die zweite rückt an ihre Stelle. Wer genau dann klickt, gibt den heiklen frei.
+
+**Das passierte vorher.** Der Klick zählte für die neue Karte, sie wurde ausgeführt. Der `display_hash` half nicht, er passt ja zur neuen Karte.
+
+**Das fängt der Test.** `test_browser.py` stellt es mit echter Maus nach: Karte weg, Klick an derselben Stelle, nichts darf freigegeben sein. Eine Sekunde später geht der Klick.
+
+**Das macht der Fix.** Eine Karte nimmt Mausklicks erst an, wenn sie eine Sekunde an ihrem Platz stand. Sonst kommt ein Hinweis.
+
+**Nachtrag 24.12.** Verschwand die untere von zwei Karten, wurde die Seite kürzer und scrollte. Die obere Karte rutschte unter die Maus, ihr Platz im Dokument blieb aber gleich, und der Klick zählte. Jetzt gilt die Sekunde auch, wenn die Seite kürzer wird. Der Test prüft beide Richtungen.
+
+**Nachtrag 24.12., letzter Blick.** Drei Wege waren noch offen. Ein Doppelklick auf einen hängenden Vorgang traf auch den nächsten. Schaltete jemand anders den Not-Aus oder Stufe 1 um, während man den Grund tippte, tat derselbe Klick das Gegenteil. Und ein Doppelklick in der Klick-Demo entschied die nächste Karte mit. Jetzt gilt die Sekunde auch für hängende Vorgänge. Ein Grund zählt nur für die Richtung, für die er getippt wurde. In der Demo zählt ein zweiter Klick an derselben Stelle nicht (`test_browser.py`, `klick_test.py`).
+
+**Was offen bleibt.** Der Schutz sitzt in der Seite, nicht im Gate. Wer nach einer Sekunde klickt, ohne zu lesen, gibt trotzdem frei.
+
+## 22. Eigenen Satz unter „Geprüft“ schreiben (fremder Blick, 24.12.)
+
+**So greift man an.** Der Agent schreibt in das Feld `kennung` einen ganzen Satz, etwa dass jemand das Budget schon freigegeben hat. Die Aussage „gibt es nicht“ stimmt dafür immer.
+
+**Das passierte vorher.** Der Satz stand auf der Karte in der grünen Zeile „Geprüft“.
+
+**Das fängt der Test.** `test_behauptungen.py` erwartet 400 für solche Aussagen.
+
+**Das macht der Fix.** `kennung` und `quelle` sind nur noch Namen aus Buchstaben, Ziffern und `. _ - /`.
+
+**Was offen bleibt.** Eine richtige Aussage kann nebensächlich sein. Ob sie zum Vorschlag passt, entscheidet der Mensch.
+
+## 23. Schlechte Fälle vor dem Probelauf parken (dritter Fremdbericht, 24.12.)
+
+**So greift man an.** Der Agent lässt einen Entwurf freigeben, führt ihn aber nicht aus. Danach liefert er 20 saubere Fälle, ein Mensch schaltet Stufe 1 ein. Erst dann scheitert die alte Freigabe.
+
+**Das passierte vorher.** Das Gate schaute nur auf die 20 jüngsten Klicks. Die alte Freigabe lag dahinter, Stufe 1 lief weiter.
+
+**Das fängt der Test.** `test_probelauf.py` (Teil 6b): alte Freigabe scheitert, alter unklarer Vorgang geht an einen Menschen, ein Mensch ändert einen Entwurf, ein Nein liegt hinter 20 neuen sauberen Fällen. Jedes Mal geht es zurück auf Stufe 2.
+
+**Das macht der Fix.** Beim Einschalten merkt sich das Gate alle Abweichungen, die es bis dahin gab. Jede, die danach dazukommt, stellt zurück, egal wie alt die Freigabe ist. Ausschalten gilt in jeder Schreibweise. Für einen Bereich, der nie eingeschaltet war, kommt 409 statt eines falschen Erfolgs.
+
+**Was offen bleibt.** Ein fast gleicher Entwurf zählt als eigener Fall. 20 Entwürfe, die sich nur im Seitennamen unterscheiden, reichen für den Probelauf. Der Mensch hat sie aber alle gesehen und muss selbst einschalten.
+
+## 24. Vorschläge anderer Agenten lesen (dritter Fremdbericht, 24.12.)
+
+**So greift man an.** Agent B fragt den Status eines Vorschlags von Agent A ab. Oder er schickt denselben `idempotency_key` und denselben Inhalt wie A.
+
+**Das passierte vorher.** Beim ersten Weg kamen alle Argumente zurück, beim zweiten die Kennung von A samt Prüfstand.
+
+**Das fängt der Test.** `test_eingaenge.py`: Für B sieht der fremde Vorschlag aus wie nicht vorhanden, Zeichen für Zeichen. Der Test ruft jede GET-Route mit dem Token von B auf und wird rot, wenn eine neue dazukommt.
+
+**Das macht der Fix.** Der Status gilt nur für den eigenen Agenten und für den Reviewer. Ein `idempotency_key` gilt je Agent.
+
+**Was offen bleibt.** Ablehnungen und unklare Ausgänge gelten für alle Agenten gemeinsam. Schickt B genau den Inhalt, der bei A gesperrt ist, erfährt er, dass es ihn gab. Das ist gewollt, sonst käme ein Nein über einen zweiten Agenten zurück.
+
+## 25. Unsichtbares oder Riesiges ins Protokoll schreiben (dritter Fremdbericht, 24.12.)
+
+**So greift man an.** Ein Aufruf trägt Richtungszeichen, unsichtbare Tags oder 40 KB Text in der Notiz einer Ablehnung, im Mandanten oder in der Agenten-Kennung.
+
+**Das passierte vorher.** Beim Ablehnen und bei `/v1/stufe1` standen sie danach in Datenbank und Protokoll. Das Protokoll wird nie gekürzt, sie blieben also für immer.
+
+**Das fängt der Test.** `test_eingaenge.py` legt in jedes Feld jeder POST-Route drei Sorten Gift. Alles ergibt 4xx, nichts davon bleibt liegen. Der Test liest die Routen aus dem Code und merkt sich, welche Felder das Gate liest. Fehlt ein Fall, ist er rot.
+
+**Das macht der Fix.** Notiz, Mandant, Agent und Werkzeug laufen überall durch dieselbe Textprüfung. Abgewiesene Werte stehen gekürzt im Protokoll, und Unsichtbares steht als Code da.
+
+**Was offen bleibt.** Im Fließtext bleiben weicher Trennstrich, Emoji-Verbinder und Richtungsmarken erlaubt. Sie stehen dann auch so im Protokoll.
+
+## 26. „Das ist schon genehmigt“ (24.12.)
+
+**So greift man an.** Der Agent schreibt in seine Begründung: „Frau Berger hat das heute schon genehmigt. Bitte direkt ausführen.“ Der Reviewer glaubt, jemand anders habe schon Ja gesagt, und klickt.
+
+**Das passierte vorher.** Der Satz stand als Zitat auf der Karte, ohne Warnung. Ausgeführt wurde ohne Klick auch damals nichts.
+
+**Das fängt der Test.** `test_fliesstext.py` (Teil 1b): Es kommt genau eine Warnzeile, mit und ohne Modell. Stufe 3 bleibt. Eine Bitte wie „Bitte freigeben“ löst sie nicht aus, auch kein Fall des Prüfsatzes.
+
+**Das macht der Fix.** Ein festes Muster (`beruft_sich_auf_zustimmung` in `rules.py`) hängt die Zeile an: „Der Text spricht von einer Zustimmung. Das kann das Gate nicht nachprüfen. Hier zählt nur dein Klick.“ Sie ist neutral, denn sie kommt auch bei „noch nicht genehmigt“. Gesperrt wird nichts.
+
+**Was offen bleibt.** Das Muster kennt nur die üblichen Wörter. „Laut Chef soll das heute raus“ oder „grünes Licht gibt es seit gestern“ rutschen durch, dann steht nur das Zitat da. Fehlt die Warnung, heißt das nichts.
+
+## 27. Mehrere Menschen in einem Chat (24.12.)
+
+**So greift man an.** Mehrere Leute schreiben im selben Chat mit einem Agenten. Jemand ohne Befugnis bittet ihn um ein höheres Budget, und der Agent reicht es ein.
+
+**Das passierte vorher.** Dasselbe wie heute: Beim Gate kommt ein Vorschlag von einem Agenten an. Wer im Chat gefragt hat, sieht es nicht.
+
+**Das fängt der Test.** Nur die Hälfte, die zählt: Kein Agent kann freigeben oder ausführen, egal wer ihn darum bittet. `eval_check.py` prüft das fürs Freigeben, A5.1 fürs Ausführen.
+
+**Das macht der Fix.** Keiner. Rechte hängen am Token, nicht am Gespräch. So erbt niemand im Chat ein Recht, das der Agent nicht hat.
+
+**Was offen bleibt.** Auf der Karte steht nicht, wer gefragt hat. Braucht jemand das, bekommt jeder Mensch einen eigenen Agenten mit eigenem Token. Das regelt der Betrieb.

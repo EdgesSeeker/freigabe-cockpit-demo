@@ -55,7 +55,7 @@ data/peec/*.json  (Replay, je Datei ein Feld formerCall)       PEEC_MCP_URL + PE
                           peec_regeln.py   (Verbotsliste, Preis auf Vergleichsseite, Wertung braucht Beleg)
                                    │
                                    ▼
-                          peec_pipeline.py ─▶ data/peec-cockpit.json + data/peec-cockpit-data.js
+                          peec_pipeline.py ─▶ data/peec-cockpit-data.js
                                    │
                                    ▼
                           index.html, Reiter „KI-Sichtbarkeit“
@@ -196,7 +196,7 @@ Wortlaut, verkürzt: mehr Luft im Reiter KI-Sichtbarkeit, jeder Fall der Freigab
 - Übersicht: Der Stufen-Streifen und die drei Kacheln standen auf verschiedenen Spalten. Jetzt gibt es einen verbundenen Ablauf aus vier Kästchen auf derselben Kante: Stufe 1, Stufe 2, Stufe 3, Nachprüfung. Pfeile verbinden sie, am Handy untereinander. Jedes Kästchen nennt seine Zahl und führt zum passenden Reiter.
 - Kopf entschlackt. Entfernt: das Abzeichen „Demo mit erfundenen Daten“, die Zeile „Arbeitsprobe von Ole Fiegenbaum“, der Zusatz „Alle 21 Beispiel-Vorprüfungen sind grün“ und die Angabe „Geld-Entscheidung offen“. Hinweis und Autor stehen jetzt in der Fußzeile. Die Überschrift ist unverändert.
 - Bauweg und Architektur: drei neue Kästen oben. Der Weg von der Peec-Messung bis zur Nachprüfung in sieben Schritten, die drei Reviews mit ihren Funden in Klartext und der letzte Testlauf.
-- Testzahlen stehen nur noch so in der Ansicht, wie `python testlauf.py` sie schreibt. Das Skript startet jede der fünf Reihen als eigenen Prozess und liest den Exit-Code (`data/testlauf.json`).
+- Testzahlen stehen nur noch so in der Ansicht, wie `python testlauf.py` sie schreibt. Das Skript startet jede der fünf Reihen als eigenen Prozess und liest den Exit-Code (`data/testlauf-data.js`).
 
 ## Fund aus einer zweiten Prüfung (16.12.2026)
 
@@ -207,7 +207,7 @@ Behoben: Der Opener richtet sich nach demselben normalisierten Host wie die Prü
 
 - Stufe-1-Fälle sind keine großen Karten mehr, sondern eine leise Liste. Eine Zeile je Fall zeigt was, Regel und Mandant und die Vertrauenszahl. Details, Prüfungen, Änderung, Verlauf und „Fehler melden & zurückrollen“ stehen erst beim Aufklappen. Eine gezogene Notbremse wird rot und bleibt offen.
 - Oben ein entlastender Satz, ohne Doppelpunkt und Gedankenstrich.
-- Vertrauenszahl je Regel, zum Beispiel „N von M ohne Fehler“, mit Fehlerliste (Datum, Mandant, wo). Sie kommt nur aus `stufe1_historie.berechne_vertrauen()` über die einzelnen Läufe in `data/stufe1-historie.json`. Die Läufe der Demo-Regeln sind erfunden und als Demo gekennzeichnet (`demo: true`, Hinweis unter der Liste und in der Fußzeile).
+- Vertrauenszahl je Regel, zum Beispiel „N von M ohne Fehler“, mit Fehlerliste (Datum, Mandant, wo). Sie kommt nur aus `stufe1_historie.berechne_vertrauen()` über die einzelnen Läufe in `data/stufe1-historie-data.js`. Die Läufe der Demo-Regeln sind erfunden und als Demo gekennzeichnet (`demo: true`, Hinweis unter der Liste und in der Fußzeile).
 - Peec hat keine erfundene Historie. Die zehn Peec-Entwürfe auf Stufe 1 zeigen „noch keine Läufe“.
 - Tests in `test_peec.py` (`SB …`): Zahl rechnet die Läufe nach, Datei ist aktuell, jede Regel hat Historie, keine Peec-Läufe, keine feste Zahl im Text, ein Fehlertag ohne Lauf bricht den Generator ab.
 
@@ -248,7 +248,7 @@ Ruhig im Normalbetrieb, Farbe nur, wo sie etwas sagt.
 
 **Mutationstest** (`mutationstest.py`). Je Mutation eine frische Kopie, alle Testreihen aus `testlauf.py` (die zwei Browser-Prüfungen nur bei Mutationen in `index.html`), erkannt heißt mindestens eine Reihe mit Exit ungleich 0.
 - M01 bis M14 an den heutigen Code angepasst (M01 und M05 hatten neue Fundstellen), dazu P01 bis P07 für die Peec-Schutzregeln (Verbotsliste, Preis auf Vergleichsseite, Beleg, Host-Positivliste, Werkzeugliste, Freigabe an Text gebunden, Handoff-Sperre).
-- Erster Lauf: P07 überlebte, weil die Schema-Prüfung den Handoff zusätzlich abfängt. Neuer Test prüft die erste Schicht (Code `handoff_nur_mensch`). Danach 20 von 21 erkannt, nur M05 überlebt (Laufzeit-Unterschied, kein Funktionstest sieht ihn). Ergebnis in `data/mutationstest.json`, Tabelle im Bauweg.
+- Erster Lauf: P07 überlebte, weil die Schema-Prüfung den Handoff zusätzlich abfängt. Neuer Test prüft die erste Schicht (Code `handoff_nur_mensch`). Danach 20 von 21 erkannt, nur M05 überlebt (Laufzeit-Unterschied, kein Funktionstest sieht ihn). Ergebnis in `data/mutationstest-data.js`, Tabelle im Bauweg.
 
 ## Runde 17.12.: Tour, Lesertest, Kürzen
 
@@ -307,7 +307,7 @@ Leitlinie und Umsetzung:
 - Die entschiedene Karte wird an ihrem Platz zu einer Bestätigungszeile ("Freigegeben, Ticket ausgestellt") mit "Rückgängig" und einem leisen Link "Im Protokoll ansehen".
 - Die nächste offene Karte rückt sanft darunter nach und ist die neue Hauptaktion.
 - Älteres Erledigtes steht unter "Heute erledigt".
-- Rückgängig öffnet die Karte wieder. Das Protokoll bekommt einen neuen Eintrag "Zurückgenommen", der alte bleibt stehen. Nach dem Scharfschalten einer Regel gibt es kein Rückgängig.
+- Rückgängig öffnet die Karte wieder. Das Protokoll bekommt einen neuen Eintrag "Zurückgenommen", der alte bleibt stehen. Nach dem Scharfschalten einer Regel gibt es kein Rückgängig, ebenso nach allem, was die Karte „nicht zurücknehmen“ nennt, etwa einem verschickten Bericht.
 - Gescrollt wird nur, wenn das Ziel nicht ganz zwischen Reiterleiste und Unterkante steht (`zeigeRuhig`).
 - Mit prefers-reduced-motion gibt es keine Bewegung.
 - Reiter-Zähler leuchten kurz auf, wenn sie sich ändern.
@@ -344,7 +344,7 @@ Ziel: das Vorgehen vor dem Code zeigen (Shape Up, Appetit, Recherche).
   2. Appetit und No-Gos nach Shape Up (Bauweg-Text „Mein Bauweg vor dem Code“).
   3. Recherche mit Perplexity Deep Research (docs/RECHERCHE.md).
   4. Regeln vor dem Code (BAUWEG §2).
-  5. Bauen und prüfen (BAUWEG §5, data/testlauf.json, data/mutationstest.json).
+  5. Bauen und prüfen (BAUWEG §5, data/testlauf-data.js, data/mutationstest-data.js).
 - Die Prüf- und Mutationszahlen in Schritt 5 kommen zur Laufzeit aus den aufgezeichneten Läufen. Im Text steht keine feste Zahl.
 - docs/RECHERCHE.md ist ein kurzer Auszug aus der Perplexity-Recherche vom 11.12.2026 und enthält nur Muster und Beispiele. Die Quellen hat Perplexity genannt, einzeln geprüft sind sie nicht, und das steht oben im Auszug. Es gibt keine Fall- oder Personennamen.
 - „Meine Werkzeuge“ hat eine neue erste Zeile: Recherche mit Perplexity Deep Research.

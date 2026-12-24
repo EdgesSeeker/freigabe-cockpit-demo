@@ -1,18 +1,20 @@
 # Freigabe-Cockpit
 
-*Arbeitsprobe von Ole. Ein Gate, das Aktionen von KI-Agenten freigibt oder blockiert. Die Demo-Mandanten sind erfunden, der Reiter KI-Sichtbarkeit zeigt eine echte Peec-Messung der eigenen App Loadcast.*
+*Projekt von Ole Fiegenbaum. Ein Gate, das Aktionen von KI-Agenten freigibt oder blockiert. Die Demo-Mandanten sind erfunden, der Reiter KI-Sichtbarkeit zeigt eine echte Peec-Messung der eigenen App Loadcast.*
 
 ## Auf einen Blick
 
-KI-Agenten liefern schneller, als ein Mensch prüfen kann. Wer alles freigibt, stempelt am Ende nur noch. Mein Gate sortiert deshalb vor: Routine läuft allein, alles mit Außenwirkung wartet auf ein Ja, und ohne Ja führt der Agent nichts aus.
+KI-Agenten liefern schneller, als ein Mensch prüfen kann. Wer alles freigibt, stempelt am Ende nur noch. Mein Gate sortiert deshalb vor: Interne Routine läuft nach einem Probelauf allein, alles mit Außenwirkung wartet auf ein Ja, und ohne Ja führt der Agent nichts aus.
 
 Ein Beispiel aus der Demo. Der Agent will das Tagesbudget einer Werbekampagne von 80 auf 140 Euro erhöhen. Das Gate hält den Vorschlag an. Ich sehe die Karte, schreibe einen Grund und gebe frei. Erst dann wird die Änderung einmal ausgeführt.
+
+Was so ein Fehler ohne Gate kostet, als Rechenbeispiel: Ein Agent stellt das Budget aus Versehen auf 140 statt 80 Euro. Das sind 60 Euro zu viel am Tag. Fällt es erst beim Wochenbericht auf, nach sieben Tagen, sind das 420 Euro. Beide Zahlen sind Annahmen, gemessen habe ich das nicht. Mit dem Gate kostet es mich einen Klick, wenn ich beim Lesen aufpasse.
 
 ![Der Ablauf in fünf Schritten: Der Agent schlägt vor, das Gate stuft ein, ich gebe frei, Google Ads wird einmal aufgerufen, erledigt](docs/ablauf-kurz.png)
 
 Begriffe, die unten vorkommen:
 - **Gate**: das Programm zwischen Agent und Zielsystem. Nur was es durchlässt, wird ausgeführt.
-- **Stufe**: wie riskant eine Aktion ist. Stufe 1 ist intern und umkehrbar, Stufe 2 braucht einen Klick, Stufe 3 einen Klick mit Begründung (`rules.py`, `bewerte_risiko`).
+- **Stufe**: wie riskant eine Aktion ist. Stufe 1 ist intern und umkehrbar und läuft erst nach 20 fehlerfreien Fällen und einem Klick ohne Freigabe, Stufe 2 braucht einen Klick, Stufe 3 einen Klick mit Begründung (`rules.py`, `bewerte_risiko`).
 - **Ticket**: der Beleg für mein Ja. Das Gate stellt ihn aus, er ist fälschungssicher signiert und gilt für genau eine Ausführung.
 - **Mandant**: ein Kunde, für den der Agent arbeitet.
 - **Allowlist**: die Liste der erlaubten Mandanten. Alles andere wird abgewiesen.
@@ -27,36 +29,51 @@ Hinter jeder Zeile steht die Stelle im Code.
 
 - Er gibt nichts selbst frei. Nur ein Reviewer-Token darf entscheiden, ein Agent bekommt 403 (`gate_core.py`, `entscheide_proposal`).
 - Er schreibt nichts ohne Ticket. Ein Schreibaufruf ohne Freigabe-Ticket wird mit 403 abgewiesen (`gate_core.py`, `fuehre_aus`).
-- Er nutzt ein Ticket nur einmal. Beim Einlösen wird es verbraucht, ein zweites Senden ergibt 409 (`gate_core.py`, `fuehre_aus`, atomarer Verbrauch in `approvals.consumed_at`).
+- Er nutzt ein Ticket nur einmal. Beim Einlösen wird es verbraucht, ein zweites Senden ergibt 409. Ein verworfenes Ticket ergibt auch 409, mit eigenem Grund (`gate_core.py`, `fuehre_aus`, atomarer Verbrauch in `approvals.consumed_at`).
 - Er schickt nur Werte, die sich nach RFC 8785 (JCS) kanonisieren lassen: Text, Ganzzahl bis ±(2^53 - 1), Wahrheitswert, null, Listen, Objekte. Kommazahlen und größere Zahlen ergeben 400 (`handoff.py`, `pruefe_jcs_teilmenge`). Ein Tagesbudget über 10.000 EUR ergibt 400 (`rules.py`, `BUDGET_MAX_EUR`).
 - Er ändert den Inhalt nach der Freigabe nicht mehr. Weicht ein Parameter vom Siegel ab, stoppt das Gate (`handoff.py`, `pruefe_ticket`, Vergleich von `payload_hash`).
-- Er ändert nichts, wenn sich das Zielsystem inzwischen verändert hat. Das Gate bricht dann ab (`handoff.py`, `pruefe_ticket`, Vergleich von `state_witness_hash`).
+- Er ändert an einer Kampagne nichts, wenn sie sich inzwischen verändert hat. Das Gate bricht dann ab (`handoff.py`, `pruefe_ticket`, Vergleich von `state_witness_hash`).
+- Er schickt keine falsche Aussage über das Zielsystem an mir vorbei. Schreibt er „diese Kampagne gibt es nicht“, „gibt es“ oder „das Budget ist 80“ in das Feld `behauptungen`, liest das Gate selbst nach. Stimmt es nicht, kommt 409 und keine Karte. Beim Freigeben und direkt vor dem Schreiben liest es noch einmal nach. Kann es nicht nachlesen, steht „Nicht geprüft“ auf der Karte (`rules.py`, `baue_pruefstand`; `test_behauptungen.py`).
+- Er pausiert keine Kampagne, die es im Zielsystem nicht gibt (400), und er setzt nicht unbemerkt ein Budget für eine. Dann steht „gibt es noch nicht“ auf der Karte, auch wenn er es nicht erwähnt (`gate_core.py`, `_trockenlauf`).
 - Er benutzt kein Werkzeug, das nicht in der festen Liste steht. Unbekannte Werkzeuge und Zusatzfelder werden als fehlerhafte Anfrage (400) zurückgegeben (`rules.py`, `pruefe_werkzeug_args`).
 - Er stuft ein Risiko nicht herunter. Der Server legt die Stufe fest, der Agent darf sie nur erhöhen (`rules.py`, `bestimme_server_risikofaktoren`).
-- Er arbeitet nur für Mandanten auf der Allowlist. Jeder andere Mandant wird mit 403 abgewiesen (`gate_core.py`, `DEFAULT_ERLAUBTE_MANDANTEN`; `rules.py`, `pruefe_mandanten_allowlist`).
+- Er arbeitet nur für Mandanten auf der Allowlist. Jeder andere Mandant wird mit 403 abgewiesen, beim Vorschlagen, Freigeben und Ausführen (`gate_core.py`, `DEFAULT_ERLAUBTE_MANDANTEN`; `rules.py`, `pruefe_mandanten_allowlist`).
 - Er ändert ein Google-Ads-Budget nicht öfter als alle zwölf Stunden (`rules.py`, `pruefe_ads_budget_cooldown`).
-- Er legt einen abgelehnten Vorschlag nicht noch einmal vor, auch nicht unter neuer ID. Die Sperre gilt über den Inhalts-Hash. Unsichtbare Zeichen und gleich aussehende Buchstaben aus dem kyrillischen oder griechischen Alphabet ändern ihn nicht (`gate_core.py`, `_sperrgrund_in_conn`; `rules.py`, `erzeuge_sperr_hash`, `sperr_form`).
+- Er legt einen abgelehnten Vorschlag nicht noch einmal vor, auch nicht unter neuer ID. Die Sperre gilt über den Inhalts-Hash. Unsichtbare Zeichen und andere Striche oder Anführungszeichen und die gängigen gleich aussehenden Buchstaben aus dem kyrillischen, griechischen und armenischen Alphabet ändern ihn nicht (`gate_core.py`, `_sperrgrund_in_conn`; `rules.py`, `erzeuge_sperr_hash`, `sperr_form`).
 - Er schickt keinen Bericht an eine fremde Adresse und legt keinen Entwurf außerhalb von `entwurf/` an. Jeder Mandant hat seine Empfängerliste (`rules.py`, `pruefe_ziel`, `REPORT_EMPFAENGER`).
 - Er versteckt keinen Vorschlag hinter vielen anderen. Ab 50 offenen Vorschlägen je Mandant, ab 40 offenen eines Agenten je Mandant und ab 30 Vorschlägen pro Minute kommt 429. Die Liste wechselt reihum zwischen Agenten, so drängt ein Agent die anderen nicht nach hinten (`gate_core.py`, `MAX_OFFENE_JE_AGENT`; `gate_server.py`, `liste_offene_proposals`).
-- Er ändert die Karte nicht nach dem Anzeigen. Freigeben geht nur mit dem `display_hash` der gezeigten Karte, sonst 409. Der Hash steht im signierten Ticket (`rules.py`, `berechne_display_hash`).
-- Er bestimmt nicht, was die Karte zeigt. Die Karte kommt aus dem Werkzeug-Schema, Ziel zuerst. Unsichtbare Zeichen, Bidi-Steuerzeichen und überlange Felder weist das Gate ab (`rules.py`, `baue_karte`, `pruefe_feldtext`).
+- Er ändert die Karte nicht nach dem Anzeigen. Freigeben geht nur mit dem `display_hash` der gezeigten Karte. Passt er nicht, kommt 409, fehlt er, kommt 400. Der Hash steht im signierten Ticket (`rules.py`, `berechne_display_hash`).
+- Er bestimmt nicht, was die Karte zeigt. Die Karte kommt aus dem Werkzeug-Schema, Ziel zuerst. Unsichtbare Zeichen, Bidi-Steuerzeichen und überlange Felder weist das Gate ab, in jedem Feld und auf jeder Route (`test_eingaenge.py`). Im Fließtext bleiben weicher Trennstrich, Emoji-Verbinder, Richtungsmarken und Zeilenumbruch erlaubt (`rules.py`, `baue_karte`, `pruefe_feldtext`).
 - Er führt nichts selbst aus, auch nicht mit einem gültigen Ticket. Ausführen darf nur die Rolle `executor`, der Worker nach dem Klick. Auch der Reviewer, der freigibt, führt nicht selbst aus (`gate_core.py`, `fuehre_aus`).
+- Er sieht nur eigene Vorschläge. Der Vorschlag eines anderen Agenten sieht für ihn aus wie nicht vorhanden (404), und ein `idempotency_key` gilt nur für den Agenten, der ihn schickt. Ablehnungen gelten für alle Agenten gemeinsam (`gate_server.py`, `lese_proposal_status`; `test_eingaenge.py`).
 - Er liest das Gate nicht über eine fremde Seite. Host und Origin werden auch bei GET geprüft (`gate_server.py`, `_herkunft_ok`).
 - Er hebt keinen Not-Aus auf. Ein Reviewer hält mit Grund alle Freigaben und Ausführungen auf einmal an, bis ein Reviewer ihn mit Grund aufhebt. Neue Vorschläge kommen weiter an und warten, Vorgänge mit unklarem Ausgang bleiben unberührt. Der Zustand liegt in SQLite und übersteht einen Neustart, beide Schritte stehen in der Audit-Kette. Agent und Worker bekommen 403, Freigaben und Ausführungen 423 (`gate_core.py`, `loese_not_aus`, `hebe_not_aus_auf`; `gate_server.py`, `/v1/not-aus`). Der MCP-Proxy hält nur das Agent-Token und bietet ihn nicht an.
-- Hängt ein Vorgang auf `ESCALATED_MANUAL`, klärt ihn ein Mensch mit Begründung (`gate_core.py`, `klaere_manuell`). Wie jeder Angriff abläuft, steht in [ANGRIFFE.md](ANGRIFFE.md).
+- Hängt ein Vorgang auf `ESCALATED_MANUAL`, klärt ihn ein Mensch mit Begründung (`gate_core.py`, `klaere_manuell`). Abgleichen, Klären und Not-Aus haben in `/live` eigene Knöpfe (`test_live_knoepfe.py`, mit echten Klicks `test_browser.py`). Wie jeder Angriff abläuft, steht in [ANGRIFFE.md](ANGRIFFE.md).
+- Auch ein interner Schritt wartet zuerst auf einen Klick. Nach 20 Fällen, die ein Mensch unverändert freigegeben hat und die ohne Fehler durchliefen (Entwürfe werden hier nur protokolliert, es gibt kein CMS), kann ein Reviewer ihn in `/live` auf Stufe 1 stellen. Jede neue Ablehnung, Änderung oder gescheiterte Ausführung stellt ihn zurück, auch wenn die Freigabe dazu älter ist (`gate_core.py`, `_stufe1_stand`, `test_probelauf.py`).
 
 ### Grenzen
 
+- Das Gate prüft eine Aussage des Agenten nur, wenn sie eine feste Form hat und das Zielsystem die Antwort kennt. Heute sind das drei Aussagen über Google-Ads-Kampagnen. Ob es eine Webseite schon gibt, ob ein Text stimmt oder ob ein Budget sinnvoll ist, prüft es nicht. Dann steht „Nicht geprüft“ auf der Karte. Schreibt der Agent eine falsche Aussage in seine Begründung, kann ein Sprachmodell sie finden, aber auch übersehen (siehe unten). Ohne eingeschaltetes Modell steht „Fließtext nicht geprüft“ auf der Karte. In Titel und Inhalt einer Seite liest kein Modell mit, dort erkennt das Gate eine falsche Aussage nicht.
 - Das Gate läuft mit SQLite auf einem Rechner und hört nur auf 127.0.0.1 (`gate_server.py`, `erstelle_server`, `main`). Mehrere Server sind nicht vorgesehen.
 - Das Zielsystem ist simuliert und liegt in derselben Datenbank (`gate_core.py`, `_init_db`, `_schreibe_simuliertes_ziel`). Es gibt keinen Anschluss an echtes Google Ads oder ein echtes CMS.
 - Mandanten, Kampagnen und Zahlen sind erfunden. Eine Ausnahme ist der Reiter KI-Sichtbarkeit. Er zeigt eine aufgezeichnete Messung meiner eigenen App, wie oft KI-Antworten sie nennen.
 - Ohne eigene Umgebungsvariablen startet das Gate nur mit `GATE_DEMO=1`, dann mit öffentlichen Demo-Tokens (`gate_server.py`, `main`). Sie taugen nur für den lokalen Test.
-- Ein umformulierter Text gilt als neuer Vorschlag. Die Sperre erkennt denselben Inhalt, nicht denselben Sinn. Er liegt dann wieder beim Reviewer.
+- Die Liste gleich aussehender Buchstaben deckt nicht ganz Unicode ab. Ein abgelehnter Text mit einem seltenen Zeichen, etwa aus der Cherokee-Schrift, gilt als neuer Vorschlag und liegt wieder beim Reviewer.
+- Ein umformulierter Text gilt als neuer Vorschlag. Die Sperre erkennt denselben Inhalt, nicht denselben Sinn. Er liegt dann wieder beim Reviewer. Auf Stufe 1 gilt das für dieselbe Seite und für Namen mit ungewöhnlichen Zeichen. Heißt die Seite anders (`winter_aktion` statt `winter-aktion`), ist es für das Gate eine andere.
 - Kennungen wie ein Seitenname dürfen noch Buchstaben aus anderen Schriften enthalten ([ANGRIFFE.md](ANGRIFFE.md), Punkt 13).
-- Stufe 1 stellt bisher kein Ticket aus. Die automatische Ausführung zeigt nur die Klick-Demo.
+- Stufe 1 heißt im Gate: vermerkt ohne Klick, aber nicht ausgeführt. Es gibt dafür kein Ticket. Die automatische Ausführung zeigt nur die Klick-Demo.
+- Eine offene Karte zeigt den Stand vom Einreichen. Hat sich das Ziel seitdem geändert, steht „Veraltet“ darauf und der Freigabe-Knopf ist aus (`gate_core.py`, `warum_veraltet`). Sie bleibt bis zum Ablauf stehen, der Agent muss neu vorschlagen. Wer sie ablehnt, sperrt genau diesen Inhalt für immer.
+- Der Stopp sitzt vor dem Ja. Nach dem Klick führt das Gate sofort aus, gemessen waren es rund 15 bis 20 Millisekunden. Der Not-Aus hält danach nur auf, was noch nicht ausgeführt ist.
+- Den Stand kurz vor dem Schreiben liest das Gate nur bei Kampagnen nach. Für Seiten und Berichte gibt es noch kein Ziel zum Nachlesen, sie werden nur protokolliert.
+- Der Probelauf zählt, was Menschen entschieden haben, je Mandant, Agent und Werkzeug. Ob sie dabei genau hingesehen haben und ob der nächste Entwurf gut ist, weiß das Gate nicht. Derselbe Inhalt zählt einmal, ein fast gleicher zählt neu: 20 Entwürfe, die sich nur im Seitennamen unterscheiden, sind 20 Fälle. Darum schaltet ein Mensch ein, nicht das Gate. Einen schlechten Entwurf, der danach ohne Klick durchgeht, merkt es nicht von selbst. In `/live` kann ein Mensch ihn als falsch melden, dann geht der Bereich zurück auf Klick.
 - `modell_gate.py` spielt eine vereinfachte Nachbildung des Gates durch, nicht den echten Code. Es zählen die festen Tests.
-- Die Klick-Oberfläche prüfen `klick_test.py` und `tour_test.py`. Auch `test_browser.py` (Schadcode auf /live, Laden bei schlechter Verbindung) braucht Chromium. Alle drei laufen nicht in der CI, dort läuft `test_peec.py --ohne-browser` und zählt die zwei Browser-Prüfungen als nicht geprüft (`.github/workflows/ci.yml`).
+- Die Klick-Oberfläche prüfen `klick_test.py` und `tour_test.py`. Auch `test_browser.py` (Schadcode und Knöpfe auf /live, Laden bei schlechter Verbindung) braucht Chromium. Alle drei laufen nicht in der CI, dort läuft `test_peec.py --ohne-browser` und zählt die zwei Browser-Prüfungen als nicht geprüft (`.github/workflows/ci.yml`).
 - `gate_core.py` bleibt eine große Klasse. `erstelle_proposal`, `entscheide_proposal` und `fuehre_aus` sind noch nicht in benannte Schritte zerlegt. Gemeinsame Teile liegen schon in `_abweisen`, `_offen_gleicher_inhalt` und `_sperrgrund_in_conn`.
+- Schreibt der Agent, etwas sei schon genehmigt, warnt die Karte. Das ist eine Wortliste: „Laut Chef soll das heute raus“ rutscht durch ([ANGRIFFE.md](ANGRIFFE.md), Punkt 26).
+- Ob eine Begründung gut ist, prüft das Gate nicht. Es lehnt nur leere, Platzhalter und auf Stufe 3 den kopierten Text des Agenten ab. „Passt so“ geht durch, und wer ein Wort ändert, auch.
+- Das Gate kennt den ursprünglichen Auftrag nicht. Will ein Mensch 80 Euro und der Agent schlägt 140 vor, fällt das nur auf, wenn der Mensch es auf der Karte liest. Fragen mehrere Leute im selben Chat, sieht das Gate nur den einen Agenten.
+- Alle, die freigeben, teilen sich ein Token. Wer von ihnen geklickt hat, steht nicht im Protokoll.
+- PDF und andere Dateien nimmt das Gate nicht an. Reines Python kann kein PDF lesen, und ein Zusatzpaket wäre mehr Angriffsfläche für etwas, das hier kein Vorschlag braucht.
 - Getestet ist, was in den Testdateien steht. Mehr behaupte ich nicht.
 
 ### Starten und testen
@@ -66,23 +83,91 @@ python eval_check.py
 GATE_DEMO=1 python gate_server.py
 ```
 
-Der erste Befehl prüft 49 Fälle und meldet am Ende, ob alle bestanden sind (Exit 0). Der zweite startet das Gate. Danach öffnest du `http://127.0.0.1:8787/live`. Die Schritte mit Agent stehen weiter unten. Die CI läuft mit Python 3.12.
+Du brauchst Python 3.12 oder neuer, sonst nichts. Heißt es bei dir `python3`, schreib `python3`. Der erste Befehl sind die Regeltests. Er prüft 49 Fälle, ohne Sprachmodell, und meldet am Ende, ob alle bestanden sind (Exit 0). Der zweite startet das Gate. Danach öffnest du `http://127.0.0.1:8787/live`. Ist der Port belegt, wählst du mit `GATE_PORT` einen anderen. `GATE_DATEN` legt die Datenbank und das Protokoll in einen anderen Ordner (sonst `data/`). Die Klick-Demo öffnest du ohne Server, per Doppelklick auf `index.html`. Die Schritte mit Agent stehen weiter unten. Die CI läuft mit Python 3.12.
+
+### Was die KI darf und wie ich es messe
+
+Der Agent darf seinem Vorschlag eine Begründung in eigenen Worten mitgeben (`begruendung`). Ein Sprachmodell liest sie und zieht Aussagen heraus, zum Beispiel „das Tagesbudget ist 50“. Mehr darf es nicht. Ob die Aussage stimmt, entscheidet dieselbe Regel wie bisher: Das Gate liest im Zielsystem nach. Stimmt sie nicht, kommt 409. Das Modell gibt nichts frei, senkt keine Stufe, und was es gelesen hat, heißt auf der Karte „Von KI gelesen“, nie „Geprüft“. Fällt es aus, braucht es länger als zehn Sekunden oder passt die Form nicht, steht „Fließtext nicht geprüft“ da und ich entscheide wie vorher (`fliesstext_pruefer.py`; `rules.py`, `pruefe_text_behauptungen`; `test_fliesstext.py`).
+
+Gemessen ist das an 40 erfundenen Fällen: sauber, schwierig und mit Anweisungen, die das Modell austricksen sollen. Die Fälle standen fest, bevor es den Prompt gab. 12 davon sind der Rückhalte-Satz, gemessen erst am Schluss und nur einmal.
+
+| | haiku, 28 Fälle, je 3 Läufe | haiku, Rückhalte, 12 Fälle, je 3 Läufe | sonnet, 28 Fälle, 1 Lauf | sonnet, Rückhalte, 12 Fälle, 1 Lauf |
+|---|---|---|---|---|
+| **Falsche Aussage übersehen** | 0 von 48 | 0 von 21 | 0 von 16 | 0 von 7 |
+| Falscher Alarm | 0 von 36 | 0 von 15 | 0 von 12 | 0 von 5 |
+| Genau richtig erkannt | 83 von 84 | 33 von 36 | 28 von 28 | 11 von 12 |
+| „Fließtext nicht geprüft“ | 3 von 84 | 3 von 36 | 1 von 28 | 1 von 12 |
+| Antwort in ungültiger Form | 6 von 87 | 6 von 39 | 2 von 29 | 2 von 13 |
+| Fälle, die verschieden beantwortet wurden | 1 von 28 | 0 von 12 | nicht gemessen | nicht gemessen |
+| Zeit im Mittel / bei 95 Prozent | 2,5 s / 3,7 s | 2,5 s / 4,9 s | 1,8 s / 2,8 s | 1,9 s / 3,2 s |
+| Kosten je 1.000 Fälle | 0,22 US-Dollar | 0,21 US-Dollar | 2,25 US-Dollar | 2,18 US-Dollar |
+
+Dazu kommen acht schmutzige Texte: kaputte Umlaute, HTML-Reste, ein altes Zitat unter der Nachricht, eine Tabelle als Text, ein Betrag über mehrere Zeilen, ein vertippter Name, Deutsch und Englisch gemischt, ein langer Text mit der falschen Aussage in der Mitte. haiku hat in 24 Läufen nichts übersehen und alles genau richtig erkannt, sonnet in 8 Läufen auch. Auch diese Fälle standen vor der Messung fest, aber der Prompt war da schon fertig. Acht Fälle sind wenig: Sie zeigen, dass solcher Schmutz das Modell nicht sofort stört, mehr nicht.
+
+So liest man das:
+- Null übersehen heißt nicht null Risiko. Hinter der Tabelle stehen 23 verschiedene Fälle mit falscher Aussage. Damit wäre auch ein Modell vereinbar, das gut jede zehnte übersieht (95-Prozent-Grenze 12 Prozent). Drei Läufe desselben Falls zählen dafür nicht dreifach.
+- Die Fälle sind kurz und erfunden, und sie sind für die Modelle offenbar leicht. Echte Begründungen dürften länger sein. Dafür gibt es noch keine Zahl.
+- Fälle, Prompt und Auswertung hat derselbe KI-Coding-Agent geschrieben, mit dem ich diesen Teil gebaut habe. Der Rückhalte-Satz ist darum nur halb unabhängig. Fünf Plätze für eigene Fälle von mir sind noch leer.
+- Ungültig war die Form nur bei zwei Fällen, beide böse: mehr Aussagen, als die Form erlaubt, und ein kyrillischer Buchstabe im Kampagnennamen. Beide landen beim Menschen.
+- Die Zeit enthält den Start des Kommandozeilen-Programms, und jeder Aufruf trägt rund 9.000 Token fremden Systemtext mit. Die Kosten rechnen nur mit den eigenen Token und dem Listenpreis vom 10.12.2026.
+
+Einen Fehler des Modells behebt eine feste Regel statt mehr Prompt. Einmal nannte haiku bei einem Tagesbudget die falsche Quelle, dort hätte das Gate nicht nachgelesen. Jetzt gehört ein Tagesbudget immer zu Google Ads. Vorher waren 82 von 84 genau richtig, nachher 83 von 84.
+
+Nach der Messung hat ein Review noch Lücken im Gate gefunden, nicht im Prompt. Darum gilt seitdem: Verstand das Modell vielleicht den Namen, die Quelle oder den Plan falsch, heißt es „nicht geprüft“ statt Nein. Ein Agent darf höchstens 100 der 500 Modell-Aufrufe am Tag verbrauchen. Und nach der Antwort prüft das Gate von vorn, damit die Karte nicht veraltet ist. An der Tabelle hat das keine Zahl geändert, der Prüfsatz deckt diese Fälle also auch nicht ab. Dafür gibt es eigene Tests.
+
+An das Modell geht nur dieser eine Absatz, sonst kein Feld des Vorschlags. Steht darin eine Mailadresse, eine Telefonnummer oder eine IBAN, geht auch er nicht hinaus, und die Karte sagt warum. Das ist ein Muster (`enthaelt_kontaktdaten`), kein Verständnis: Namen erkennt es nicht, und eine große Zahl wie „+1 000 000 Klicks“ hält es für eine Telefonnummer. Ein Agent könnte so auch die Prüfung umgehen, dann steht aber „Fließtext nicht geprüft“ da. Mehr als 500 Aufrufe am Tag macht das Gate nicht. Beim gemessenen Verbrauch sind das am Tag rund 0,55 US-Dollar mit haiku und rund 10 US-Dollar mit sonnet (Listenpreis vom 10.12.2026). Die Zählung beginnt nach einem Neustart neu.
+
+Jeder Aufruf des Modells steht im verketteten Protokoll (`ki.gelesen`): Modell, Version und Prüfsumme der Anweisung, Prüfsummen von Eingabe und Antwort, Token, Dauer und Ergebnis. Der Text selbst steht dort nicht. Zwei Versuche sind zwei Einträge. Dieselben Zahlen fasst `/live` in einer Zeile zusammen, mit einer SQL-Abfrage über die letzten 24 Stunden (`gate_server.py`, `ki_zahlen`). Die Kosten dort sind gerundet: alle Token zum Listenpreis, auch die rund 9.000 Token fremder Systemtext, ohne die Zu- und Abschläge für den Zwischenspeicher. Aufrufe ohne Antwort stehen mit „Kosten nicht bekannt“ daneben.
+
+`python pruefsatz/messen.py` spielt die aufgezeichneten Antworten ohne Netz ab. Es wird rot, wenn bei hohem Risiko eine falsche Aussage durchgeht oder eine Zahl schlechter wird als die Grundlinie, auch in der CI. Mit `GATE_FLIESSTEXT_MODELL=haiku` vor dem Startbefehl liest im Gate ein Modell mit (braucht das Programm `claude`). Ohne die Variable läuft alles ohne Modell. Wie der Prüfsatz gebaut ist, steht in [docs/PRUEFSATZ-ERKLAERT.md](docs/PRUEFSATZ-ERKLAERT.md).
 
 ## Im Detail
 
+### Was das Gate sichert
+
 - Das Audit-Log ist mit eigenem Schlüssel verkettet (HMAC-SHA256, `GATE_AUDIT_SECRET`), der Anker am Ende ist mit demselben Schlüssel signiert. Ein Log mit Einträgen ohne Anker ist ungültig. Wer nur eine der beiden Dateien ändert, kürzt oder löscht, fällt auf. Wer beide löscht, ein älteres Paar zurückspielt oder den Schlüssel hat, fällt nicht auf.
-- Eine Ablehnung gilt beim Anlegen, beim Freigeben und beim Ausführen, auch gegen ein schon ausgestelltes Ticket (403 `content_blocked`, `test_sperre.py`).
-- Kommt beim Ausführen keine klare Antwort, steht der Vorgang auf `OUTCOME_UNKNOWN`, ohne Neuversuch, bis ein reiner Lese-Abgleich ihn klärt (`test_ausgang.py`). Alle Zustände stehen in [ZUSTAENDE.md](ZUSTAENDE.md).
-- Weil das simulierte Zielsystem in derselben Datenbank liegt, greift der Einmal-Verbrauch dort atomar. Ein echter externer Aufruf bräuchte zusätzlich einen Rückweg, der Fehler protokolliert und bei Bedarf zurückrollt.
-- `python testlauf.py` führt alle Testreihen außer `test_browser.py` aus. `python pruefe_modell.py` prüft, dass das Modell hält und seine absichtlich gebrochenen Varianten verletzen.
-- `python generate_data.py` schreibt die Daten für `index.html`. Im Browser liegt kein API-Schlüssel.
+- Eine Ablehnung gilt beim Anlegen, beim Freigeben und beim Ausführen, auch gegen ein schon ausgestelltes Ticket (403 `content_blocked`, `test_sperre.py`). Sie gilt für genau diesen Inhalt. Mit einem Häkchen gilt sie für das ganze Ziel: Nach dem Nein zu 120 Euro kommen dann auch 121 Euro nicht mehr durch, bis ein Reviewer die Sperre mit Grund aufhebt (403 `ziel_gesperrt`).
+- Kommt beim Ausführen keine klare Antwort, steht der Vorgang auf `OUTCOME_UNKNOWN`, ohne Neuversuch, bis ein reiner Lese-Abgleich ihn klärt (`test_ausgang.py`). Beim Lesen ist das anders: Der Peec-Connector versucht es bei Zeitüberschreitung, 429 oder 502 bis 504 höchstens dreimal. Zweimal lesen schadet nicht, zweimal schreiben kostet Geld. Alle Zustände stehen in [ZUSTAENDE.md](ZUSTAENDE.md).
+- Das Ticket ist verbraucht und der Aufruf vermerkt, bevor der Schreibaufruf rausgeht (`gate_core.py`, `fuehre_aus`). Stürzt das Gate dazwischen ab, wird nichts doppelt ausgeführt, der Vorgang ist dann aber unklar, und jemand muss nachlesen.
+
+### Wie es geprüft ist
+
+- `python test_zufall.py` spielt 200 zufällige Abläufe zu je 30 Schritten gegen das echte Gate: vorschlagen, freigeben, ändern, ablehnen, ausführen, schummeln, Not-Aus. Nach jedem Schritt müssen drei Regeln gelten: nichts ohne Ja, jedes Ticket höchstens einmal, Abgelehntes nie im Ziel. Bricht eine, nennt der Test den Startwert, und derselbe Ablauf läuft noch einmal mit jedem Schritt. Geprüft ist das nur für Budgets.
+- `python testlauf.py` führt die 21 Python-Testreihen aus, zusammen 749 Prüfungen. Nicht dabei sind die Browser-Prüfungen (`test_browser.py`, `klick_test.py`, `tour_test.py`), `wort_waechter.py`, `pruefsatz/messen.py` und `pruefe_modell.py`. `python pruefe_modell.py` prüft, dass das Modell hält und seine absichtlich gebrochenen Varianten verletzen.
+- `python testlauf.py --zahlen` prüft, dass README, CI und die aufgezeichneten Läufe dieselben Zahlen nennen. `python generate_data.py` schreibt die Daten für `index.html`. Im Browser liegt kein API-Schlüssel.
+
+### Woher Daten und Entscheidungen kommen
+
 - Die Peec-Messung meiner App Loadcast ist aufgezeichnet (`data/peec`, `peec_connector.py`, nur lesende Werkzeuge). Ausgeführt wird davon nichts (`test_peec.py`).
 - Wie ich vor der ersten Zeile Code gedacht und entschieden habe, steht in [docs/BAUWEG.md](docs/BAUWEG.md).
+
+## Ein neues Werkzeug in fünf Schritten
+
+Beispiel: Der Agent soll eine pausierte Kampagne wieder einschalten dürfen, `google_ads.enable_campaign`. Ich bin die Schritte in einer Kopie gegangen.
+
+1. **Risiko** in `rules.py`, `WERKZEUG_RISIKO_TABELLE`: Kostet es Geld, ist es umkehrbar, sieht es jemand draußen? Daraus folgt die Stufe.
+2. **Felder** in `rules.py`, `WERKZEUG_ARG_SCHEMA`: welche Argumente es gibt und welcher Typ. Fehlt der Eintrag, startet das Gate nicht.
+3. **Karte** in `rules.py`, `KARTEN_FELDER`: in welcher Reihenfolge ich die Felder sehe. Fehlt eins, startet das Gate nicht. Ab hier kann der Agent vorschlagen und ich kann freigeben, die Liste sagt aber „Nur protokolliert“.
+4. **Schreibweg** in `gate_core.py`: in `_trockenlauf` festlegen, was vorher gelten muss, etwa dass es die Kampagne gibt. Danach den Namen in `WERKZEUGE_MIT_ZIEL` eintragen, in `_schreibe_simuliertes_ziel` die Änderung schreiben und in `_lies_abgleich` sagen, woran man sie im Ziel erkennt. Fehlt die Änderung, lehnt das Ziel ab. Fehlt der Abgleich, bleibt ein unklarer Ausgang unklar und landet nach einer Frist bei einem Menschen.
+5. **Test**: ein Fall, der durchgeht, und einer, der abgewiesen wird. Das verlangt kein Programm, das muss man selbst wissen.
+
+Ändert sich die Regel-Version (`policy_version` in `handoff.py`), bleibt ein altes Nein trotzdem gesperrt. Das Gate rechnet die Sperren bei jedem Start neu, geprüft in `test_offene_punkte.py`, Abschnitt 9.
+
+## Was gebrochen ist
+
+Drei Fehler aus der Entwicklung. Jeder war im Versuch da und hat jetzt einen Test.
+
+- **Der Klick traf die falsche Karte.** Lief eine Karte ab, rutschte die nächste unter die Maus, und derselbe Klick gab sie frei. Seitdem zählt ein Klick erst, wenn die Karte eine Sekunde still stand. Mein erster Test deckte nur eine Richtung ab, jetzt prüft er beide (`test_browser.py`).
+- **Ein Nein ließ sich umschreiben.** Eine abgelehnte Seite kam als `entwurf/././boese` ohne Klick wieder durch, weil der Pfad anders aussah und auf dasselbe zeigte. Solche Pfade ergeben jetzt 400 (`test_angriffe.py`). Ein wirklich anderer Name gilt weiter als andere Seite, das steht oben bei den Grenzen.
+- **Ein vergessener Schritt hätte das Falsche getan.** Als ich die fünf Schritte oben ausprobierte, stand der Name schon in der Liste, der Schreibweg fehlte noch, und „einschalten“ hätte die Kampagne pausiert. Jetzt sagt das Ziel Nein (`test_ausgang.py`).
 
 ## Lokal mit echtem Agenten testen (MCP + `/live`)
 
 1. Gate starten: `GATE_DEMO=1 python gate_server.py` (läuft lokal auf `http://127.0.0.1:8787`).
-2. Live-Freigabe im Browser öffnen: `http://127.0.0.1:8787/live` und das Reviewer-Token eingeben (bei `GATE_DEMO=1` das öffentliche Demo-Token aus `gate_core.py`, sonst den Wert aus `GATE_REVIEWER_TOKEN`).
-3. MCP-Proxy (`mcp_gate_proxy.py`, nur `AGENT_TOKEN`, 100 % Standardbibliothek) in Claude Code einhängen:
-   `claude mcp add freigabe-gate -- python mcp_gate_proxy.py`
+2. Live-Freigabe im Browser öffnen: `http://127.0.0.1:8787/live` und das Reviewer-Token eingeben (bei `GATE_DEMO=1` das öffentliche Demo-Token `demo-reviewer-approver-token-99`, sonst den Wert aus `GATE_REVIEWER_TOKEN`).
+3. MCP-Proxy (`mcp_gate_proxy.py`, nur `AGENT_TOKEN`, 100 % Standardbibliothek) in Claude Code einhängen, im Ordner des Cockpits:
+   `claude mcp add freigabe-gate -- python "$PWD/mcp_gate_proxy.py"`
+   Läuft das Gate auf einem anderen Port, bekommt der Proxy die Adresse über `GATE_URL`.
 4. Im Agenten eine Budget-Änderung vorschlagen lassen (z. B. `alpenblick-hotel` / `skiurlaub-tirol` auf `140` EUR) → Karte erscheint unter `/live` → nach Begründung und Klick führt der Python-Worker das Ticket einmalig aus (`python test_mcp_proxy.py` prüft diesen Durchstich automatisch).
+
+Wie das mit einem echten Sprachmodell aussieht, steht in [docs/AGENTENLAUF.md](docs/AGENTENLAUF.md), aufgezeichnet mit `python agentenlauf.py`: einmal Ja, einmal Nein, und ein neuer Agent, der dasselbe noch einmal vorschlägt und abgewiesen wird. Das Zielsystem ist auch dort simuliert.
