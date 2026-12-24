@@ -1,6 +1,6 @@
 // Automatisch erzeugt von mutationstest.py, nicht von Hand ändern
 window.MUTATIONSTEST = {
- "zeit": "2026-12-24T23:32Z",
+ "zeit": "2026-12-24T23:43Z",
  "original": [
   {"reihe": "eval_check.py", "exit_code": 0, "zeile": "Ergebnis: 49/49 Prüffälle bestanden."},
   {"reihe": "demo_connector.py", "exit_code": 0, "zeile": "Ergebnis (HTTP-Gate + Connector): 14/14 Szenarien bestanden."},
@@ -16,7 +16,7 @@ window.MUTATIONSTEST = {
   {"reihe": "test_pruefer.py", "exit_code": 0, "zeile": "Ergebnis (Prüferfunde): 60/60 Prüfungen bestanden."},
   {"reihe": "test_not_aus.py", "exit_code": 0, "zeile": "Ergebnis (Not-Aus): 16/16 Prüfungen bestanden."},
   {"reihe": "test_fremdpruefer.py", "exit_code": 0, "zeile": "Ergebnis (Fremdprüfer): 54/54 Prüfungen bestanden."},
-  {"reihe": "test_offene_punkte.py", "exit_code": 0, "zeile": "Ergebnis (Offene Punkte): 48/48 Prüfungen bestanden."},
+  {"reihe": "test_offene_punkte.py", "exit_code": 0, "zeile": "Ergebnis (Offene Punkte): 49/49 Prüfungen bestanden."},
   {"reihe": "test_behauptungen.py", "exit_code": 0, "zeile": "Ergebnis (Behauptungen): 27/27 Prüfungen bestanden."},
   {"reihe": "test_live_knoepfe.py", "exit_code": 0, "zeile": "Ergebnis (Live-Knöpfe): 24/24 Prüfungen bestanden."},
   {"reihe": "test_probelauf.py", "exit_code": 0, "zeile": "Ergebnis (Probelauf): 48/48 Prüfungen bestanden."},
@@ -24,8 +24,8 @@ window.MUTATIONSTEST = {
   {"reihe": "test_fliesstext.py", "exit_code": 0, "zeile": "Ergebnis (Fließtext-Prüfer): 64/64 Prüfungen bestanden."},
   {"reihe": "test_zufall.py", "exit_code": 0, "zeile": "Ergebnis (Zufallsfolgen): 3/3 Prüfungen bestanden."}
  ],
- "erkannt": 133,
- "gesamt": 134,
+ "erkannt": 134,
+ "gesamt": 135,
  "mutationen": [
   {"id": "M01", "was": "Einmal-Verbrauch: Status-Bedingung beim Verbrauch des Tickets weg", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["eval_check.py", "demo_connector.py", "test_review_funde.py", "test_sperre.py", "test_grenzen.py", "test_offene_punkte.py", "test_zufall.py"]},
   {"id": "M02", "was": "Einmal-Verbrauch: Prüfung der Zeilenzahl weg", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["eval_check.py", "demo_connector.py", "test_review_funde.py", "test_sperre.py", "test_grenzen.py", "test_offene_punkte.py", "test_zufall.py"]},
@@ -160,6 +160,7 @@ window.MUTATIONSTEST = {
   {"id": "A35", "was": "Ein Agent nimmt ein Nein zurück", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
   {"id": "A36", "was": "Ein Nein geht ohne Grund zurück", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
   {"id": "A37", "was": "Ein längst zurückgenommenes Nein zählt noch mit", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
-  {"id": "A38", "was": "Das Zurücknehmen löst auch die ID eines anderen Nein", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]}
+  {"id": "A38", "was": "Das Zurücknehmen löst auch die ID eines anderen Nein", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"]},
+  {"id": "A51", "was": "Das Vorschaubild hat keine volle Adresse", "datei": "index.html", "status": "erkannt", "rot_in": ["test_offene_punkte.py"]}
  ]
 };

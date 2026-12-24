@@ -575,7 +575,7 @@ def _baue_live_html(nonce: str = "") -> str:
       <strong id="auth-titel" style="overflow-wrap:anywhere;min-width:0">Reviewer-Token</strong>
       <button id="logout-btn" class="btn-ghost" type="button" style="display:none">Abmelden</button>
     </div>
-    <div class="muted" id="auth-hinweis" style="margin-top:4px">Liegt im sessionStorage dieses Tabs und übersteht ein Neuladen. Kein Cookie.</div>
+    <div class="muted" id="auth-hinweis" style="margin-top:4px">Das Token liegt im sessionStorage dieses Tabs und übersteht ein Neuladen. Kein Cookie.</div>
     <form id="token-form" class="row" style="margin-top:10px">
       <div style="flex:1 1 280px"><input id="token-input" type="password" autocomplete="off" aria-label="Reviewer-Token" placeholder="Reviewer-Token eingeben" /></div>
       <button class="btn-primary" type="submit">Verbinden</button>

@@ -6,6 +6,8 @@ Exit 0 nur, wenn alle Prüfungen bestanden sind und keine fehlt.
 
 from __future__ import annotations
 
+import re
+import struct
 import sys
 import tempfile
 import threading
@@ -25,7 +27,7 @@ from gate_server import erstelle_server, lese_proposal_status, liste_offene_prop
 from mcp_gate_proxy import GateClient, propose_action
 from test_live_knoepfe import ruf
 
-ERWARTETE_ANZAHL = 48
+ERWARTETE_ANZAHL = 49
 T0 = 2_000_000_000
 MANDANT = "alpenblick-hotel"
 ergebnisse: list[tuple[str, bool]] = []
@@ -227,10 +229,13 @@ def main() -> int:
     code, r = ruf(server.server_address[1], "/v1/live/decide", klick)
     check("Worker wartet nicht mehr, das Gate schreibt noch: „Ausgang offen“ und kein Angebot zum Wiederholen",
           code == 504 and r["ausfuehrung"]["error"] == "outcome_unknown" and "erneut_moeglich" not in r["ausfuehrung"], f"{code} {r['ausfuehrung']}")
-    weiter.set()
-    ende = time.time() + 10
-    while (lese_proposal_status(g, p["proposal_id"]) or {})["status"] != "EXECUTED" and time.time() < ende:
-        time.sleep(0.05)
+    def fertig(pid: str) -> None:
+        """Lässt den Server-Faden zu Ende schreiben und wartet darauf, höchstens 10 Sekunden."""
+        weiter.set()
+        ende = time.time() + 10
+        while (lese_proposal_status(g, pid) or {})["status"] != "EXECUTED" and time.time() < ende:
+            time.sleep(0.05)
+    fertig(p["proposal_id"])
     weiter.clear()
     jetzt = int(time.time())
     _, p2 = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": "f2", "idempotency_key": "f2",
@@ -238,7 +243,7 @@ def main() -> int:
     g.entscheide_proposal(REVIEWER, p2["proposal_id"], {"decision": "approve", "notiz": "Budget geprüft", "display_hash": g.anzeige_hash(p2["proposal_id"])}, jetzt_ts=jetzt)
     code, r = ruf(server.server_address[1], "/v1/live/retry", {"proposal_id": p2["proposal_id"]})
     check("Dasselbe beim zweiten Anlauf", code == 504 and r["ausfuehrung"]["error"] == "outcome_unknown", f"{code} {r['ausfuehrung']}")
-    weiter.set()
+    fertig(p2["proposal_id"])  # sonst schreibt er EXECUTED über den Stand, den die Schleife gleich von Hand setzt
     gate_server.WORKER_WARTEN_SEK = lange
     gelesen = {}
     for stand in ("EXPIRED", "FAILED_DEFINITE", "RECONCILED_NOT_EXECUTED", "RECONCILED_OK", "OUTCOME_UNKNOWN", "ESCALATED_MANUAL"):
@@ -473,6 +478,16 @@ def main() -> int:
         gesperrt = vorschlag(g, "zurueck", 80, T0 + H)
         check("Not-Aus, eine Änderung von außen und ein früheres Nein halten auch die Korrektur auf", (halt, extern[0], gesperrt[0]) == (423, 409, 403),
               f"Not-Aus {halt}, von außen {extern[0]}, Nein {gesperrt[0]}")
+
+    # Alltag 5 (24.12.): ein geteilter Link zeigt Titel, Satz und Bild. Ohne absolute Adresse findet ihn das andere Netz nicht.
+    kopf = (Path(__file__).resolve().parent / "index.html").read_text(encoding="utf-8").split("</head>")[0]
+    og = dict(re.findall(r'<meta property="og:([a-z:]+)" content="([^"]+)"', kopf))
+    seite = "https://edgesseeker.github.io/freigabe-cockpit-demo/"
+    bild = Path(__file__).resolve().parent / og.get("image", "").removeprefix(seite)
+    masse = struct.unpack(">II", bild.read_bytes()[16:24]) if bild.is_file() else None
+    check("Link-Vorschau: Titel, Satz und Adresse stehen im Kopf, das Bild liegt daneben und ist so groß wie angegeben", og.get("url") == seite
+          and og.get("title") == re.search("<title>(.+?)</title>", kopf)[1] and bool(og.get("description")) and og.get("image", "").startswith(seite)
+          and masse == (1200, 627) == (int(og.get("image:width", 0)), int(og.get("image:height", 0))), f"{og} {masse}")
 
     bestanden = sum(1 for _, ok in ergebnisse if ok)
     print(f"\nErgebnis (Offene Punkte): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

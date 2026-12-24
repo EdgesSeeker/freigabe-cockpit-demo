@@ -308,6 +308,8 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      '\'APPROVED\') AND a.aufgehoben_am IS NULL"', '\'APPROVED\')"'),
     ("A38", "Das Zurücknehmen löst auch die ID eines anderen Nein", "gate_core.py",
      'for i in ids - andere]', 'for i in ids]'),
+    ("A51", "Das Vorschaubild hat keine volle Adresse", "index.html",
+     'og:image" content="https://edgesseeker.github.io/freigabe-cockpit-demo/vorschau.png"', 'og:image" content="vorschau.png"'),
 ]
 
 BEGRUENDUNG = {
@@ -341,7 +343,7 @@ def laufe_reihen(ordner: Path, browser: bool = True) -> list[dict]:
 def kopie(ziel: Path) -> Path:
     repo = ziel / "repo"
     # docs ohne Bilder mitnehmen: test_peec liest PEEC_SPEC.md, BAUWEG.md und RECHERCHE.md
-    shutil.copytree(HIER, repo, ignore=shutil.ignore_patterns(".git", "__pycache__", "*.png", "*.jpg", "*.mp4", "*.sqlite*", "audit.jsonl*"))
+    shutil.copytree(HIER, repo, ignore=shutil.ignore_patterns(".git", "__pycache__", "politur-bilder", "*.jpg", "*.mp4", "*.sqlite*", "audit.jsonl*"))
     return repo
 
 

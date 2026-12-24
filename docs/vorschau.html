@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<!-- Vorlage für vorschau.png, das Bild zum Link auf index.html. Neu bauen: mit 1200 x 627 öffnen und abfotografieren. -->
+<head>
+<meta charset="UTF-8" />
+<title>Vorschaubild</title>
+<style>
+  @font-face { font-family: "Inter Tight"; font-weight: 400; src: url(../fonts/inter-tight-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: "Inter Tight"; font-weight: 500 800; src: url(../fonts/inter-tight-latin-600-normal.woff2) format("woff2"); }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1200px; height: 627px; overflow: hidden; padding: 36px 52px 40px; background: #EEF2F7; color: #141A24;
+         font-family: "Inter Tight", sans-serif; font-weight: 600; letter-spacing: -.02em; display: flex; flex-direction: column; gap: 28px; }
+  h1 { font-size: 66px; line-height: 1.1; white-space: nowrap; }
+  h1 span { color: #173456; }
+  .karte { flex: 1; background: #FFFFFF; border: 2px solid #D5DCE6; border-radius: 28px; padding: 28px 36px 32px; display: flex; flex-direction: column; gap: 22px; }
+  h2 { font-size: 46px; line-height: 1.1; }
+  .zahlen, .knoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .zahlen { flex: 1; }
+  .feld { border-radius: 20px; padding: 0 30px; background: #EEF2F7; display: flex; align-items: center; justify-content: space-between; }
+  .feld.neu { background: #FFFFFF; border: 4px solid #141A24; }
+  .feld small { font-size: 36px; font-weight: 400; color: #46505F; }
+  .feld b { font-size: 104px; line-height: 1; font-weight: 600; }
+  .knoepfe div { height: 96px; border-radius: 20px; display: grid; place-items: center; font-size: 46px; }
+  .nein { border: 3px solid #D5DCE6; }
+  .ja { background: #173456; color: #FFFFFF; }
+</style>
+</head>
+<body>
+  <h1>Der Agent schlägt vor. <span>Du gibst frei.</span></h1>
+  <div class="karte">
+    <h2>Tagesbudget für Anzeigen erhöhen</h2>
+    <div class="zahlen"><div class="feld"><small>Jetzt</small><b>80 €</b></div><div class="feld neu"><small>Danach</small><b>140 €</b></div></div>
+    <div class="knoepfe"><div class="nein">Ablehnen</div><div class="ja">Freigeben</div></div>
+  </div>
+</body>
+</html>
