@@ -1,6 +1,6 @@
 // Automatisch erzeugt von testlauf.py, nicht von Hand ändern
 window.TESTLAUF_DATA = {
- "zeit": "2026-12-24T23:35Z",
+ "zeit": "2026-12-25T22:58Z",
  "laeufe": [
   {"befehl": "python eval_check.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis: 49/49 Prüffälle bestanden.", "bestanden": 49, "gesamt": 49},
   {"befehl": "python demo_connector.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (HTTP-Gate + Connector): 14/14 Szenarien bestanden.", "bestanden": 14, "gesamt": 14},
@@ -9,7 +9,7 @@ window.TESTLAUF_DATA = {
   {"befehl": "python test_sperre.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Sperre): 25/25 Prüfungen bestanden.", "bestanden": 25, "gesamt": 25},
   {"befehl": "python test_protokoll.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Protokoll): 9/9 Prüfungen bestanden.", "bestanden": 9, "gesamt": 9},
   {"befehl": "python test_ausgang.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Ausgang): 12/12 Prüfungen bestanden.", "bestanden": 12, "gesamt": 12},
-  {"befehl": "python test_peec.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Peec-Anbindung): 114/114 Prüfungen bestanden.", "bestanden": 114, "gesamt": 114},
+  {"befehl": "python test_peec.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Peec-Anbindung): 116/116 Prüfungen bestanden.", "bestanden": 116, "gesamt": 116},
   {"befehl": "python test_grenzen.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Grenzen): 16/16 Prüfungen bestanden.", "bestanden": 16, "gesamt": 16},
   {"befehl": "python test_angriffe.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Angriffe): 58/58 Prüfungen bestanden.", "bestanden": 58, "gesamt": 58},
   {"befehl": "python test_luecken.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Lücken): 41/41 Prüfungen bestanden.", "bestanden": 41, "gesamt": 41},

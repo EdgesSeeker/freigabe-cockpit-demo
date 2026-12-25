@@ -55,6 +55,7 @@
       /* Eine Schriftskala für die ganze App: vier Größen, dazu Code, zwei Schnitte */
       --s-titel: 30px;
       --s-kapitel: 21px;
+      --s-satz: 18px;
       --s-text: 16px;
       --s-klein: 14px;
       --s-code: 13.5px;
@@ -485,19 +486,23 @@
        Die Karte fährt, indem ihre Ebene um den Fluchtpunkt der Spur kleiner wird. Bewegt wird nur transform in 2D. Maße in cqw, Hundertstel der Bühnenbreite. */
     body:not(:has(footer)) { visibility: hidden; } /* erst zeigen, wenn die Startseite ganz da ist, sonst baut sie sich sichtbar auf */
     #start[hidden], #view-container[hidden] { display: none; }
-    #start { max-width: 640px; }
+    #start { max-width: 640px; isolation: isolate; }
     #start h1 { margin: 8px 0 0; font-size: var(--s-titel); font-weight: var(--fett); line-height: 1.2; letter-spacing: -0.015em; text-wrap: wrap; }
     #start h1 span { display: inline-block; }
-    .buehne { --licht: #1187EE; position: relative; container-type: inline-size; width: min(100%, (100vh - 330px) * 1.45); width: min(100%, (100svh - 330px) * 1.45); aspect-ratio: 1000 / 690; margin: 0 auto; clip-path: inset(0 -5%); user-select: none; -webkit-user-select: none; }
+    /* Das Warum steht vor dem Startknopf. Wer nach der Tour weitertippt, sieht nichts mehr, was darunter steht. */
+    .lead { margin: 10px 0 0; font-size: var(--s-satz); line-height: 1.4; color: var(--text-secondary); text-wrap: pretty; }
+    .lead strong { display: block; color: var(--text-primary); }
+    .buehne { --licht: #1187EE; --rest: 352px; position: relative; container-type: inline-size; width: min(100%, (100vh - var(--rest)) * 1.45); width: min(100%, (100svh - var(--rest)) * 1.45); aspect-ratio: 1000 / 690; margin: 0 auto; clip-path: inset(0 -5%); user-select: none; -webkit-user-select: none; }
     .buehne::after { content: ""; position: absolute; inset: 0 -5cqw; --weg: var(--bg-canvas), transparent; background: linear-gradient(0deg, var(--weg) 4%), linear-gradient(90deg, var(--weg) 7%), linear-gradient(-90deg, var(--weg) 7%); pointer-events: none; } /* die Ränder laufen weich aus */
     .buehne > *, .tuer { position: absolute; inset: 0; }
     .buehne svg { display: block; width: 100%; height: 100%; overflow: visible; }
     .oeffnung { top: 18% !important; overflow: hidden; }
-    .tuer { top: auto; height: 121.951%; will-change: transform; }
+    .tuer { top: auto; height: 121.951%; transform-origin: 37.1% 0; will-change: transform; } /* steigt und kippt dabei: oben läuft die Unterkante so flach wie der Balken */
     .fahrt { transform-origin: 320.8% -7.7%; transform: scale(1.06); will-change: transform; }
     .licht { color: var(--licht); opacity: 0; transition: opacity .25s ease-out; }
     .buehne.an .licht { opacity: 1; }
     .buehne.rot { --licht: #CF4A3E; }
+    .buehne.rot #schild { fill: var(--danger); }
     .buehne text { fill: #2A4A72; font-family: var(--font); font-weight: var(--fett); }
     .karte { position: absolute; left: 21.89cqw; bottom: 6.15cqw; width: 27.79cqw; height: 15.79cqw; transform: skewY(-12.85deg); transform-origin: 0 100%; display: flex; flex-direction: column; justify-content: center; gap: .7cqw; padding: 0 2.4cqw; border: .35cqw solid #C3D2E4; border-radius: 2.2cqw; background: linear-gradient(170deg, #FFFFFF, #F3F7FC); box-shadow: -.3cqw -.15cqw #CBD8E7, -.6cqw -.3cqw #BFCEE0, -.9cqw -.45cqw #B3C4D8, 0 2cqw 4cqw -1cqw rgba(30, 60, 100, .28); color: #0F2440; line-height: 1.15; white-space: nowrap; }
     .karte.gross { left: 2.3cqw; bottom: 1.68cqw; width: 47.38cqw; height: 30.9cqw; transform: skewY(-12.85deg); gap: 1.1cqw; padding: 0 2.8cqw; border-radius: 2.6cqw; }
@@ -508,26 +513,36 @@
     .karte * { white-space: nowrap; }
     .karte small.grund { color: var(--ok); }
     .karte mark { border-radius: 1cqw; background: none; color: inherit; }
-    .karte i { position: absolute; right: 2.8cqw; bottom: 3.4cqw; padding: .3cqw 1.4cqw; border-radius: 1.4cqw; background: #F9DCD7; color: var(--danger); font-size: 4.6cqw; font-style: normal; font-weight: var(--fett); opacity: 0; }
     .karte.falsch mark { background: #F9DCD7; box-shadow: 0 0 0 .3cqw #F9DCD7; color: var(--danger); }
-    .karte.falsch i { opacity: 1; }
-    .start-zeile { display: flex; align-items: center; min-height: 28px; margin: 14px 0; font-weight: var(--fett); line-height: 1.4; }
-    #start .btn-primary { display: block; width: 100%; min-height: 54px; transition: background-color .2s ease, color .2s ease; }
-    #start [aria-disabled="true"] { background: #E8EDF3; color: #5A6676; cursor: default; opacity: 1; transform: none; }
-    .start-neben { display: flex; justify-content: space-between; }
-    .start-neben button { visibility: hidden; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
-    #start-nein { color: var(--marine); font-weight: var(--fett); }
+    .start-zeile { display: flex; align-items: center; min-height: 28px; margin: 12px 0; font-size: var(--s-satz); font-weight: var(--fett); line-height: 1.4; letter-spacing: -0.01em; }
+    .start-zeile.feld { position: relative; padding: 0 12px; }
+    .start-zeile.feld::before { content: ""; position: absolute; inset: -8px 0; z-index: -1; border: 1px solid #9DB4CF; border-radius: var(--radius-md); background: var(--bg-canvas); } /* dein Grund, geschrieben wie in ein Feld */
+    /* Der Startknopf liegt über der ganzen Bühne, zu sehen ist nur der Kreis auf dem Tor. Läuft die Tour, ist er weg. */
+    #start-los { z-index: 1; width: 100%; padding: 0; border: 0; background: none; color: #FFFFFF; cursor: pointer; }
+    #start-los svg { position: absolute; left: 53.8%; top: 51%; translate: -50% -50%; box-sizing: border-box; width: clamp(40px, 17cqw, 88px); height: auto; border-radius: 50%; background: var(--marine); box-shadow: 0 1.4cqw 3.4cqw -.8cqw rgba(20, 50, 95, .55); transition: scale .15s ease; }
+    #start-los:active svg { scale: .95; }
+    #start-los:focus-visible { outline: none; }
+    #start-los:focus-visible svg { outline: 3px solid var(--marine); outline-offset: 3px; }
+    #start-los[hidden] { display: none; }
+    /* Der Knopf darunter kommt nur, wenn du gebraucht wirst. Sonst gibt es ihn nicht, auch keine Lücke. */
+    .start-tat { display: grid; grid-template-rows: 0fr; margin: 0 -6px; transition: grid-template-rows .35s ease; }
+    .start-tat.da { grid-template-rows: 1fr; }
+    .start-tat > div { min-height: 0; overflow: hidden; padding: 0 6px; }
+    #start .btn-primary { display: block; width: 100%; min-height: 54px; margin: 6px 0; transition: background-color .2s ease, opacity .2s ease; }
+    #start .btn-primary[aria-disabled="true"] { opacity: 0; cursor: default; transform: none; }
+    #start .beleg { margin: 14px 0 0; } /* die Quelle zum Satz oben, klein, darf man überlesen */
     @media (max-width: 640px) {
-      .buehne { width: min(100vw, (100vh - 330px) * 1.45); width: min(100vw, (100svh - 330px) * 1.45); margin-left: 50%; translate: -50%; clip-path: none; overflow: hidden; }
+      .buehne { width: min(100vw, (100vh - var(--rest)) * 1.45); width: min(100vw, (100svh - var(--rest)) * 1.45); margin-left: 50%; translate: -50%; clip-path: none; overflow: hidden; }
       .buehne::after { background: linear-gradient(0deg, var(--weg) 4%); }
     }
-    @media (max-width: 359px) { .start-zeile { min-height: 46px; } }
+    @media (max-width: 359px) { .buehne { --rest: 346px; } .lead, .start-zeile { font-size: var(--s-text); } .lead { margin: 6px 0; } .start-zeile { min-height: 46px; margin: 8px 0; } .start-zeile.feld::before { inset: 0; } }
     /* Handy quer: Bühne links, Text und Knopf rechts */
     @media (max-height: 480px) and (min-width: 600px) {
       #start { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 28px; max-width: none; }
-      .buehne { grid-row: 1 / 6; width: min(100%, (100svh - 84px) * 1.45); }
+      .buehne { grid-row: 1 / 7; width: min(100%, (100svh - 84px) * 1.45); }
       #start h1 { align-self: end; }
       .start-zeile { min-height: 46px; }
+      .start-zeile.feld::before { inset: 0; }
     }
 
     #view-container { display: block; max-width: var(--spalte); margin: 0; line-height: 1.6; }
@@ -731,111 +746,128 @@
     <main>
       <section id="start">
         <h1>Der Agent schlägt vor. <span class="h-blau">Du gibst frei.</span></h1>
+        <p class="lead">KI-Agenten machen Fehler. Wer alles prüft, winkt irgendwann durch. <strong>Darum kommt nur Wichtiges zu dir.</strong></p>
         <div class="buehne" id="buehne">
           <svg viewBox="0 0 1000 690" aria-hidden="true"><defs><linearGradient id="tor-fv" gradientUnits="userSpaceOnUse" x1="315" y1="0" x2="352" y2="0"><stop offset="0" stop-color="#D3DDE9"/><stop offset="0.14" stop-color="#F8FAFD"/><stop offset="0.7" stop-color="#F1F5FA"/><stop offset="1" stop-color="#DAE3EE"/></linearGradient><linearGradient id="tor-fs" gradientUnits="userSpaceOnUse" x1="352" y1="0" x2="407" y2="0"><stop offset="0" stop-color="#B4C3D6"/><stop offset="1" stop-color="#CBD6E4"/></linearGradient><linearGradient id="tor-nv" gradientUnits="userSpaceOnUse" x1="671" y1="0" x2="722" y2="0"><stop offset="0" stop-color="#D3DDE9"/><stop offset="0.14" stop-color="#F8FAFD"/><stop offset="0.7" stop-color="#F1F5FA"/><stop offset="1" stop-color="#DAE3EE"/></linearGradient><linearGradient id="tor-ns" gradientUnits="userSpaceOnUse" x1="722" y1="0" x2="779" y2="0"><stop offset="0" stop-color="#BECBDC"/><stop offset="0.8" stop-color="#D3DCE8"/><stop offset="1" stop-color="#C3CFDE"/></linearGradient><linearGradient id="tor-bv" gradientUnits="userSpaceOnUse" x1="484" y1="75" x2="484" y2="185"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#EFF4FA"/><stop offset="1" stop-color="#D5DFEB"/></linearGradient><linearGradient id="tor-bs" gradientUnits="userSpaceOnUse" x1="782" y1="88" x2="780" y2="209"><stop offset="0" stop-color="#D3DDE9"/><stop offset="1" stop-color="#AEBED2"/></linearGradient><linearGradient id="tor-la" gradientUnits="userSpaceOnUse" x1="528" y1="182" x2="528" y2="552"><stop offset="0" stop-color="#C2D0E1"/><stop offset="0.35" stop-color="#D8E2EE"/><stop offset="1" stop-color="#E6EDF5"/></linearGradient><linearGradient id="tor-sp" gradientUnits="userSpaceOnUse" x1="-315" y1="743" x2="1081" y2="427"><stop offset="0" stop-color="#DCE7F4" stop-opacity="0"/><stop offset="0.2" stop-color="#DCE7F4" stop-opacity="0.95"/><stop offset="0.6" stop-color="#DCE7F4" stop-opacity="0.8"/><stop offset="1" stop-color="#DCE7F4" stop-opacity="0"/></linearGradient><radialGradient id="tor-sc"><stop stop-color="#27466E" stop-opacity=".32"/><stop offset=".5" stop-color="#27466E" stop-opacity=".12"/><stop offset="1" stop-color="#27466E" stop-opacity="0"/></radialGradient></defs><path fill="url(#tor-sp)" d="M-375 707L-249 782L1244 421L1091 396z"/><ellipse cx="363" cy="506" rx="95" ry="30" fill="url(#tor-sc)" opacity="0.9"/><ellipse cx="729" cy="605" rx="120" ry="38" fill="url(#tor-sc)" opacity="1"/><path fill="url(#tor-fs)" d="M354 515Q354 517 356 517L407 506Q409 506 409 504L406 148Q406 146 404 146L351 149Q349 150 349 152z"/><path fill="url(#tor-fv)" d="M318 504Q318 507 321 507L351 516Q354 517 354 514L349 153Q349 150 346 149L315 146Q312 146 312 149z"/><path fill="#C6D2E0" d="M309 479Q305 479 309 480L348 491Q352 492 356 491L417 480Q421 479 417 478L377 468Q373 467 369 468z"/><path fill="#91A4BD" d="M352 517Q352 520 355 519L418 507Q421 506 421 503L421 482Q421 479 418 480L355 492Q352 492 352 495z"/><path fill="#AAB9CD" d="M305 503Q305 506 308 507L349 519Q352 520 352 517L352 495Q352 492 349 491L308 480Q305 479 305 482z"/><path fill="url(#tor-fs)" d="M354 489Q354 489 354 489L409 479Q409 479 409 479L406 146Q406 146 406 146L349 150Q349 150 349 150z"/><path fill="url(#tor-fv)" d="M317 480Q317 480 317 480L354 489Q354 489 354 489L349 150Q349 150 349 150L312 146Q312 146 312 146z"/></svg>
+          <svg class="licht" viewBox="0 0 1000 690" aria-hidden="true"><defs><linearGradient id="tor-gl" gradientUnits="userSpaceOnUse" x1="520" y1="185" x2="492" y2="430"><stop offset="0" stop-color="currentColor" stop-opacity=".26"/><stop offset=".45" stop-color="currentColor" stop-opacity=".1"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path fill="url(#tor-gl)" d="M407 160L673 190L669 470L409 420z"/></svg>
           <div class="oeffnung"><div class="tuer" id="tuer"><svg viewBox="0 0 1000 690" aria-hidden="true"><path fill="url(#tor-la)" d="M371 498Q371 498 371 498L712 592Q712 592 712 592L718 160Q718 160 718 160L367 129Q367 129 367 129z"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M370 461L713 549"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M370 465L712 553"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M370 424L713 506"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M370 428L713 510"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M369 387L714 462"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M369 390L714 466"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M369 349L714 418"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M369 353L714 422"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M369 312L715 374"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M369 315L715 379"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M368 274L715 330"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M368 277L715 334"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M368 236L716 286"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M368 239L716 290"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M367 197L717 241"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M367 201L717 245"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M367 159L717 196"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M367 162L717 200"/><path fill="#A9BACF" d="M371 505Q371 505 371 505L712 600Q712 600 712 600L712 570Q712 570 712 570L370 480Q370 480 370 480z"/><g class="licht"><path fill="currentColor" d="M371 494Q371 494 371 494L712 587Q712 587 712 587L712 570Q712 570 712 570L370 480Q370 480 370 480z"/></g></svg></div></div>
-          <div class="fahrt" id="fahrt"><div class="karte" id="karte"><span>Stufe 1</span><b>Defekter Link</b></div></div>
-          <svg viewBox="0 0 1000 690" aria-hidden="true"><path fill="url(#tor-ns)" d="M719 619Q719 621 721 621L774 606Q776 606 776 604L783 184Q783 182 781 182L727 188Q725 188 725 190z"/><path fill="url(#tor-nv)" d="M669 604Q669 607 672 608L716 620Q719 621 719 618L725 191Q725 188 722 187L676 183Q673 182 673 185z"/><path fill="#C6D2E0" d="M658 574Q654 575 658 576L716 592Q720 593 724 592L787 575Q791 574 787 573L729 558Q725 557 721 558z"/><path fill="#91A4BD" d="M720 622Q720 625 723 625L787 607Q790 606 790 603L791 577Q791 574 788 575L723 592Q720 593 720 596z"/><path fill="#AAB9CD" d="M654 604Q654 607 657 607L717 625Q720 625 720 622L720 596Q720 593 717 592L657 576Q654 575 654 578z"/><path fill="url(#tor-ns)" d="M720 589Q720 589 720 589L776 574Q776 574 776 574L783 182Q783 182 783 182L725 188Q725 188 725 188z"/><path fill="url(#tor-nv)" d="M669 575Q669 575 669 575L720 589Q720 589 720 589L725 188Q725 188 725 188L673 182Q673 182 673 182z"/><path fill="#F8FAFD" stroke="#D3DDE9" stroke-width="1.5" d="M289 63Q280 63 289 64L731 90Q737 91 743 90L820 86Q825 86 820 85L378 60Q364 60 350 60z"/><path fill="url(#tor-bs)" d="M735 210Q735 214 739 213L808 206Q822 204 823 190L825 91Q825 86 820 86L741 90Q737 91 737 95z"/><path fill="url(#tor-bv)" stroke="#C9D5E3" stroke-width="2" d="M281 149Q281 163 295 164L730 213Q735 214 736 209L737 96Q737 91 732 90L293 64Q280 63 280 77z"/><path fill="#BCCADB" d="M303 160Q303 163 306 163L699 207Q702 207 702 204L702 197Q702 194 699 193L306 152Q303 152 303 155z"/><g class="licht"><defs><linearGradient id="tor-gl" gradientUnits="userSpaceOnUse" x1="499" y1="184" x2="499" y2="304"><stop offset="0" stop-color="currentColor" stop-opacity="0.42"/><stop offset="0.35" stop-color="currentColor" stop-opacity="0.15"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path fill="url(#tor-gl)" d="M319 274Q319 274 319 274L715 340Q715 340 715 340L717 208Q717 208 717 208L318 164Q318 164 318 164z"/><path fill="currentColor" d="M303 160Q303 163 306 163L699 207Q702 207 702 204L702 197Q702 194 699 193L306 152Q303 152 303 155z"/></g><text transform="translate(508 133) skewY(4.94)" text-anchor="middle" y="11" font-size="34">Ab Stufe 2 nur mit Freigabe</text></svg>
+          <div class="fahrt" id="fahrt" hidden><div class="karte" id="karte"></div></div>
+          <svg viewBox="0 0 1000 690" aria-hidden="true"><path fill="url(#tor-ns)" d="M719 619Q719 621 721 621L774 606Q776 606 776 604L783 184Q783 182 781 182L727 188Q725 188 725 190z"/><path fill="url(#tor-nv)" d="M669 604Q669 607 672 608L716 620Q719 621 719 618L725 191Q725 188 722 187L676 183Q673 182 673 185z"/><path fill="#C6D2E0" d="M658 574Q654 575 658 576L716 592Q720 593 724 592L787 575Q791 574 787 573L729 558Q725 557 721 558z"/><path fill="#91A4BD" d="M720 622Q720 625 723 625L787 607Q790 606 790 603L791 577Q791 574 788 575L723 592Q720 593 720 596z"/><path fill="#AAB9CD" d="M654 604Q654 607 657 607L717 625Q720 625 720 622L720 596Q720 593 717 592L657 576Q654 575 654 578z"/><path fill="url(#tor-ns)" d="M720 589Q720 589 720 589L776 574Q776 574 776 574L783 182Q783 182 783 182L725 188Q725 188 725 188z"/><path fill="url(#tor-nv)" d="M669 575Q669 575 669 575L720 589Q720 589 720 589L725 188Q725 188 725 188L673 182Q673 182 673 182z"/><path fill="#F8FAFD" stroke="#D3DDE9" stroke-width="1.5" d="M289 63Q280 63 289 64L731 90Q737 91 743 90L820 86Q825 86 820 85L378 60Q364 60 350 60z"/><path fill="url(#tor-bs)" d="M735 210Q735 214 739 213L808 206Q822 204 823 190L825 91Q825 86 820 86L741 90Q737 91 737 95z"/><path fill="url(#tor-bv)" stroke="#C9D5E3" stroke-width="2" d="M281 149Q281 163 295 164L730 213Q735 214 736 209L737 96Q737 91 732 90L293 64Q280 63 280 77z"/><path fill="#BCCADB" d="M303 160Q303 163 306 163L699 207Q702 207 702 204L702 197Q702 194 699 193L306 152Q303 152 303 155z"/><g class="licht"><path fill="currentColor" d="M303 160Q303 163 306 163L699 207Q702 207 702 204L702 197Q702 194 699 193L306 152Q303 152 303 155z"/></g><text transform="translate(508 133) skewY(4.94)" text-anchor="middle" y="14" font-size="42" id="schild">Tour starten</text></svg>
+          <button id="start-los" type="button" aria-label="Tour starten"><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M26 20.5L45 32L26 43.5z"/></svg></button>
         </div>
-        <p class="start-zeile" id="start-zeile" aria-live="polite">Was darf allein raus, und was braucht dich?</p>
-        <button class="btn-primary" id="start-knopf" type="button">Tour starten</button>
-        <div class="start-neben"><button id="start-nein" type="button">Ablehnen</button><button id="start-ende" type="button">Beenden</button></div>
+        <p class="start-zeile" id="start-zeile" aria-live="polite">So läuft das, in einer halben Minute.</p>
+        <div class="start-tat" id="start-tat"><div><button class="btn-primary" id="start-knopf" type="button" aria-disabled="true">Freigeben</button></div></div>
+        <p class="klein beleg">In einem <a class="textlink" href="https://claude.com/resources/articles/auto-mode-default-in-claude-code" target="_blank" rel="noopener">Test von Anthropic</a> gaben 1.053 Menschen die Schritte eines KI-Agenten frei. Nur 143 stoppten den gefährlichen Befehl.</p>
       </section>
       <div id="view-container" hidden><p class="empty-state" id="ladefehler">Die Seite konnte nicht vollständig laden. Bitte neu laden.</p></div>
     </main>
   <script>
     // Die Startseite ist die Tour: eine Bühne, eine Zeile, ein Knopf. Steht vor den Daten, darum geht sie sofort.
+    // Der Startknopf auf dem Tor startet nur die Tour, damit beim Lesen der Überschrift nichts vorbeifährt.
+    // Danach Stufe 1: kein Klick, darum auch kein Knopf. Stufe 2 ist ein Klick, Stufe 3 Grund und Klick.
     // Sie zeigt nur eine Geschichte und fasst die Karten, das Protokoll und den Speicher der Demo nicht an.
-    // Dass Stufe 3 nach einem Ja ohne Begründung zu bleibt, entscheidet im echten Gate rules.pruefe_freigabe_entscheidung (note_required).
-    // Den falschen Rekord findet der Mensch, nicht das Tor.
+    // Jeder Knopf tut, was draufsteht. Die falsche Zahl zum Budget kommt nicht bis zum Menschen, der Agent muss neu
+    // vorschlagen. Genau so arbeitet das echte Gate (behauptung_widerlegt, test_behauptungen.py).
     const startTour = (() => {
-      const [buehne, tuer, fahrt, karte, zeile, knopf, nein, ende] = ["buehne", "tuer", "fahrt", "karte", "start-zeile", "start-knopf", "start-nein", "start-ende"].map((id) => document.getElementById(id));
+      const [buehne, tuer, fahrt, karte, schild, zeile, tat, knopf, los] = ["buehne", "tuer", "fahrt", "karte", "schild", "start-zeile", "start-tat", "start-knopf", "start-los"].map((id) => document.getElementById(id));
       const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)");
-      const ZU = "translateY(0%)", AUF = "translateY(-51.5%)";
-      const START = "scale(1.06)", WEIT = "scale(1.23)", TOR = "scale(1)", RAUS = "scale(.67)", RAUS_KLEIN = "scale(.72)";
-      const ANFANG = { karte: karte.innerHTML, zeile: zeile.textContent, knopf: knopf.textContent };
-      const SKI = `<span>Stufe 2</span><b>Skiservice-Zeiten</b><small>neu 08 bis 19 Uhr<br>auf der Website</small>`;
-      const BERICHT = `<span>Stufe 3</span><b><mark>Rekord</mark>-November</b><small>Oktober 4.820<br>November 5.013</small><i>+4 %</i>`;
-      const BERICHT_NEU = `<span>Stufe 3</span><b>5.013 Klicks</b><small>plus 4 Prozent</small><small class="grund">Grund: Zahlen geprüft</small>`;
+      const ZU = "translateY(0%) skewY(0deg)", AUF = "translateY(-46.7%) skewY(-9.3deg)";
+      const WEIT = "scale(1.23)", TOR = "scale(1)", RAUS = "scale(.67)", RAUS_KLEIN = "scale(.72)";
+      const ANFANG = [schild.textContent, zeile.textContent];
+      const KLEINES = ["Defekter Link", "Tippfehler", "Alter Bildtext"];
+      const GRUND = "Budget war oft schon um 15 Uhr leer.";
+      const ZEITEN = `<span>Website</span><b>Öffnungszeiten</b><small>Skiservice neu<br>08 bis 19 Uhr</small>`;
+      const BUDGET = `<span>Google Ads</span><b>Budget auf 140 €</b><small>Agent sagt: <mark>bisher 40 €</mark></small><small>Im Konto: 80 €</small>`;
+      const BUDGET_NEU = `<span>Google Ads</span><b>Budget auf 140 €</b><small>Agent sagt: bisher 80 €</small><small class="grund">Im Konto: 80 €, stimmt</small>`;
       let weiter = null; // gesetzt, solange die Bühne auf einen Klick wartet
+      let lauf = 0; // jeder Neustart zählt hoch, ein alter Ablauf bleibt dann einfach stehen
 
-      // Alles, was Zeit braucht, ist eine Animation. Wer abbricht, bricht sie ab, und der Ablauf bleibt einfach stehen.
-      const bewege = (el, weg, dauer, kurve = "linear") => new Promise((fertig) => {
-        const a = el.animate(weg.map((transform) => ({ transform })), { duration: ruhig.matches ? 0 : dauer, easing: kurve });
-        el.style.transform = weg[weg.length - 1];
-        a.onfinish = fertig;
+      // Alles, was Zeit braucht, ist eine Animation.
+      const spiel = (el, bilder, dauer, kurve = "linear") => new Promise((fertig) => {
+        const meiner = lauf;
+        el.animate(bilder, { duration: dauer, easing: kurve }).onfinish = () => { if (meiner === lauf) fertig(); };
       });
-      const warte = (dauer) => new Promise((fertig) => { zeile.animate([], dauer).onfinish = fertig; });
+      const bewege = (el, weg, dauer, kurve) => {
+        el.style.transform = weg[weg.length - 1];
+        return spiel(el, weg.map((transform) => ({ transform })), ruhig.matches ? 0 : dauer, kurve);
+      };
+      const warte = (dauer) => spiel(zeile, [], dauer);
       const licht = (farbe) => { buehne.classList.toggle("an", Boolean(farbe)); buehne.classList.toggle("rot", farbe === "rot"); };
-      const sag = (text, aufKnopf) => { if (text) zeile.textContent = text; knopf.textContent = aufKnopf; };
-      const bereit = (ja) => { if (ja) knopf.removeAttribute("aria-disabled"); else knopf.setAttribute("aria-disabled", "true"); };
-      const klick = (mitNein = false) => new Promise((fertig) => {
-        bereit(true);
-        nein.style.visibility = mitNein ? "visible" : "hidden";
-        weiter = (ja) => { weiter = null; bereit(false); nein.style.visibility = "hidden"; fertig(ja); };
+      // Schild: wie es steht. Zeile: warum. Knopf: was du tust, und nur dann ist er da.
+      const sag = (aufSchild, text) => { schild.textContent = aufSchild; if (text) { zeile.textContent = text; zeile.classList.remove("feld"); } };
+      const klick = (aufKnopf, bleibt = false) => new Promise((fertig) => {
+        knopf.textContent = aufKnopf;
+        tat.classList.add("da");
+        knopf.removeAttribute("aria-disabled");
+        weiter = () => { weiter = null; tat.classList.toggle("da", bleibt); knopf.setAttribute("aria-disabled", "true"); fertig(); };
       });
 
       const kommt = (inhalt) => {
-        karte.className = "karte gross"; karte.innerHTML = inhalt;
+        karte.className = "karte gross"; karte.innerHTML = inhalt; fahrt.hidden = false;
         return bewege(fahrt, [WEIT, TOR], 950, "cubic-bezier(.2, .7, .2, 1)");
       };
       const schliesse = () => { licht(""); return bewege(tuer, [AUF, ZU], 450, "cubic-bezier(.5, 0, .7, 1)"); };
-      // Kleines rollt durch, das Tor geht dabei von selbst auf. Großes steht davor und fährt erst, wenn es offen ist.
-      const durch = async (von) => {
-        licht("blau");
-        const offen = bewege(tuer, [ZU, AUF], 600, "cubic-bezier(.4, 0, .2, 1)");
-        if (von === TOR) await offen;
-        if (ruhig.matches) { fahrt.style.transform = "scale(.82)"; await warte(1300); }
-        await bewege(fahrt, von === TOR ? [von, RAUS] : [von, RAUS_KLEIN], von === TOR ? 1900 : 2400, "cubic-bezier(.4, 0, .8, .9)");
-      };
+      const oeffne = () => { licht("blau"); return bewege(tuer, [ZU, AUF], 600, "cubic-bezier(.4, 0, .2, 1)"); };
+      const raus = async () => { await oeffne(); if (ruhig.matches) { fahrt.style.transform = "scale(.82)"; await warte(1300); } await bewege(fahrt, [TOR, RAUS], 1900, "cubic-bezier(.4, 0, .8, .9)"); };
 
       async function spiele() {
-        ende.style.visibility = "visible";
-        bereit(false);
-        sag("Kleines läuft allein.", "Kein Klick nötig");
-        await durch(START);
-        sag("Das sieht ein Kunde. Also wartet es auf dich.", "Freigeben");
-        await Promise.all([schliesse(), kommt(SKI)]);
-        await klick();
-        sag("", "Geht raus");
-        await durch(TOR);
-        sag("Der Monatsbericht. Den holt keiner zurück.", "Freigeben");
-        await Promise.all([schliesse(), kommt(BERICHT)]);
-        const ja = await klick(true);
-        karte.classList.add("falsch");
-        sag(ja ? "Stopp. Bei Großem reicht ein Klick nicht." : "Gut gesehen. Es sind nur plus 4 Prozent.", "Zurückschicken");
-        if (ja) { licht("rot"); await bewege(fahrt, [TOR, "scale(.982)", TOR], 420, "ease-out"); }
+        // Stufe 1: es fährt durch, und es gibt nichts zu drücken
+        sag("Läuft allein", "Kleinigkeiten macht der KI-Agent allein.");
         await warte(1100);
-        await klick();
+        if (ruhig.matches) await oeffne(); else oeffne(); // ohne Bewegung erst das offene Tor, dann die Karte
+        for (const name of KLEINES) {
+          karte.className = "karte"; karte.innerHTML = `<span>Kleinigkeit</span><b>${name}</b>`; fahrt.hidden = false;
+          if (ruhig.matches) { fahrt.style.transform = "scale(.82)"; await warte(1300); }
+          else await bewege(fahrt, [WEIT, RAUS_KLEIN], 2400, "cubic-bezier(.2, .7, .8, .3)");
+        }
+        fahrt.hidden = true;
+        sag("Läuft allein", "Drei erledigt, ohne dich.");
+        await Promise.all([schliesse(), warte(1500)]);
+        // Stufe 2: ein Klick
+        sag("Wartet auf dich", "Das sehen Kunden. Also fragt er dich.");
+        await kommt(ZEITEN);
+        await klick("Freigeben");
+        sag("Freigegeben");
+        await raus();
+        // Stufe 3: erst prüft die Maschine, dann du, und du sagst warum
+        sag("Wird geprüft", "Der Agent will mehr Geld für Werbung.");
+        await Promise.all([schliesse(), kommt(BUDGET)]);
+        await warte(1500);
+        karte.classList.add("falsch"); licht("rot");
+        sag("Fehler gefunden", "Er sagt 40 Euro. Im Konto stehen 80.");
+        await warte(3200);
         licht("");
-        sag("", "Freigeben");
+        sag("Wird geprüft", "Zurück an den Agenten.");
         await bewege(fahrt, [TOR, WEIT], 650, "cubic-bezier(.5, 0, .8, .6)");
-        sag("Jetzt stimmt es, und der Grund steht dabei.", "Freigeben");
-        await kommt(BERICHT_NEU);
-        await klick();
-        sag("", "Geht raus");
-        await durch(TOR);
-        sag("Kleines läuft allein. Großes wartet auf dich.", "Selbst ausprobieren");
+        await warte(700);
+        sag("Wird geprüft", "Der Agent hat nachgebessert.");
+        await kommt(BUDGET_NEU);
+        await warte(1100);
+        sag("Wartet auf dich", "Geld geht nur mit einem Grund raus.");
+        await klick("Grund eintragen", true);
+        zeile.innerHTML = `<span>${GRUND}</span>`; zeile.classList.add("feld");
+        await spiel(zeile.firstChild, [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }], ruhig.matches ? 0 : 1100, `steps(${GRUND.length})`);
+        await klick("Mit Begründung freigeben");
+        sag("Freigegeben");
+        await raus();
+        sag("Freigabe", "Ohne dein Ja geht nichts Wichtiges raus.");
         await schliesse();
-        await klick();
+        await klick("Selbst ausprobieren");
         document.querySelector('[data-tab="offen"]').click();
       }
 
-      // Zurück auf Anfang: Beenden, Esc, ein anderer Reiter
+      // Zurück auf Anfang: Demo zurücksetzen oder ein anderer Reiter
       const zurueck = () => {
-        [zeile, tuer, fahrt].forEach((el) => el.getAnimations().forEach((a) => { a.onfinish = null; a.cancel(); }));
-        weiter = null;
-        tuer.style.transform = fahrt.style.transform = nein.style.visibility = ende.style.visibility = "";
+        lauf++; weiter = null;
+        [tuer, fahrt].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+        tuer.style.transform = fahrt.style.transform = "";
+        fahrt.hidden = true; los.hidden = false;
         licht("");
-        karte.className = "karte"; karte.innerHTML = ANFANG.karte;
-        sag(ANFANG.zeile, ANFANG.knopf);
-        bereit(true);
+        sag(...ANFANG);
+        tat.classList.remove("da"); knopf.setAttribute("aria-disabled", "true");
       };
-      const laeuft = () => ende.style.visibility === "visible";
-      knopf.onclick = () => { if (weiter) weiter(true); else if (!laeuft()) spiele(); };
-      nein.onclick = () => { if (weiter) weiter(false); };
-      ende.onclick = () => { zurueck(); knopf.focus({ preventScroll: true }); };
-      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && laeuft()) ende.onclick(); });
+      los.onclick = () => { los.hidden = true; knopf.focus({ preventScroll: true }); spiele(); };
+      knopf.onclick = () => { if (weiter) weiter(); };
       return { zurueck };
     })();
     // Wer schon tippt, bevor die Daten da sind, landet nach dem Laden in seinem Reiter
@@ -850,7 +882,7 @@
 
     <footer>
       <button class="ghost-btn reset-leise" id="reset-btn" type="button" title="Demo auf den Anfang zurücksetzen"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 3 3 9 9 9"/></svg>Demo zurücksetzen</button>
-      <span>Die Tour ist erfunden, und alles, was mit „Demo“ markiert ist. Die Karten von Loadcast zeigen eine echte Peec-Messung. Ausgeführt wird nichts.</span>
+      <span>Die Tour ist erfunden, und alles, was mit „Demo“ markiert ist. Echt sind die Messwerte zu Loadcast, meiner App für Laufen und Krafttraining. Ausgeführt wird nichts.</span>
       <span>Projekt von Ole Fiegenbaum, <a href="mailto:ole.fiegenbaum@gmx.de">ole.fiegenbaum@gmx.de</a></span>
     </footer>
   </div>
@@ -1899,7 +1931,7 @@
       const STUDIE = [
         ["97 Prozent aller Abfragen werden bestätigt", "So nutzen Menschen den KI-Agenten Claude Code im Alltag."],
         ["Nur 143 von 1.053 Testern hielten einen gefährlichen Befehl auf", "Er war zwischen normale Abfragen des Agenten gemischt."],
-        ["Ab 50 Abfragen fiel die Quote auf rund 5 Prozent", "Am Anfang hielten noch rund 17 Prozent die Gefahr auf."],
+        ["Nach 50 Abfragen hielten ihn nur noch rund 5 Prozent auf", "Am Anfang waren es noch rund 17 Prozent."],
       ];
 
       return `<h2>Wer zu oft gefragt wird, winkt durch</h2>
@@ -3176,7 +3208,7 @@
       document.querySelector(".tabs").classList.remove("laedt");
       document.getElementById("start").hidden = activeTab !== "uebersicht";
       container.hidden = activeTab === "uebersicht";
-      startTour.zurueck();
+      if (activeTab !== "uebersicht") startTour.zurueck();
       if (activeTab === "uebersicht") container.innerHTML = "";
       else if (activeTab === "offen") container.innerHTML = renderOffeneKarten(offene);
       else if (activeTab === "nachpruefung") container.innerHTML = renderNachpruefungen(offeneReviews);
@@ -3332,6 +3364,7 @@
       peecState = peecStandard();
       try { localStorage.removeItem(PEEC_STORAGE_KEY); } catch {}
       activeTab = "uebersicht";
+      startTour.zurueck();
       render();
       window.scrollTo(0, 0);
     };

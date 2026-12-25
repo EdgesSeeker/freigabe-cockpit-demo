@@ -133,7 +133,7 @@ Jeder Aufruf des Modells steht im verketteten Protokoll (`ki.gelesen`): Modell, 
 ### Wie es geprüft ist
 
 - `python test_zufall.py` spielt 200 zufällige Abläufe zu je 30 Schritten gegen das echte Gate: vorschlagen, freigeben, ändern, ablehnen, ausführen, schummeln, Not-Aus. Nach jedem Schritt müssen drei Regeln gelten: nichts ohne Ja, jedes Ticket höchstens einmal, Abgelehntes nie im Ziel. Bricht eine, nennt der Test den Startwert, und derselbe Ablauf läuft noch einmal mit jedem Schritt. Geprüft ist das nur für Budgets.
-- `python testlauf.py` führt die 21 Python-Testreihen aus, zusammen 771 Prüfungen. Nicht dabei sind die Browser-Prüfungen (`test_browser.py`, `klick_test.py`, `tour_test.py`), `wort_waechter.py`, `pruefsatz/messen.py` und `pruefe_modell.py`. `python pruefe_modell.py` prüft, dass das Modell hält und seine absichtlich gebrochenen Varianten verletzen.
+- `python testlauf.py` führt die 21 Python-Testreihen aus, zusammen 773 Prüfungen. Nicht dabei sind die Browser-Prüfungen (`test_browser.py`, `klick_test.py`, `tour_test.py`), `wort_waechter.py`, `pruefsatz/messen.py` und `pruefe_modell.py`. `python pruefe_modell.py` prüft, dass das Modell hält und seine absichtlich gebrochenen Varianten verletzen.
 - `python testlauf.py --zahlen` prüft, dass README, CI und die aufgezeichneten Läufe dieselben Zahlen nennen. `python generate_data.py` schreibt die Daten für `index.html`. Im Browser liegt kein API-Schlüssel.
 
 ### Woher Daten und Entscheidungen kommen

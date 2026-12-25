@@ -91,10 +91,12 @@ def pruefe_laden() -> None:
           ergebnis.%s = await seite.evaluate(() => {
             const da = (e) => Boolean(e) && e.checkVisibility({visibilityProperty: true}) && e.getBoundingClientRect().height > 0;
             const zahl = document.getElementById('cnt-offen'), meldung = document.getElementById('view-container');
-            return {knopf: da(document.getElementById('start-knopf')), offen: da(zahl) ? zahl.textContent : null, meldung: da(meldung) ? meldung.innerText.trim() : ''};
+            return {knopf: da(document.getElementById('start-los')), offen: da(zahl) ? zahl.textContent : null, meldung: da(meldung) ? meldung.innerText.trim() : ''};
           });
-          await seite.click('#start-knopf'); await seite.waitForTimeout(100);
+          await seite.click('#start-los');
+          await seite.waitForTimeout(2000);
           ergebnis.%s.tour = await seite.textContent('#start-zeile');
+          ergebnis.%s.faehrt = await seite.evaluate(() => new DOMMatrix(getComputedStyle(document.getElementById('tuer')).transform).m42 < -20);
           await seite.unrouteAll({behavior: "ignoreErrors"});
     """
     try:
@@ -119,7 +121,7 @@ def pruefe_laden() -> None:
         server.server_close()
     a, b, c = (r.get(k, {}) for k in ("json_haengt", "script_fehlt", "script_haengt"))
     fehler = r.get("fehler", "")
-    spielt = [d.get("knopf") is True and d.get("tour") == "Kleines läuft allein." for d in (a, b, c)]
+    spielt = [d.get("knopf") is True and d.get("tour") == "Kleinigkeiten macht der KI-Agent allein." and d.get("faehrt") is True for d in (a, b, c)]
     check("S5 JSON-Abrufe hängen: nach 2 s steht die Startseite da, die Tour geht und 13 steht am Reiter Offene Freigaben",
           spielt[0] and a.get("offen") == "13" and a.get("meldung") == "", f"{a} {fehler}")
     check("S5 Daten-Skripte fehlen: eine lesbare Meldung sagt, was zu tun ist, die Tour geht trotzdem",

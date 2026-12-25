@@ -10,6 +10,7 @@ Exit 0, wenn das Original grün ist und jede Mutation genau eine Fundstelle hatt
 from __future__ import annotations
 
 import datetime as dt
+import os
 import shutil
 import subprocess
 import sys
@@ -326,10 +327,13 @@ def rote_faelle(ergebnisse: list[dict]) -> list[str]:
 def laufe_reihen(ordner: Path, browser: bool = True) -> list[dict]:
     """browser=False: ohne die zwei Browser-Prüfungen. Der Browser lädt nur index.html und data/, eine Mutation in Python ändert dort nichts."""
     aus = []
+    # Die Testreihen legen viele kleine Ordner an. Sie landen hier im Ordner der Mutation und gehen mit ihm weg, sonst läuft die Platte voll.
+    ablage = ordner.parent / "tmp"
+    ablage.mkdir()
     for datei in REIHEN:
         try:
             befehl = [sys.executable, datei] + (["--ohne-browser"] if datei == "test_peec.py" and not browser else [])
-            r = subprocess.run(befehl, cwd=ordner, capture_output=True, text=True, timeout=600)
+            r = subprocess.run(befehl, cwd=ordner, capture_output=True, text=True, timeout=600, env={**os.environ, "TMPDIR": str(ablage)})
             code = r.returncode
             zeile = next((z for z in reversed(r.stdout.splitlines()) if z.startswith("Ergebnis")), "")
             if not zeile and r.stderr.strip():
@@ -352,6 +356,8 @@ def main() -> int:
     nur = next((a.split("=", 1)[1].split(",") for a in sys.argv[1:] if a.startswith("--nur=")), None)
     def pruefe(m: tuple[str, str, str, str, str]) -> dict:
         mid, was, datei, alt, neu = m
+        if shutil.disk_usage(t).free < 500_000_000:  # ein Absturz bei voller Platte sähe aus wie "erkannt"
+            raise RuntimeError(f"{mid}: weniger als 500 MB frei, Mutationstest abgebrochen")
         repo = kopie(Path(t) / mid)
         pfad = repo / datei
         text = pfad.read_text(encoding="utf-8")
@@ -361,6 +367,7 @@ def main() -> int:
             return {"id": mid, "was": was, "datei": datei, "status": "nicht_angewendet", "fundstellen": treffer}
         pfad.write_text(text.replace(alt, neu), encoding="utf-8")
         reihen = laufe_reihen(repo, browser=datei == "index.html")
+        shutil.rmtree(repo.parent, ignore_errors=True)
         rot = [r for r in reihen if r["exit_code"] != 0]
         status = "erkannt" if rot else "ueberlebt"
         print(f"{mid} {status.upper():10} {', '.join(r['reihe'] for r in rot) or '-'}", flush=True)

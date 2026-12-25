@@ -21,7 +21,7 @@ WOERTER = re.compile(r"(?<![\w-])(automatisch\w*|dauerhaft\w*|jede[rsmn]?|gemess
 # (Ausschnitt der Zeile, Grund). Der Ausschnitt muss in der Zeile stehen, in der das Wort vorkommt.
 ERLAUBT: list[tuple[str, str]] = [
     # echt: echte Peec-Messung oder das echte Gate, ausdrücklich getrennt von der Demo
-    ("Die Karten von Loadcast zeigen eine echte Peec-Messung", "Fußzeile trennt echt (Peec) von erfunden (Demo)"),
+    ("Echt sind die Messwerte zu Loadcast", "Fußzeile trennt echt (Peec) von erfunden (Demo)"),
     ("Nur was gemessen ist, steht als Zahl da", "Entscheidung aus BAUWEG 4, rules.pruefe_messwert"),
     ("Gemessen wurde vom", "Bericht KI-Sichtbarkeit: aufgezeichnete Messung der eigenen App"),
     ("lief jede Frage dreimal", "Peecs Zählregel, was_eine_zeile_ist im Export"),

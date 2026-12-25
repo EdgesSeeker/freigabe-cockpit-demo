@@ -28,7 +28,7 @@ from peec_mapping import fuehre_aus, mappe_aktion  # noqa: E402
 from peec_pipeline import baue_peec_daten  # noqa: E402
 from peec_regeln import _BELEG, pruefe_live_text, pruefe_verbotsliste, gesamt_status  # noqa: E402
 
-ERWARTETE_ANZAHL = 1 + 5 + 37 + 29 + 6 + 1 + 5 + 4 + 1 + 3 + 3 + 4 + 1 + 1 + 1 + 2 + 1 + 1 + 4 + 4  # 4 Wiederholung beim Lesen, 4 Inhaltsrunde (Fragen, Änderungen, andere Apps, Studienzahlen), 1 Beleg-Muster, 1 Stufe-3-Sperre, 2 Peec-Kartenmuster, 1 Wort-Wächter, 5 Ein Postfach (F20), 4 Design-Runde, 1 Heute zuerst, 1 Klick-Test, 1 Vorgehen; 1 Spar-Rechner entfernt (vorher 2 Rechner-Prüfungen), 3 Lesertest-Funde, 3 Tour und statisches Hosting; 37 Kriterien- und UI-Prüfungen, 29 Angriffe aus dem Senior-Review, 6 Funde aus dem zweiten Code-Review, 1 Fund aus einer zweiten Prüfung, 5 Sammelbericht-Prüfungen, 4 Stempel-Alarm-Prüfungen
+ERWARTETE_ANZAHL = 1 + 5 + 37 + 29 + 6 + 1 + 5 + 4 + 1 + 3 + 4 + 4 + 1 + 1 + 1 + 2 + 1 + 1 + 4 + 4 + 1  # 1 Warum vor dem Startknopf der Tour, 4 Wiederholung beim Lesen, 4 Inhaltsrunde (Fragen, Änderungen, andere Apps, Studienzahlen), 1 Beleg-Muster, 1 Stufe-3-Sperre, 2 Peec-Kartenmuster, 1 Wort-Wächter, 5 Ein Postfach (F20), 4 Design-Runde, 1 Heute zuerst, 1 Klick-Test, 1 Vorgehen; 1 Spar-Rechner entfernt (vorher 2 Rechner-Prüfungen), 3 Lesertest-Funde, 4 Tour und statisches Hosting; 37 Kriterien- und UI-Prüfungen, 29 Angriffe aus dem Senior-Review, 6 Funde aus dem zweiten Code-Review, 1 Fund aus einer zweiten Prüfung, 5 Sammelbericht-Prüfungen, 4 Stempel-Alarm-Prüfungen
 HAUPTFRAGE_A = "Welche App eignet sich am besten für hybrides Training, bei dem Laufen und Kraftsport gleichermaßen wichtig sind?"
 BELEG = {"beleg": "https://example.org/testbericht-11-2026", "freigegeben_von": "Prüferin Demo"}
 GEHEIM = "peec-test-token-" + uuid.uuid4().hex
@@ -653,7 +653,12 @@ def main() -> int:
     recherche = (HIER / "docs" / "RECHERCHE.md").read_text(encoding="utf-8")
     check("K6 Studienzahlen stehen mit Wortlaut und Quelle in der Recherche",
           all(a in studie and b in recherche for a, b in (("97 Prozent", "approve 97%"), ("143 von 1.053", "143 of 1,053"), ("rund 5 Prozent", "about 5%"), ("rund 17 Prozent", "about 17%")))
-          and "auto-mode-default-in-claude-code" in index and "auto-mode-default-in-claude-code" in recherche and "86,4" not in index, "vier Zahlen")
+          and "auto-mode-default-in-claude-code" in index and "auto-mode-default-in-claude-code" in recherche and "86,4" not in index
+          # Startseite: dieselbe Zahl mit Quelle unter der Bühne
+          and all(t in index[index.index('<p class="klein beleg">'):index.index("<footer>")] for t in ("1.053 Menschen", "Nur 143 stoppten", "auto-mode-default-in-claude-code")), "vier Zahlen")
+    # Wer nach der Tour weitertippt, landet in den Freigaben und liest nichts mehr, was darunter steht (Fund 25.12.)
+    start = index[index.index('<section id="start">'):index.index("<footer>")]
+    check("K6 das Warum steht vor dem Startknopf der Tour", 0 < start.find("Wer alles prüft, winkt irgendwann durch.") < start.find('id="buehne"') < start.find('id="start-los"'), "Satz unter der Überschrift")
     kurz_ids = re.findall(r'"(peec-a\d+)": \[', index[index.index("const VORSCHLAG_KURZ"):index.index("const ZAHLWORT")])
     check("K6 die drei genannten Änderungen sind die obersten drei der Warteliste", kurz_ids == [h["id"] for h in daten["heute_zuerst"]][:3], f"{kurz_ids}")
     # Gelesen und nicht genannt ist gezählt. Ob dabei andere Apps genannt wurden, ist es nicht
@@ -767,20 +772,29 @@ def main() -> int:
           "gelten für die ganze Woche" in np2["kontrolle_hinweis"] and "zeigt diese Messung nicht" in np2["kontrolle_hinweis"] and "kontrolle_hinweis" in index
           and "sind wenig" in index[index.index("<h2>Öfter genannt, aber noch kein Trend"):index.index('<div class="ki-entscheiden">')], np2["kontrolle_hinweis"][:60])
 
-    # Die Tour behauptet zwei Dinge über das Gate. Hier antwortet das Gate selbst, mit dem Grund, der auf der Karte steht.
-    grund = re.search(r'class="grund">Grund: ([^<]+)<', ueb_code).group(1)
+    # Die Tour zeigt zwei Dinge über das Gate: Kundensichtbares geht mit einem Klick, der Bericht nur mit Grund. Hier antwortet das Gate
+    # selbst, mit dem Grund, den die Tour in die Zeile schreibt.
+    grund = re.search(r'const GRUND = "([^"]+)";', ueb_code).group(1)
     erlaubt = {fall: rules.pruefe_freigabe_entscheidung(stufe, "freigegeben", notiz)["erlaubt"]
                for fall, stufe, notiz in (("Stufe 3 nur Klick", 3, ""), ("Stufe 3 mit Grund", 3, grund), ("Stufe 2 nur Klick", 2, ""))}
+    # Und die falsche Zahl: „bisher 40“ kommt nicht bis zum Menschen, „bisher 80“ schon. Beide Zahlen liest der Test aus der Tour.
+    from test_behauptungen import neues_gate, sagt, vorschlag
+    gesagt = [int(n) for n in re.findall(r"Agent sagt: (?:<mark>)?bisher (\d+) €", ueb_code)]
+    neu_budget = int(re.search(r"Budget auf (\d+) €", ueb_code).group(1))
+    antwort = [vorschlag(neues_gate(), f"tour-{w}", [sagt("budget_ist", "skiurlaub-tirol", wert=w)], args={"campaign_id": "skiurlaub-tirol", "daily_budget_eur": neu_budget})
+               for w in gesagt]
+    check("TR die falsche Zahl der Tour weist das Gate ab, die richtige geht zum Menschen",
+          gesagt == [40, 80] and antwort[0][0] == 409 and antwort[0][1].get("code") == "behauptung_widerlegt" and antwort[1][0] < 300, f"{gesagt} {antwort}")
     faelle = {int(n) for n in re.findall(r"(\d+) (?:fehlerfreien )?Fällen", index)}
-    check("TR was die Tour über das Gate sagt, hält das Gate: Großes nur mit Grund, Stufe 2 mit einem Klick, die 20 Fälle im Reiter Bauweg",
-          "Bei Großem reicht ein Klick nicht." in ueb_code and erlaubt == {"Stufe 3 nur Klick": False, "Stufe 3 mit Grund": True, "Stufe 2 nur Klick": True}
+    check("TR was die Tour über das Gate zeigt, hält das Gate: Großes nur mit Grund, Stufe 2 mit einem Klick, die 20 Fälle im Reiter Bauweg",
+          "Geld geht nur mit einem Grund raus." in ueb_code and erlaubt == {"Stufe 3 nur Klick": False, "Stufe 3 mit Grund": True, "Stufe 2 nur Klick": True}
           and faelle == {PROBELAUF_FAELLE}, f"{erlaubt}, Grund {grund}, Fälle {faelle}")
     try:
         import tour_test as tt
         tour_erg = {} if ohne_browser else tt.pruefe_tour()
     except Exception as fehler:  # Playwright oder Browser fehlen: ehrlich als nicht geprüft melden
         tour_erg = {"ok": False, "grund": f"nicht ausführbar: {fehler}"}
-    check_browser("TR die ganze Tour im Browser, stur getippt, Ja und Nein, gebremst geladen (390, 1440, ohne Bewegung, 320, quer)", tour_erg.get("ok") is True,
+    check_browser("TR die ganze Tour im Browser, stur getippt, gebremst geladen (390, 1440, ohne Bewegung, 320, quer)", tour_erg.get("ok") is True,
           tour_erg.get("grund", ""))
     vercel = json.loads((HIER / "vercel.json").read_text(encoding="utf-8"))
     pfade = re.findall(r'(?:src|href)="(/[^"]*)"', index)

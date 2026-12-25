@@ -101,17 +101,21 @@ const url = process.argv[1];
       const danach = { stellen: 0, ohne: [] };
       for (const t of reiter) { await zeige(t); const s = await suche(); danach.stellen += s.stellen; danach.ohne.push(...s.ohne.map((x) => t + ': ' + x)); }
       melde('nach Entscheidungen', danach, true);
-      // jeder Schritt der Tour, einmal über Freigeben und einmal über Ablehnen. Sie nennt keinen Mandanten mehr, darum trägt sie keine Marke:
+      // jeder Schritt der Tour, es gibt nur einen Weg. Sie nennt keinen Mandanten mehr, darum trägt sie keine Marke:
       // Steht doch einer da, ist das ein Fehler. Dass sie erfunden ist, sagt der sichtbare Satz am Fuß der Seite.
       await m.evaluate(() => localStorage.clear()); await m.goto(url); await m.waitForTimeout(250);
       const tour = { stellen: 0, ohne: [] }; let schritte = 0, satz = true;
       const merke = async () => { const s = await suche(); schritte += 1; tour.stellen += s.stellen; tour.ohne.push(...s.ohne.map((x) => 'Schritt ' + schritte + ': ' + x)); satz = satz && await m.locator('footer', { hasText: 'Die Tour ist erfunden' }).isVisible(); };
-      for (const nein of [false, true]) {
-        await merke();
-        for (let i = 0; i < 5; i++) { await m.click(nein && await m.isVisible('#start-nein') ? '#start-nein' : '#start-knopf'); await merke(); await m.waitForFunction(() => !document.getElementById('start-knopf').hasAttribute('aria-disabled')); await merke(); }
-        await m.click('#start-ende'); await m.waitForTimeout(150);
+      const am = (knopf) => m.waitForFunction((k) => { const e = document.getElementById('start-knopf'); return e.textContent === k && !e.hasAttribute('aria-disabled'); }, knopf, { timeout: 20000 });
+      await merke(); // vor dem Start
+      await m.click('#start-los'); await merke(); // die kleinen Karten fahren von selbst
+      for (const knopf of ['Freigeben', 'Grund eintragen', 'Mit Begründung freigeben', 'Selbst ausprobieren']) {
+        await am(knopf); await merke(); if (knopf === 'Selbst ausprobieren') break; // der führt aus der Tour hinaus
+        await m.click('#start-knopf'); await merke();
+        if (knopf === 'Freigeben') { await m.waitForFunction(() => document.getElementById('schild').textContent === 'Fehler gefunden', null, { timeout: 20000 }); await merke(); }
       }
-      melde('Tour', tour, false); if (schritte !== 22 || tour.stellen || !satz) out.fehler.push(gr + ' marke: Tour ' + JSON.stringify([schritte, tour, satz]));
+      await m.click('#reset-btn'); await m.waitForTimeout(150); await merke();
+      melde('Tour', tour, false); if (schritte !== 11 || tour.stellen || !satz) out.fehler.push(gr + ' marke: Tour ' + JSON.stringify([schritte, tour, satz]));
       out.faelle.push({ gr, name: 'luecken-waechter', reiter_bleibt: karten.length >= 10, bestaetigung: luecken.size === 0, naechstes: gelesen > 20000, luecken: [...luecken].slice(0, 25) });
       await mctx.close();
     } catch (e) { out.faelle.push({ gr, name: 'demo-marke', abbruch: String(e).slice(0, 200) }); }
@@ -186,7 +190,7 @@ const url = process.argv[1];
     }, sel);
     const nachTour = async () => {
       await start('uebersicht');
-      await p.click('#start-knopf'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+      await p.click('#start-los'); await p.click('#start-knopf'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     };
     const amUnterrand = (sel) => p.evaluate((sel) => { document.querySelector(sel).scrollIntoView({ block: 'end' }); }, sel);
     try {
