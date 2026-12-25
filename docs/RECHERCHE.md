@@ -39,7 +39,7 @@ Für SEO gab es viele n8n-Vorlagen. Für Google Ads und GEO fand die Recherche k
 
 ## Freigabe-Müdigkeit, am Original geprüft (21.12.2026)
 
-Diese drei Zahlen stehen auf der Übersicht. Quelle ist Anthropic, 07.08.2026: https://claude.com/resources/articles/auto-mode-default-in-claude-code
+Diese drei Zahlen stehen im Reiter „Bauweg und Architektur“. Quelle ist Anthropic, 07.08.2026: https://claude.com/resources/articles/auto-mode-default-in-claude-code
 
 | Zahl | Wortlaut der Quelle |
 |---|---|

@@ -15,7 +15,7 @@ import re
 import sys
 
 HIER = pathlib.Path(__file__).resolve().parent
-DATEIEN = ("index.html", "generate_data.py", "gate_server.py")  # seit 24.12. auch /live
+DATEIEN = ("index.html", "tor/szene.js", "generate_data.py", "gate_server.py")  # seit 24.12. auch /live
 WOERTER = re.compile(r"(?<![\w-])(automatisch\w*|dauerhaft\w*|jede[rsmn]?|gemessen\w*|versiegelt\w*|heute\w*|echt\w*)(?![\w-])", re.I)
 
 # (Ausschnitt der Zeile, Grund). Der Ausschnitt muss in der Zeile stehen, in der das Wort vorkommt.

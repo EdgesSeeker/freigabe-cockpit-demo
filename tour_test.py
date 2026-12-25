@@ -100,12 +100,14 @@ const KARTE = '#card-monatsbericht-nov-alpenblick';
         body: document.body.classList.contains('tour-an') || 'tourRuhe' in document.body.dataset,
         erledigt: state.erledigteIds.length, gezogen: Object.keys(state.gezogeneSicherungen).length, warn: state.warnKarten.length,
         sicherung: localStorage.getItem(TOUR_SICHERUNG), gespeichert: localStorage.getItem(STORAGE_KEY), tab: activeTab, y: scrollY }));
-      r.ok = !r.feld && !r.licht && r.marken === 0 && !r.body && r.erledigt === 0 && r.gezogen === 0 && r.warn === 0 && r.sicherung === null && r.gespeichert === null && r.tab === tab && r.y === 0;
+      r.ok = !r.feld && !r.licht && r.marken === 0 && !r.body && r.erledigt === 0 && r.gezogen === 0 && r.warn === 0 && r.sicherung === null && r.gespeichert === null && r.tab === tab && Math.abs(r.y - (tab === 'uebersicht' ? y0 : 0)) < 2;
       r.groesse = name; r.weg = weg; out.aufraeumen.push(r);
     };
     const pause = async () => { if (lesepause) await p.waitForTimeout(lesepause); };
 
     out.start.push({ groesse: name, knopf: await p.evaluate(() => document.querySelector('[data-tour-start]').innerText.trim()) });
+    // Nach der Tour steht die Seite wieder dort, wo der Leser sie gestartet hat
+    await p.locator('[data-tour-start]').scrollIntoViewIfNeeded(); const y0 = await p.evaluate(() => scrollY);
     const start = Date.now();
     await p.click('[data-tour-start]');
     await pruefe('1'); await pause();

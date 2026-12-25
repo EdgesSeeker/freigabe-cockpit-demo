@@ -85,6 +85,7 @@
     .tab:hover { color: var(--text-primary); }
     .tab.active { font-weight: var(--fett); }
     .tab-count { font-size: var(--s-klein); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+    #cnt-routine, #cnt-log, #cnt-ki { display: none; } /* Zahlen nur dort, wo etwas auf dich wartet */
     .tab.active .tab-count { color: var(--marine); font-weight: var(--fett); }
     /* Einheitliche Breite über alle Tabs (identisch zur Übersicht und Tab-Leiste) */
     .focus-wrap { width: 100%; }
@@ -586,10 +587,34 @@
     /* ==================== Eine Designsprache für alle Reiter ====================
        Vier Bausteine: Text, Abbildung (.abb), Karte (.card, nur für Entscheidungen), Liste mit Aufklapper (.liste, .mehr).
        Größen und Schnitte nur aus :root. Farben: Haupttext, Nebentext, Marineblau, dazu Rot und Grün für Zustände. */
+    /* Das Tor auf der Startseite (tor/szene.js) */
+    .tor { max-width: 680px; margin: 12px 0 0; }
+    .tor-bild { height: 300px; position: relative; }
+    .tor-bild .herkunft { position: absolute; right: 0; bottom: -24px; }
+    .tor-bild canvas { width: 100%; height: 100%; display: block; }
+    .tor-ersatz { display: block; width: 100%; max-width: 480px; height: auto; }
+    .tor.ohne-3d .tor-bild { height: auto; }
+    .tor.ohne-3d canvas, .tor.ohne-3d .tor-wahl, .tor.ohne-3d .tor-stand { display: none; }
+    .tor .tor-stand { margin: 0; min-height: 24px; font-weight: 600; }
+    .tor-stand:focus { outline: none; }
+    .tor-wahl { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; min-height: 48px; }
+    .tor-wahl.hin .tor-knopf { animation: tor-hin 700ms ease-out; }
+    @keyframes tor-hin { 0%, 100% { box-shadow: 0 0 0 0 rgba(23, 52, 86, 0); } 30% { box-shadow: 0 0 0 5px rgba(23, 52, 86, .28); } }
+    .tor-knopf { flex: none; min-height: 48px; padding: 12px 20px; border-radius: 10px; border: 1px solid var(--border-default); background: #FFFFFF; color: var(--text-primary); font: 400 16px/1.4 var(--font); cursor: pointer; transition: background 140ms ease, border-color 140ms ease; }
+    .tor-knopf:hover { border-color: var(--marine); color: var(--marine); }
+    .tor-knopf.haupt { background: var(--marine); border-color: var(--marine); color: #FFFFFF; font-weight: 600; }
+    .tor-knopf.haupt:hover { background: var(--marine-hover); }
+    .tor-knopf.leise { border-color: transparent; padding-left: 0; color: var(--marine); font-weight: 600; }
+    .tor-knopf:focus-visible { outline: 2px solid var(--marine); outline-offset: 3px; }
+    .tor [hidden] { display: none !important; }
+    @media (max-width: 640px) { .tor { margin-top: 4px; } .tor-bild { height: 236px; } }
+    @media (max-width: 359px) { .tor-knopf { padding: 12px 14px; } }
+
     #view-container { display: block; max-width: var(--spalte); margin: 0; line-height: 1.6; }
     footer { max-width: var(--spalte); margin-left: 0; margin-right: 0; }
     code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--s-code); color: var(--text-primary); overflow-wrap: anywhere; }
     footer code { font-size: inherit; }
+    footer a { color: inherit; text-underline-offset: 3px; }
     pre { margin: 0; white-space: pre-wrap; }
     strong, b, em { font-weight: var(--fett); font-style: normal; }
     small, .klein { display: block; font-size: var(--s-klein); font-weight: var(--normal); line-height: 1.5; color: var(--text-secondary); }
@@ -793,12 +818,34 @@
 
     <footer>
       <button class="ghost-btn reset-leise" id="reset-btn" type="button" title="Demo auf den Anfang zurücksetzen"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 3 3 9 9 9"/></svg>Demo zurücksetzen</button>
-      <span>Keine Live-KI und kein API-Schlüssel im Browser.</span>
-      <span>Projekt von Ole Fiegenbaum. Was mit „Demo“ markiert ist, ist erfunden. Die Karten von Loadcast zeigen eine echte Peec-Messung der eigenen App und Peecs Vorschläge daraus. Ausgeführt wird nichts.</span>
+      <span>Was mit „Demo“ markiert ist, ist erfunden. Die Karten von Loadcast zeigen eine echte Peec-Messung. Ausgeführt wird nichts.</span>
+      <span>Projekt von Ole Fiegenbaum, <a href="mailto:ole.fiegenbaum@gmx.de">ole.fiegenbaum@gmx.de</a></span>
     </footer>
   </div>
 
   <!-- Daten als Skripte, damit die Seite per Doppelklick ohne Server läuft (daten.py) -->
+  <template id="tor-vorlage">
+  <section class="tor" id="tor" aria-label="So arbeitet das Tor">
+    <div class="tor-bild">
+      <span class="herkunft demo">Demo</span>
+      <canvas role="img" aria-label="Ein Tor mit Messlatte für drei Stufen. Auf dem Schild steht: Ab Stufe 2 nur mit Freigabe. Eine Karte der Stufe 1 fährt darunter durch. Eine Karte der Stufe 3, Tagesbudget von 80 auf 140 EUR, wartet davor."></canvas>
+    </div>
+    <p class="tor-stand" role="status" tabindex="-1">
+      <span data-stand="eins">Stufe 1, läuft allein.</span>
+      <span data-stand="wartet" hidden>Stufe 3 braucht dein Ja.</span>
+      <span data-stand="frei" hidden>Freigegeben, genau einmal.</span>
+      <span data-stand="replay" hidden>Tor zu. Dein Ja galt nur einmal.</span>
+      <span data-stand="nein" hidden>Abgelehnt. Es ändert sich nichts.</span>
+    </p>
+    <div class="tor-wahl">
+      <button class="tor-knopf haupt" type="button" data-tor="ja" hidden>Ja, Kampagne läuft gut</button>
+      <button class="tor-knopf" type="button" data-tor="nein" hidden>Nein</button>
+      <button class="tor-knopf" type="button" data-tor="replay" hidden>Noch einmal schicken</button>
+      <button class="tor-knopf leise" type="button" data-tor="neu" hidden>Von vorn</button>
+    </div>
+  </section>
+  </template>
+
   <script src="data/cockpit-data.js"></script>
   <script src="data/peec-cockpit-data.js"></script>
   <script src="data/testlauf-data.js"></script>
@@ -1834,20 +1881,19 @@
         </details>`;
     }
 
-    function renderUebersicht(offene, offeneReviews) {
-      const SCHRITTE = [
-        { name: "Stufe 1, läuft allein", text: "Zum Beispiel defekte Links im Entwurf markieren.", zahl: alleSammelberichtEintraege().length, status: "erledigt", ziel: "routine" },
-        { name: "Stufe 2, ein Klick", text: "Zum Beispiel ein FAQ-Block für die Website eines Kunden.", zahl: offene.filter((k) => (k.risiko || {}).stufe === 2).length, status: "offen", ziel: "offen", stufeNr: 2 },
-        { name: "Stufe 3, Klick mit Begründung", text: "Zum Beispiel ein höheres Ads-Budget.", zahl: offene.filter((k) => (k.risiko || {}).stufe === 3).length, status: "offen", ziel: "offen", stufeNr: 3 },
-        { name: "Danach, Nachprüfung", text: "Hat die Änderung geholfen oder geschadet?", zahl: offeneReviews.length, status: "fällig", ziel: "nachpruefung" },
-      ];
-      // Zwei Belege statt Demo-Zahlen: der eigene Fehlertest und die Messung an der eigenen App
-      const mt = window.MUTATIONSTEST || {}, gg = peecData ? peecData.nachpruefung.gelesen_gegen_genannt : null;
-      const BELEGE = [
-        mt.gesamt ? [`${vonN(mt.erkannt, mt.gesamt)} eingebauten Fehlern findet ein Test`, "Ich habe die Schutzregeln absichtlich kaputt gemacht.", "architektur", "Zum Bauweg"] : null,
-        gg ? [`In ${vonN(gg.genannt, gg.nenner)} KI-Antworten steht meine App`, "Eine Woche Messung an Loadcast, meiner App für Laufen und Krafttraining.", "ki", "Zur Messung"] : null,
-      ].filter(Boolean);
+    // Die Startseite zeigt eine Sache: das Tor zum Antippen. Alles andere steht in dem Reiter, in den es gehört (25.12.).
+    function renderUebersicht() {
+      return `<div class="focus-wrap start">
+        ${seitenkopf(`Der Agent schlägt vor. <span class="h-blau">Du gibst frei.</span>`, "Routine läuft allein. Auf deinen Tisch kommt, was Geld kostet, Kunden erreicht oder sich nicht zurücknehmen lässt.")}
+        <div id="tor-platz"></div>
+        <div class="knopfzeile">
+          <button class="textlink" type="button" data-tour-start="1">${TOUR_KNOPF}</button>
+        </div>
+      </div>`;
+    }
 
+    // Warum das Gate nur bei Risiko fragt. Steht im Bauweg, bis 25.12. auf der Startseite.
+    function renderMuedigkeit() {
       // Freigabe-Müdigkeit: nur Zahlen, die wörtlich auf der Originalseite stehen (docs/RECHERCHE.md)
       const STUDIE = [
         ["97 Prozent aller Abfragen werden bestätigt", "So nutzen Menschen den KI-Agenten Claude Code im Alltag."],
@@ -1855,38 +1901,12 @@
         ["Ab 50 Abfragen fiel die Quote auf rund 5 Prozent", "Am Anfang hielten noch rund 17 Prozent die Gefahr auf."],
       ];
 
-      return `<div class="focus-wrap">
-        ${seitenkopf(`Der Agent schlägt vor. <span class="h-blau">Du gibst frei.</span>`, "Routine läuft allein. Auf deinen Tisch kommt, was Geld kostet, Kunden erreicht oder sich nicht zurücknehmen lässt.")}
-        <div class="knopfzeile">
-          <button class="btn-primary" type="button" data-tour-start="1">${TOUR_KNOPF}</button>
-          <button class="textlink" type="button" data-goto="offen">Direkt zu den Freigaben</button>
-        </div>
-
-        <h2>Wer zu oft gefragt wird, winkt durch</h2>
-        <ul class="liste">
+      return `<h2>Wer zu oft gefragt wird, winkt durch</h2>
+          <p>Darum fragt das Gate nur bei Risiko.</p>
+          <ul class="liste">
           ${STUDIE.map(([a, b]) => `<li class="liste-zeile"><span class="liste-text"><strong>${a}</strong><small>${b}</small></span></li>`).join("")}
-        </ul>
-        <p class="klein">Quelle ist <a class="textlink" href="https://claude.com/resources/articles/auto-mode-default-in-claude-code" target="_blank" rel="noopener">Anthropic, August 2026</a>. Der Versuch lief in einer Testumgebung.</p>
-
-        <h2>Deshalb fragt das Cockpit nur bei Risiko</h2>
-        <p>Das hier ist eine Demo ohne Live-KI. Ausgeführt wird nichts. Kunden mit der Marke Demo sind erfunden.</p>
-        <ol class="liste">
-          ${SCHRITTE.map((f) => `<li class="liste-zeile">
-            <span class="liste-text"><strong>${f.name}</strong><small>${f.text}</small></span>
-            <button class="textlink" type="button" data-goto="${f.ziel}"${f.stufeNr && f.zahl ? ` data-goto-karte="${escapeHtml(offene.find((k) => (k.risiko || {}).stufe === f.stufeNr).id)}"` : ""} aria-label="${f.zahl} ${f.status}, ${f.name}, öffnen">${f.zahl} ${f.status}</button>
-          </li>`).join("")}
-        </ol>
-
-        <h2>Zwei Zahlen aus meiner Arbeit</h2>
-        <ul class="liste">
-          ${BELEGE.map(([a, b, ziel, link]) => `<li class="liste-zeile">
-            <span class="liste-text"><strong>${a}</strong><small>${b}</small></span>
-            <button class="textlink" type="button" data-goto="${ziel}">${link}</button>
-          </li>`).join("")}
-        </ul>
-
-        ${renderSchluss()}
-      </div>`;
+          </ul>
+          <p class="klein">Quelle ist <a class="textlink" href="https://claude.com/resources/articles/auto-mode-default-in-claude-code" target="_blank" rel="noopener">Anthropic, August 2026</a>. Der Versuch lief in einer Testumgebung.</p>`;
     }
 
     // Was das Cockpit nachweislich kann: jeder Punkt nennt den Test, der ihn belegt (test_peec prüft, dass es den Test gibt)
@@ -3245,6 +3265,8 @@
           <p>Der Agent darf nur vorschlagen. Eine Prüfstelle, das Gate, sortiert nach Risiko. Interne Entwürfe laufen erst nach 20 fehlerfreien Fällen und einem Klick allein durch. Alles andere wartet auf ein Ja.</p>
           ${abbildung(1, "Eine Freigabe in fünf Schritten", renderSequenz(), "Der Agent kommt erst nach dem Ja eines Menschen ans Ziel. Gestrichelt ist die Antwort des Gates.")}
 
+          ${renderMuedigkeit()}
+
           <h2>Nach dem Ja wird das Ergebnis geprüft</h2>
           <ul>${DANACH.map(([a, b]) => `<li><strong>${a}.</strong> ${b}</li>`).join("")}</ul>
 
@@ -3263,7 +3285,7 @@
             <p>${escapeHtml(gateSz.erklaerung)}</p>
             <details class="mehr"><summary>Antwort im Code</summary><p class="klein">${escapeHtml(gateSz.status)}, hier nachgebaut mit erklärenden Zusatzfeldern. Die echte Antwort liefert das Gate lokal mit <code>python demo_connector.py</code>.</p><pre>${escapeHtml(JSON.stringify(gateSz.antwort, null, 2))}</pre></details></div>`, "Das Gate weist alle vier Versuche ab. Hier im Browser ist die Antwort nachgebaut.")}
           </div>
-          <button class="btn-primary" type="button" data-goto="offen">Erste Freigabe prüfen</button>
+          ${renderSchluss()}
 
           <div class="bericht-ende">
           ${aufklapper("Welcher Test was beweist", renderNachweise())}
@@ -3664,6 +3686,18 @@
       el.textContent = wert;
     }
 
+    // render() baut die Seite jedes Mal neu. Das Tor bleibt dasselbe Element, sonst finge die Szene immer von vorn an.
+    let tor = null;
+    function haengeTorEin() {
+      const erstes = !tor;
+      if (erstes) tor = document.getElementById("tor-vorlage").content.firstElementChild.cloneNode(true);
+      document.getElementById("tor-platz").replaceWith(tor);
+      if (!erstes) return;
+      const skript = document.createElement("script");
+      skript.src = "tor/szene.js";
+      document.body.append(skript);
+    }
+
     function render() {
       const alleProtokolle = [...state.neueProtokolle, ...baseData.protokoll];
       const offene = alleFreigabeKarten().filter((k) => !state.erledigteIds.includes(k.id));
@@ -3686,7 +3720,7 @@
       });
 
       const container = document.getElementById("view-container");
-      if (activeTab === "uebersicht") container.innerHTML = renderUebersicht(offene, offeneReviews);
+      if (activeTab === "uebersicht") { container.innerHTML = renderUebersicht(); haengeTorEin(); }
       else if (activeTab === "offen") container.innerHTML = renderOffeneKarten(offene);
       else if (activeTab === "nachpruefung") container.innerHTML = renderNachpruefungen(offeneReviews);
       else if (activeTab === "routine") container.innerHTML = renderSammelbericht();
