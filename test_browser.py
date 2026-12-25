@@ -81,11 +81,20 @@ class StillerServer(ThreadingHTTPServer):
 
 
 def pruefe_laden() -> None:
-    """S5: Bei langsamer Verbindung blieb die Seite leer, nur Reiter mit 0 und Fußzeile."""
+    """S5: Bei langsamer Verbindung blieb die Seite leer, nur Reiter mit 0 und Fußzeile.
+
+    Gemessen wird, was wirklich zu sehen ist. innerText eines verborgenen Elements liefert trotzdem Text, darum checkVisibility.
+    """
     server = StillerServer(("127.0.0.1", 0), partial(StillerHandler, directory=str(Path(__file__).resolve().parent)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     lies = """
-          ergebnis.%s = await seite.evaluate("({zeichen: document.getElementById('view-container').innerText.trim().length, text: document.getElementById('view-container').innerText.slice(0, 200), offen: document.getElementById('cnt-offen').textContent})");
+          ergebnis.%s = await seite.evaluate(() => {
+            const da = (e) => Boolean(e) && e.checkVisibility({visibilityProperty: true}) && e.getBoundingClientRect().height > 0;
+            const zahl = document.getElementById('cnt-offen'), meldung = document.getElementById('view-container');
+            return {knopf: da(document.getElementById('start-knopf')), offen: da(zahl) ? zahl.textContent : null, meldung: da(meldung) ? meldung.innerText.trim() : ''};
+          });
+          await seite.click('#start-knopf'); await seite.waitForTimeout(100);
+          ergebnis.%s.tour = await seite.textContent('#start-zeile');
           await seite.unrouteAll({behavior: "ignoreErrors"});
     """
     try:
@@ -95,26 +104,28 @@ def pruefe_laden() -> None:
           await seite.route("**/*.json", () => {});
           await seite.goto(basis + "/index.html", start);
           await seite.waitForTimeout(2000);
-        """ + lies % "json_haengt" + """
+        """ + lies.replace("%s", "json_haengt") + """
           await seite.route("**/data/*.js", (r) => r.abort());
           await seite.route("**/*.json", (r) => r.abort());
           await seite.goto(basis + "/index.html", start);
           await seite.waitForTimeout(2000);
-        """ + lies % "script_fehlt" + """
+        """ + lies.replace("%s", "script_fehlt") + """
           await seite.route("**/data/*.js", () => {});
           await seite.goto(basis + "/index.html", start);
           await seite.waitForTimeout(2000);
-        """ + lies % "script_haengt")
+        """ + lies.replace("%s", "script_haengt"))
     finally:
         server.shutdown()
         server.server_close()
-    leer = {"zeichen": 0, "text": "", "offen": ""}
-    a, b, c = (r.get(k, leer) for k in ("json_haengt", "script_fehlt", "script_haengt"))
-    check("S5 JSON-Abrufe hängen: nach 2 s steht Inhalt da und 13 am Reiter Offene Freigaben",
-          a["zeichen"] > 200 and a["offen"] == "13", f"{a} {r.get('fehler', '')}")
-    for name, d in (("fehlen", b), ("hängen", c)):
-        check(f"S5 Daten-Skripte {name}: eine lesbare Meldung sagt, was zu tun ist",
-              "neu laden" in d["text"] and "python" not in d["text"], str(d))
+    a, b, c = (r.get(k, {}) for k in ("json_haengt", "script_fehlt", "script_haengt"))
+    fehler = r.get("fehler", "")
+    spielt = [d.get("knopf") is True and d.get("tour") == "Kleines läuft allein." for d in (a, b, c)]
+    check("S5 JSON-Abrufe hängen: nach 2 s steht die Startseite da, die Tour geht und 13 steht am Reiter Offene Freigaben",
+          spielt[0] and a.get("offen") == "13" and a.get("meldung") == "", f"{a} {fehler}")
+    check("S5 Daten-Skripte fehlen: eine lesbare Meldung sagt, was zu tun ist, die Tour geht trotzdem",
+          spielt[1] and b.get("offen") is None and "neu laden" in b.get("meldung", "") and "python" not in b.get("meldung", ""), f"{b} {fehler}")
+    check("S5 Daten-Skripte hängen: die Tour geht, keine Fehlermeldung, keine falsche Zahl am Reiter",
+          spielt[2] and c.get("offen") is None and c.get("meldung") == "", f"{c} {fehler}")
 
 
 def pruefe_probelauf() -> None:

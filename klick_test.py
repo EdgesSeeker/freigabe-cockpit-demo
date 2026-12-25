@@ -9,7 +9,7 @@ Ein Postfach (F20): Peec-Karten werden unter Offene Freigaben entschieden, der K
 Und die Demo-Kennzahlen: zugeklappt im Protokoll, nicht auf der Übersicht, vier Werte mit Ziel und Verlauf, Enter öffnet und schließt.
 Und der Fall nach der Tour (S10): Freigabe mit Begründung, Knopf am Unterrand, die Bestätigung beginnt mindestens 4 px unter der Reiterleiste.
 Und Rücknahmen: Das Protokoll behält beide Zeilen, die Kennzahlen gehen zurück, der Fokus steht auf der Karte, Zurücksetzen führt nach oben.
-Und die Demo-Marke: In jedem Reiter, nach Entscheidungen und in der Tour steht kein erfundener Mandant ohne Marke, auch nicht aufgeklappt.
+Und die Demo-Marke: In jedem Reiter und nach Entscheidungen steht kein erfundener Mandant ohne Marke, auch nicht aufgeklappt. Die Tour nennt keinen.
 Und der Lücken-Wächter: Kein sichtbarer Text sagt, dass Daten, Werte oder Prüfungen fehlen oder ausfallen. Geprüft in allen Reitern, auf jeder
 Karte, nach Entscheidungen und in der Tour, alles aufgeklappt. Die Regel selbst (rules.pruefe_messwert, Lücke nie als 0) prüft eval_check D1 bis D3.
 Und der Doppelklick: Der zweite Klick trifft nie die nachgerückte Karte. Dazu zwei Sätze der Demo, gegen das echte Gate geprüft.
@@ -101,15 +101,17 @@ const url = process.argv[1];
       const danach = { stellen: 0, ohne: [] };
       for (const t of reiter) { await zeige(t); const s = await suche(); danach.stellen += s.stellen; danach.ohne.push(...s.ohne.map((x) => t + ': ' + x)); }
       melde('nach Entscheidungen', danach, true);
-      // jeder Schritt der Tour
-      await m.evaluate(() => localStorage.clear()); await m.goto(url); await m.waitForTimeout(250); await m.click('[data-tour-start]');
-      const tour = { stellen: 0, ohne: [] }; let schritte = 0;
-      const merke = async () => { await m.waitForTimeout(450); const s = await suche(); schritte += 1; tour.stellen += s.stellen; tour.ohne.push(...s.ohne.map((x) => 'Schritt ' + schritte + ': ' + x)); };
-      const weiter = async () => { await m.evaluate(() => document.querySelector('.tour-knoepfe [data-tour="weiter"]').click()); await merke(); };
-      await merke(); await weiter(); await weiter();
-      await m.click('[data-tour="zum-feld"]'); await m.waitForTimeout(300); await m.keyboard.type('Bericht geprüft'); await m.click('.tour-klick'); await merke();
-      await weiter(); await m.click('[data-tour="replay"]'); await merke(); await weiter();
-      melde('Tour', tour, true); if (schritte !== 7) out.fehler.push(gr + ' marke: Tour-Schritte ' + schritte);
+      // jeder Schritt der Tour, einmal über Freigeben und einmal über Ablehnen. Sie nennt keinen Mandanten mehr, darum trägt sie keine Marke:
+      // Steht doch einer da, ist das ein Fehler. Dass sie erfunden ist, sagt der sichtbare Satz am Fuß der Seite.
+      await m.evaluate(() => localStorage.clear()); await m.goto(url); await m.waitForTimeout(250);
+      const tour = { stellen: 0, ohne: [] }; let schritte = 0, satz = true;
+      const merke = async () => { const s = await suche(); schritte += 1; tour.stellen += s.stellen; tour.ohne.push(...s.ohne.map((x) => 'Schritt ' + schritte + ': ' + x)); satz = satz && await m.locator('footer', { hasText: 'Die Tour ist erfunden' }).isVisible(); };
+      for (const nein of [false, true]) {
+        await merke();
+        for (let i = 0; i < 5; i++) { await m.click(nein && await m.isVisible('#start-nein') ? '#start-nein' : '#start-knopf'); await merke(); await m.waitForFunction(() => !document.getElementById('start-knopf').hasAttribute('aria-disabled')); await merke(); }
+        await m.click('#start-ende'); await m.waitForTimeout(150);
+      }
+      melde('Tour', tour, false); if (schritte !== 22 || tour.stellen || !satz) out.fehler.push(gr + ' marke: Tour ' + JSON.stringify([schritte, tour, satz]));
       out.faelle.push({ gr, name: 'luecken-waechter', reiter_bleibt: karten.length >= 10, bestaetigung: luecken.size === 0, naechstes: gelesen > 20000, luecken: [...luecken].slice(0, 25) });
       await mctx.close();
     } catch (e) { out.faelle.push({ gr, name: 'demo-marke', abbruch: String(e).slice(0, 200) }); }
@@ -184,7 +186,7 @@ const url = process.argv[1];
     }, sel);
     const nachTour = async () => {
       await start('uebersicht');
-      await p.click('[data-tour-start]'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+      await p.click('#start-knopf'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     };
     const amUnterrand = (sel) => p.evaluate((sel) => { document.querySelector(sel).scrollIntoView({ block: 'end' }); }, sel);
     try {

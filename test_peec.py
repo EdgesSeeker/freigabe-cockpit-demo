@@ -21,8 +21,9 @@ HIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(HIER))
 
 import daten as dateien  # noqa: E402
+import rules  # noqa: E402
 import peec_connector as pc  # noqa: E402
-from gate_core import DEMO_AGENT_TOKEN, FreigabeGate  # noqa: E402
+from gate_core import DEMO_AGENT_TOKEN, PROBELAUF_FAELLE, FreigabeGate  # noqa: E402
 from peec_mapping import fuehre_aus, mappe_aktion  # noqa: E402
 from peec_pipeline import baue_peec_daten  # noqa: E402
 from peec_regeln import _BELEG, pruefe_live_text, pruefe_verbotsliste, gesamt_status  # noqa: E402
@@ -580,6 +581,7 @@ def main() -> int:
     ent = index[index.index("function entscheide("):index.index("function schalteObserveRegelScharf")]
     check("PF Peec-Entscheidung läuft über entscheide() ins Protokoll, mit Text und Belegen, nur wenn freigebbar",
           'if (istPeec && typ !== "abgelehnt" && !peecFreigebbar(karte.peec)) return;' in ent and "peec_belege: istPeec ? peecBelegFuer(karte.peec)" in ent
+          and "peec_inhalt: istPeec" in ent
           and "state.neueProtokolle.unshift(eintrag)" in ent and "peecState.entscheidungen" not in index, "")
 
     # ---------- Kriterium 5: Verbotsliste, Preis auf Vergleichsseite, Fragen-Zitat ----------
@@ -739,7 +741,7 @@ def main() -> int:
 
 
     # ---------- Runde 17.12.: Lesertest, Tour, statisches Hosting (Spar-Rechner in Runde 17.12. d entfernt) ----------
-    ueb_code = index[index.index("function renderUebersicht"):index.index("function renderSchluss")]
+    ueb_code = index[index.index('<section id="start">'):index.index("<footer>")]
     check("RE kein Spar-Rechner mehr: keine angenommene Prüfzeit auf der Übersicht, rechner.py entfernt",
           "data-rechner" not in index and "renderRechner" not in index and "Stunden" not in ueb_code
           and "Prüfzeit" not in index and not (HIER / "rechner.py").exists(), "")
@@ -765,16 +767,20 @@ def main() -> int:
           "gelten für die ganze Woche" in np2["kontrolle_hinweis"] and "zeigt diese Messung nicht" in np2["kontrolle_hinweis"] and "kontrolle_hinweis" in index
           and "sind wenig" in index[index.index("<h2>Öfter genannt, aber noch kein Trend"):index.index('<div class="ki-entscheiden">')], np2["kontrolle_hinweis"][:60])
 
-    tour_code = index[index.index("const TOUR = ["):index.index("let tour = {")]
-    belege = re.findall(r'beleg: "([^"]+)"', tour_code)
-    check("TR Tour hat höchstens fünf Schritte, jeder nennt seinen Test", 0 < len(belege) <= 5 and len(belege) == tour_code.count("titel:"),
-          f"{len(belege)} Schritte")
+    # Die Tour behauptet zwei Dinge über das Gate. Hier antwortet das Gate selbst, mit dem Grund, der auf der Karte steht.
+    grund = re.search(r'class="grund">Grund: ([^<]+)<', ueb_code).group(1)
+    erlaubt = {fall: rules.pruefe_freigabe_entscheidung(stufe, "freigegeben", notiz)["erlaubt"]
+               for fall, stufe, notiz in (("Stufe 3 nur Klick", 3, ""), ("Stufe 3 mit Grund", 3, grund), ("Stufe 2 nur Klick", 2, ""))}
+    faelle = {int(n) for n in re.findall(r"(\d+) (?:fehlerfreien )?Fällen", index)}
+    check("TR was die Tour über das Gate sagt, hält das Gate: Großes nur mit Grund, Stufe 2 mit einem Klick, die 20 Fälle im Reiter Bauweg",
+          "Bei Großem reicht ein Klick nicht." in ueb_code and erlaubt == {"Stufe 3 nur Klick": False, "Stufe 3 mit Grund": True, "Stufe 2 nur Klick": True}
+          and faelle == {PROBELAUF_FAELLE}, f"{erlaubt}, Grund {grund}, Fälle {faelle}")
     try:
         import tour_test as tt
         tour_erg = {} if ohne_browser else tt.pruefe_tour()
     except Exception as fehler:  # Playwright oder Browser fehlen: ehrlich als nicht geprüft melden
         tour_erg = {"ok": False, "grund": f"nicht ausführbar: {fehler}"}
-    check_browser("TR jeder Tour-Schritt findet sein Element, sichtbar und nicht vom Tour-Feld verdeckt (390 und 1440)", tour_erg.get("ok") is True,
+    check_browser("TR die ganze Tour im Browser, stur getippt, Ja und Nein, gebremst geladen (390, 1440, ohne Bewegung, 320, quer)", tour_erg.get("ok") is True,
           tour_erg.get("grund", ""))
     vercel = json.loads((HIER / "vercel.json").read_text(encoding="utf-8"))
     pfade = re.findall(r'(?:src|href)="(/[^"]*)"', index)
@@ -794,7 +800,7 @@ def main() -> int:
     nw = re.findall(r'test: "([^"]+)", fall: "([^"]+)"', index[index.index("const NACHWEISE"):index.index("function renderNachweise")])
     fehlend = [f for d, f in nw if f not in tests_text.get(d, "")]
     check("AR jeder Punkt 'nachweislich' nennt einen Test, den es gibt", len(nw) == 5 and not fehlend, f"{len(nw)} Punkte, fehlend {fehlend}")
-    schluss_code = index[index.index("const SCHLUSS_FRAGE"):index.index("// ---------- Kurz-Tour")]
+    schluss_code = index[index.index("const SCHLUSS_FRAGE"):index.index("// ---------- Stempel-Alarm")]
     check("AR Schluss: eine Frage, eine Aktion, Mailadresse als Weg zu ihm",
           schluss_code.count("?") == 1 and schluss_code.count("btn-primary") == 1 and "<li>" not in schluss_code
           and 'href="mailto:ole.fiegenbaum@gmx.de"' in schluss_code and "Platzhalter" not in schluss_code, "")

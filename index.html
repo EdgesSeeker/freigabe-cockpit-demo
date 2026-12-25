@@ -15,10 +15,12 @@
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="627" />
   <meta property="og:image:alt" content="Eine Freigabekarte: Tagesbudget jetzt 80 Euro, danach 140 Euro, mit den Knöpfen Ablehnen und Freigeben." />
+  <!-- Beide Schriften sofort laden, dann wechselt der Text nicht mehr. Per Doppelklick geöffnet sperrt Chrome das Vorladen, dort sind sie ohnehin gleich da. -->
+  <script>if (location.protocol.startsWith("http")) for (const s of [400, 600]) document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "", href: `fonts/inter-tight-latin-${s}-normal.woff2` }));</script>
   <style>
     /* Senior-Review R4: Schrift lokal, keine Anfrage an Google */
-    @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/inter-tight-latin-400-normal.woff2) format("woff2"); }
-    @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 500 800; font-display: swap; src: url(fonts/inter-tight-latin-600-normal.woff2) format("woff2"); }
+    @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 400; font-display: block; src: url(fonts/inter-tight-latin-400-normal.woff2) format("woff2"); }
+    @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 500 800; font-display: block; src: url(fonts/inter-tight-latin-600-normal.woff2) format("woff2"); }
     :root {
       color-scheme: light;
       /* Weiß mit Marineblau, ein Akzent */
@@ -86,6 +88,7 @@
     .tab.active { font-weight: var(--fett); }
     .tab-count { font-size: var(--s-klein); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
     #cnt-routine, #cnt-log, #cnt-ki { display: none; } /* Zahlen nur dort, wo etwas auf dich wartet */
+    .tabs.laedt .tab-count { visibility: hidden; } /* eine Zahl steht erst da, wenn sie stimmt. Der Platz ist schon frei. */
     .tab.active .tab-count { color: var(--marine); font-weight: var(--fett); }
     /* Einheitliche Breite über alle Tabs (identisch zur Übersicht und Tab-Leiste) */
     .focus-wrap { width: 100%; }
@@ -281,7 +284,7 @@
     .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
     .btn-primary { background: var(--marine); color: var(--weiss); border: none; border-radius: var(--radius-md); padding: 14px 22px; min-height: 48px; font-family: var(--font); font-size: var(--s-text); font-weight: var(--fett); cursor: pointer; transition: transform 120ms ease, background 140ms ease; }
     .actions .btn-primary { flex: 1 1 200px; }
-    .btn-primary:hover:not(:disabled) { background: var(--marine-hover); }
+    @media (hover: hover) { .btn-primary:hover:not(:disabled) { background: var(--marine-hover); } } /* am Handy klebt :hover nach dem Tippen fest */
     .btn-primary:active:not(:disabled) { transform: scale(0.97); transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1); }
     .btn-primary:disabled { background: var(--border-default); color: var(--text-secondary); cursor: not-allowed; }
     .btn-secondary { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: 14px 18px; min-height: 48px; font-family: var(--font); font-size: var(--s-text); font-weight: var(--normal); cursor: pointer; transition: border-color 140ms ease, color 140ms ease, background 140ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1); }
@@ -327,7 +330,9 @@
     h2.card-title { line-height: 1.15; }
     table, td, [class*="num"], [class*="eur"] { font-variant-numeric: tabular-nums; }
     th { font-weight: var(--fett); color: var(--text-secondary); letter-spacing: .02em; }
-    button, .tab, .inline-link, a { -webkit-tap-highlight-color: rgba(36, 66, 107, .15); }
+    /* Kein graues Rechteck beim Tippen. Gedrückt sieht man am Knopf selbst. */
+    html { -webkit-tap-highlight-color: transparent; }
+    :is(button, a, summary):active:not(:disabled) { opacity: .7; }
     button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--marine); outline-offset: 2px; }
     /* Alle Text-Felder tragen eigene Hintergrund- und Schriftfarbe (dunkelgraues Begründungsfeld in der Einbettung) */
     textarea, select, input:not([type="range"]):not([type="checkbox"]):not([type="radio"]) { background-color: var(--bg-card); color: var(--text-primary); }
@@ -394,7 +399,7 @@
       .tabs.am-anfang::before, .tabs.am-ende::after { opacity: 0; }
     }
     /* Wunsch des Auftraggebers vom 16.12. (Handy-Test): deckende Reiterleiste, jeder Fall als Karte, mehr Luft */
-    .tabs { background: var(--bg-canvas); -webkit-backdrop-filter: none; backdrop-filter: none; top: 0; padding-top: max(8px, env(safe-area-inset-top)); box-shadow: -24px 0 0 var(--bg-canvas), 24px 0 0 var(--bg-canvas), 0 1px 0 var(--border-subtle); }
+    .tabs { background: var(--bg-canvas); -webkit-backdrop-filter: none; backdrop-filter: none; top: 0; padding-top: 8px; box-shadow: -24px 0 0 var(--bg-canvas), 24px 0 0 var(--bg-canvas), 0 1px 0 var(--border-subtle); }
     .card, .card-done { border: 1px solid var(--border-default); border-radius: var(--radius-card); box-shadow: 0 1px 2px rgba(20, 26, 36, 0.04); margin-bottom: 24px; }
     @media (max-width: 780px) {
       .tabs { box-shadow: -16px 0 0 var(--bg-canvas), 16px 0 0 var(--bg-canvas), 0 1px 0 var(--border-subtle); }
@@ -445,118 +450,6 @@
       .card .card-title { margin-bottom: 8px; }
       .card .facts .fact-row, .card .facts .fact-summary { padding-top: 8px; padding-bottom: 8px; }
     }
-    /* Tour: Feld unten, Ausschnitt statt Rahmen, ruhige Bewegung. Rechnen übernimmt tourFahre() im Skript. */
-    #tour { position: fixed; z-index: 50; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: min(560px, calc(100% - 24px)); max-height: 46vh; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--border-default); border-radius: var(--radius-card); box-shadow: 0 16px 44px rgba(13, 27, 46, 0.30); padding: 10px 16px 16px; }
-    #tour.wechsel > :not(.tour-kopf) { animation: tour-rein 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-    @keyframes tour-rein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-    .tour-kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: var(--s-klein); font-weight: var(--fett); color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
-    .tour-zu { flex: 0 0 auto; background: none; border: 0; min-height: 44px; padding: 0 4px; font-family: var(--font); font-size: var(--s-klein); font-weight: var(--fett); color: var(--text-secondary); cursor: pointer; text-transform: none; letter-spacing: 0; white-space: nowrap; }
-    /* Leiste: die fünf Punkte aus Abbildung 1, eine Zeile, nur der aktuelle Punkt trägt sein Wort */
-    .tour-leiste { list-style: none; display: flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 0; white-space: nowrap; overflow: hidden; }
-    .tour-leiste li { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; font-size: var(--s-klein); font-weight: var(--fett); color: var(--marine); }
-    .tour-leiste li.jetzt { flex: 0 1 auto; min-width: 0; padding-right: 10px; border-radius: 999px; background: #E8EDF3; }
-    .tour-leiste li.jetzt span { overflow: hidden; text-overflow: ellipsis; }
-    .tour-leiste i { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: var(--s-klein); font-weight: var(--fett); border: 1.5px solid var(--border-default); color: var(--text-secondary); background: var(--bg-card); }
-    .tour-leiste li.war i { border-color: var(--marine); color: var(--marine); }
-    .tour-leiste li.jetzt i { border-color: var(--marine); background: var(--marine); color: var(--weiss); }
-    @media (max-width: 520px) {
-      .tour-leiste { gap: 4px; }
-      .tour-leiste li { gap: 5px; font-size: var(--s-klein); letter-spacing: -0.01em; }
-      .tour-leiste li.jetzt { padding-right: 8px; }
-      .tour-leiste i { flex-basis: 19px; width: 19px; height: 19px; font-size: var(--s-klein); }
-    }
-    .tour-frage-klein { margin: 0 0 6px; font-size: var(--s-klein); font-weight: var(--fett); color: var(--marine); }
-    .tour-text { margin: 0 0 12px; font-size: var(--s-text); line-height: 1.45; color: var(--text-primary); font-weight: var(--normal); }
-    .tour-knoepfe { display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; align-items: center; min-height: 44px; }
-    .tour-knoepfe.wartet { flex-direction: row-reverse; }
-    #tour:not(.finale) { padding-top: 14px; }
-    .tour-knoepfe .btn-primary { min-height: 44px; padding: 10px 18px; font-size: var(--s-text); }
-    .tour-warte { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; font-family: var(--font); font-size: var(--s-klein); font-weight: var(--fett); color: var(--marine); cursor: pointer; }
-    .tour-warte i { width: 10px; height: 10px; border-radius: 50%; background: var(--marine); animation: tour-puls 1.8s ease-out infinite; }
-    /* Ausschnitt: liegt in Seiten-Koordinaten, läuft also beim Scrollen mit. Der Schatten dunkelt den Rest ab. */
-    #tour-licht { position: absolute; z-index: 40; pointer-events: none; border-radius: 20px; opacity: 1; box-shadow: 0 0 0 2px var(--marine), 0 0 0 200vmax rgba(13, 27, 46, 0.48); transition: top 380ms cubic-bezier(0.2, 0.7, 0.2, 1), left 380ms cubic-bezier(0.2, 0.7, 0.2, 1), width 380ms cubic-bezier(0.2, 0.7, 0.2, 1), height 380ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 240ms ease, box-shadow 300ms ease; }
-    #tour-licht.neu { opacity: 0; transition: none; }
-    #tour-licht.ganz { box-shadow: 0 0 0 0 var(--marine), 0 0 0 200vmax rgba(13, 27, 46, 0.62); }
-    #tour-licht.echo::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; border: 2px solid var(--marine); animation: tour-echo 700ms ease-out both; }
-    @keyframes tour-echo { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.04, 1.1); } }
-    /* Knöpfe, die in der Tour nichts tun, sind sichtbar ruhig gestellt */
-    .tour-still { opacity: 0.5 !important; pointer-events: none !important; cursor: default !important; }
-    body.tour-an .tour-ziel .tools-row { display: none; }
-    /* Die Reiterleiste bleibt abgedunkelt, auch wenn ein hohes Ziel unter ihr durchläuft */
-    body.tour-an:not(:has(#tour.finale)) .tabs { z-index: 45; background: #8B919B; box-shadow: -24px 0 0 #8B919B, 24px 0 0 #8B919B; }
-    body.tour-an:not(:has(#tour.finale)) .tabs::before, body.tour-an:not(:has(#tour.finale)) .tabs::after { opacity: 0; }
-    /* Einladung in Schritt 5: derselbe ruhige Puls, aber freiwillig */
-    .tour-einladung { animation: tour-puls 1.8s ease-out infinite; }
-    /* Der Knopf, um den es geht: ruhiger Puls */
-    .tour-klick { outline: 2px solid var(--marine) !important; outline-offset: 3px; animation: tour-puls 1.8s ease-out infinite; }
-    @keyframes tour-puls { 0% { box-shadow: 0 0 0 0 rgba(23, 52, 86, 0.50); } 70%, 100% { box-shadow: 0 0 0 14px rgba(23, 52, 86, 0); } }
-    /* Ergebnis des eigenen Klicks, direkt an der Karte */
-    .tour-beleg { display: flex; flex-direction: column; gap: 4px; margin: 12px 0 4px; padding: 10px 12px; border-radius: var(--radius-md); background: #EEF4EE; font-size: var(--s-klein); color: var(--text-primary); animation: tour-rein 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-    .tour-beleg-kopf { display: flex; align-items: center; gap: 6px; color: var(--ok); }
-    .tour-beleg em { font-size: var(--s-klein); color: var(--text-secondary); font-style: normal; }
-    .tour-beleg code { font-size: var(--s-klein); overflow-wrap: anywhere; }
-    .tour-abprall { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 10px 12px; border-radius: var(--radius-md); background: #FBF0E4; border: 1px solid #E9C9A0; animation: tour-abprall 420ms ease-out both; }
-    .tour-abprall b { color: var(--marine); }
-    @keyframes tour-abprall { 0% { opacity: 0; transform: translateX(14px); } 55% { opacity: 1; transform: translateX(-4px); } 100% { transform: none; } }
-    /* Knappe Ansicht: nur wenn das Ziel sonst nicht zwischen Reiterleiste und Tour-Feld passt */
-    .card-done.tour-knapp .facts, .tour-knapp .tools-row, .tour-knapp .card-done-head .inline-link { display: none !important; }
-    .card.tour-ein-teil > :not(.card-meta):not(.card-title):not(.kern) { display: none !important; }
-    .card.tour-ein-teil .pk-kern > :not(.pk-sum), .card.tour-ein-teil .pk-sum > li:not(.ab) { display: none !important; }
-    .card.tour-ein-teil .pk-kern { margin-bottom: 0 !important; }
-    .card.tour-ein-teil.tour-knapp { padding: 12px 16px !important; }
-    .card.tour-ein-teil.tour-knapp .card-meta { display: none !important; }
-    .card.tour-ein-teil.tour-knapp .card-title { margin-bottom: 8px !important; }
-    .card.tour-ein-teil.tour-knapp .facts .fact-row { padding: 8px 0 0 !important; }
-    @media (max-width: 640px) {
-      .card.tour-ein-teil .facts .fact-label { display: none !important; }
-    }
-    /* Schritt 5: die Kette des Protokolls, live gerechnet */
-    .tour-kette { display: flex; flex-direction: column; gap: 8px; margin: 0 0 20px; padding: 14px 16px; border: 1px solid var(--border-default); border-radius: var(--radius-card); background: var(--bg-card); font-size: var(--s-klein); color: var(--text-primary); }
-    .tour-kette-kopf { display: flex; align-items: center; gap: 6px; font-size: var(--s-text); color: var(--ok); }
-    .tour-kette-kopf.bruch { color: var(--marine); }
-    .tour-kette em { font-size: var(--s-klein); color: var(--text-secondary); font-style: normal; }
-    .tour-kette .btn-secondary { align-self: flex-start; min-height: 44px; padding: 10px 16px; font-size: var(--s-klein); }
-    .tour-glieder { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 2px 0; padding: 0; }
-    .tour-glieder li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px 4px 4px; border-radius: 999px; border: 1px solid var(--border-default); background: var(--bg-card); transition: background-color 200ms ease, border-color 200ms ease; }
-    .tour-glieder li + li { margin-left: 10px; position: relative; }
-    .tour-glieder li + li::before { content: ""; position: absolute; left: -11px; top: 50%; width: 10px; height: 2px; background: var(--border-default); }
-    .tour-glieder i { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: var(--s-klein); font-weight: var(--fett); background: var(--border-default); color: var(--text-secondary); }
-    .tour-glieder code { font-size: var(--s-klein); color: var(--text-secondary); }
-    .tour-glieder li.ok { background: #EEF4EE; border-color: #CFE0D2; }
-    .tour-glieder li.ok i { background: #1F5B3A; color: var(--weiss); }
-    .tour-glieder li.bruch { background: #FBF0E4; border-color: #E9C9A0; animation: tour-abprall 420ms ease-out both; }
-    .tour-glieder li.bruch i { background: #8A4B0F; color: var(--weiss); }
-    .tour-lauf { margin: 0 0 16px; padding: 10px 12px; border-radius: var(--radius-md); background: #EEF2F6; text-align: left; font-size: var(--s-klein); line-height: 1.45; color: var(--text-secondary); }
-    .tour-lauf b { display: block; color: var(--marine); }
-    body.tour-an { padding-bottom: 100vh; }
-    /* Schluss: eigener Bildschirm in der Mitte, eine Aktion */
-    #tour.finale { bottom: auto; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 10px 24px 24px; text-align: center; box-shadow: 0 24px 60px rgba(13, 27, 46, 0.40); }
-    #tour.finale.wechsel { animation: tour-finale 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-    @keyframes tour-finale { from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
-    #tour.finale .tour-frage-klein { margin: 6px 0 6px; font-size: var(--s-text); color: var(--text-secondary); font-weight: var(--normal); }
-    .tour-frage { font-size: var(--s-kapitel); line-height: 1.25; font-weight: var(--fett); letter-spacing: -0.015em; margin: 0 0 16px; color: var(--text-primary); }
-    .tour-antwort { list-style: none; text-align: left; margin: 0 0 18px; padding: 4px 14px; border: 1px solid var(--border-default); border-radius: var(--radius-card); }
-    .tour-antwort li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border-subtle); font-size: var(--s-klein); line-height: 1.35; color: var(--text-primary); animation: tour-rein 300ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-    .tour-antwort li:first-child { border-top: 0; }
-    .tour-antwort li:nth-child(2) { animation-delay: 70ms; }
-    .tour-antwort li:nth-child(3) { animation-delay: 140ms; }
-    .tour-antwort li:nth-child(4) { animation-delay: 210ms; }
-    .tour-antwort li:nth-child(5) { animation-delay: 280ms; }
-    .tour-antwort i { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; background: var(--marine); color: var(--weiss); display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: var(--s-klein); font-weight: var(--fett); }
-    @media (max-width: 520px) {
-      #tour.finale { padding: 4px 16px 14px; }
-      #tour.finale .tour-frage-klein { margin: 0 0 4px; font-size: var(--s-klein); }
-      .tour-frage { font-size: var(--s-kapitel); margin-bottom: 10px; }
-      .tour-antwort { margin-bottom: 10px; padding: 2px 12px; }
-      .tour-antwort li { padding: 6px 0; font-size: var(--s-klein); line-height: 1.3; }
-      .tour-lauf { margin-bottom: 10px; padding: 8px 10px; font-size: var(--s-klein); }
-    }
-    .tour-ende-knopf { width: 100%; min-height: 50px; font-size: var(--s-text); }
-    .tour-fussnote { margin: 12px 0 0; font-size: var(--s-klein); color: var(--text-secondary); }
-    @media (prefers-reduced-motion: reduce) {
-      .tour-klick, .tour-einladung, .tour-warte i { animation: none !important; }
-      #tour-licht.echo::after { display: none; }
-    }
     /* Ein Postfach (F20): nur der erfundene Demo-Mandant traegt eine Marke, gestrichelt umrandet. Keine Echt-Marke, kein Balken. */
     .herkunft { display: inline-flex; align-items: center; gap: 6px; font-size: var(--s-klein); font-weight: var(--fett); letter-spacing: 0.02em; line-height: 1; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
     .herkunft.demo { background: transparent; color: var(--text-secondary); border: 1px dashed var(--text-secondary); padding: 4px 9px; font-weight: var(--fett); }
@@ -587,28 +480,55 @@
     /* ==================== Eine Designsprache für alle Reiter ====================
        Vier Bausteine: Text, Abbildung (.abb), Karte (.card, nur für Entscheidungen), Liste mit Aufklapper (.liste, .mehr).
        Größen und Schnitte nur aus :root. Farben: Haupttext, Nebentext, Marineblau, dazu Rot und Grün für Zustände. */
-    /* Das Tor auf der Startseite (tor/szene.js) */
-    .tor { max-width: 680px; margin: 12px 0 0; }
-    .tor-bild { height: 300px; position: relative; }
-    .tor-bild .herkunft { position: absolute; right: 0; bottom: -24px; }
-    .tor-bild canvas { width: 100%; height: 100%; display: block; }
-    .tor-ersatz { display: block; width: 100%; max-width: 480px; height: auto; }
-    .tor.ohne-3d .tor-bild { height: auto; }
-    .tor.ohne-3d canvas, .tor.ohne-3d .tor-wahl, .tor.ohne-3d .tor-stand { display: none; }
-    .tor .tor-stand { margin: 0; min-height: 24px; font-weight: 600; }
-    .tor-stand:focus { outline: none; }
-    .tor-wahl { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; min-height: 48px; }
-    .tor-wahl.hin .tor-knopf { animation: tor-hin 700ms ease-out; }
-    @keyframes tor-hin { 0%, 100% { box-shadow: 0 0 0 0 rgba(23, 52, 86, 0); } 30% { box-shadow: 0 0 0 5px rgba(23, 52, 86, .28); } }
-    .tor-knopf { flex: none; min-height: 48px; padding: 12px 20px; border-radius: 10px; border: 1px solid var(--border-default); background: #FFFFFF; color: var(--text-primary); font: 400 16px/1.4 var(--font); cursor: pointer; transition: background 140ms ease, border-color 140ms ease; }
-    .tor-knopf:hover { border-color: var(--marine); color: var(--marine); }
-    .tor-knopf.haupt { background: var(--marine); border-color: var(--marine); color: #FFFFFF; font-weight: 600; }
-    .tor-knopf.haupt:hover { background: var(--marine-hover); }
-    .tor-knopf.leise { border-color: transparent; padding-left: 0; color: var(--marine); font-weight: 600; }
-    .tor-knopf:focus-visible { outline: 2px solid var(--marine); outline-offset: 3px; }
-    .tor [hidden] { display: none !important; }
-    @media (max-width: 640px) { .tor { margin-top: 4px; } .tor-bild { height: 236px; } }
-    @media (max-width: 359px) { .tor-knopf { padding: 12px 14px; } }
+    /* Startseite: eine Bühne, eine Zeile, ein Knopf, alles an festem Platz. Die Tour spielt genau hier (Umbau 25.12.).
+       Das Tor steht schräg und besteht aus flachen Ebenen in fester Reihenfolge: hinterer Pfosten, Rolltor, Karte, vorderer Pfosten mit Balken.
+       Die Karte fährt, indem ihre Ebene um den Fluchtpunkt der Spur kleiner wird. Bewegt wird nur transform in 2D. Maße in cqw, Hundertstel der Bühnenbreite. */
+    body:not(:has(footer)) { visibility: hidden; } /* erst zeigen, wenn die Startseite ganz da ist, sonst baut sie sich sichtbar auf */
+    #start[hidden], #view-container[hidden] { display: none; }
+    #start { max-width: 640px; }
+    #start h1 { margin: 8px 0 0; font-size: var(--s-titel); font-weight: var(--fett); line-height: 1.2; letter-spacing: -0.015em; text-wrap: wrap; }
+    #start h1 span { display: inline-block; }
+    .buehne { --licht: #1187EE; position: relative; container-type: inline-size; width: min(100%, (100vh - 330px) * 1.45); width: min(100%, (100svh - 330px) * 1.45); aspect-ratio: 1000 / 690; margin: 0 auto; clip-path: inset(0 -5%); user-select: none; -webkit-user-select: none; }
+    .buehne::after { content: ""; position: absolute; inset: 0 -5cqw; --weg: var(--bg-canvas), transparent; background: linear-gradient(0deg, var(--weg) 4%), linear-gradient(90deg, var(--weg) 7%), linear-gradient(-90deg, var(--weg) 7%); pointer-events: none; } /* die Ränder laufen weich aus */
+    .buehne > *, .tuer { position: absolute; inset: 0; }
+    .buehne svg { display: block; width: 100%; height: 100%; overflow: visible; }
+    .oeffnung { top: 18% !important; overflow: hidden; }
+    .tuer { top: auto; height: 121.951%; will-change: transform; }
+    .fahrt { transform-origin: 320.8% -7.7%; transform: scale(1.06); will-change: transform; }
+    .licht { color: var(--licht); opacity: 0; transition: opacity .25s ease-out; }
+    .buehne.an .licht { opacity: 1; }
+    .buehne.rot { --licht: #CF4A3E; }
+    .buehne text { fill: #2A4A72; font-family: var(--font); font-weight: var(--fett); }
+    .karte { position: absolute; left: 21.89cqw; bottom: 6.15cqw; width: 27.79cqw; height: 15.79cqw; transform: skewY(-12.85deg); transform-origin: 0 100%; display: flex; flex-direction: column; justify-content: center; gap: .7cqw; padding: 0 2.4cqw; border: .35cqw solid #C3D2E4; border-radius: 2.2cqw; background: linear-gradient(170deg, #FFFFFF, #F3F7FC); box-shadow: -.3cqw -.15cqw #CBD8E7, -.6cqw -.3cqw #BFCEE0, -.9cqw -.45cqw #B3C4D8, 0 2cqw 4cqw -1cqw rgba(30, 60, 100, .28); color: #0F2440; line-height: 1.15; white-space: nowrap; }
+    .karte.gross { left: 2.3cqw; bottom: 1.68cqw; width: 47.38cqw; height: 30.9cqw; transform: skewY(-12.85deg); gap: 1.1cqw; padding: 0 2.8cqw; border-radius: 2.6cqw; }
+    .karte span { align-self: flex-start; padding: .5cqw 1.9cqw; border-radius: 9cqw; background: #DCEAFA; color: #17508F; font-size: 3.1cqw; font-weight: var(--fett); }
+    .karte b { font-size: 3.95cqw; letter-spacing: -.01em; }
+    .karte.gross b { font-size: 5.15cqw; letter-spacing: -.02em; }
+    .karte small { font-size: 3.5cqw; line-height: 1.35; color: var(--text-secondary); }
+    .karte * { white-space: nowrap; }
+    .karte small.grund { color: var(--ok); }
+    .karte mark { border-radius: 1cqw; background: none; color: inherit; }
+    .karte i { position: absolute; right: 2.8cqw; bottom: 3.4cqw; padding: .3cqw 1.4cqw; border-radius: 1.4cqw; background: #F9DCD7; color: var(--danger); font-size: 4.6cqw; font-style: normal; font-weight: var(--fett); opacity: 0; }
+    .karte.falsch mark { background: #F9DCD7; box-shadow: 0 0 0 .3cqw #F9DCD7; color: var(--danger); }
+    .karte.falsch i { opacity: 1; }
+    .start-zeile { display: flex; align-items: center; min-height: 28px; margin: 14px 0; font-weight: var(--fett); line-height: 1.4; }
+    #start .btn-primary { display: block; width: 100%; min-height: 54px; transition: background-color .2s ease, color .2s ease; }
+    #start [aria-disabled="true"] { background: #E8EDF3; color: #5A6676; cursor: default; opacity: 1; transform: none; }
+    .start-neben { display: flex; justify-content: space-between; }
+    .start-neben button { visibility: hidden; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
+    #start-nein { color: var(--marine); font-weight: var(--fett); }
+    @media (max-width: 640px) {
+      .buehne { width: min(100vw, (100vh - 330px) * 1.45); width: min(100vw, (100svh - 330px) * 1.45); margin-left: 50%; translate: -50%; clip-path: none; overflow: hidden; }
+      .buehne::after { background: linear-gradient(0deg, var(--weg) 4%); }
+    }
+    @media (max-width: 359px) { .start-zeile { min-height: 46px; } }
+    /* Handy quer: Bühne links, Text und Knopf rechts */
+    @media (max-height: 480px) and (min-width: 600px) {
+      #start { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 28px; max-width: none; }
+      .buehne { grid-row: 1 / 6; width: min(100%, (100svh - 84px) * 1.45); }
+      #start h1 { align-self: end; }
+      .start-zeile { min-height: 46px; }
+    }
 
     #view-container { display: block; max-width: var(--spalte); margin: 0; line-height: 1.6; }
     footer { max-width: var(--spalte); margin-left: 0; margin-right: 0; }
@@ -763,12 +683,6 @@
     .btn-compact { font-size: var(--s-text); }
     .btn-secondary, .actions .als-link { color: var(--text-primary); }
 
-    /* Tour, Schritt 1: Abbildung und Knopf ohne Unterschrift, damit beides in den freien Streifen passt */
-    /* In der Tour muss das Kapitel ganz über das Tour-Feld passen: nur die Handlungen, ohne Gründe */
-    body.tour-an .ki-entscheiden .grund { display: none; }
-    body.tour-an .ki-entscheiden h2 { margin-top: 0; }
-    body.tour-an .ki-entscheiden li { margin-bottom: 2px; }
-    body.tour-an .focus-wrap > .kopf { visibility: hidden; }
     @media (max-width: 640px) {
       :root { --s-titel: 26px; --s-kapitel: 20px; }
       .kopf { margin: 8px 0 24px; }
@@ -790,15 +704,15 @@
 <body>
   <div class="shell">
 
-    <nav class="tabs" aria-label="Bereiche">
+    <nav class="tabs am-anfang laedt" aria-label="Bereiche">
       <button class="tab active" data-tab="uebersicht" type="button">
         Übersicht
       </button>
       <button class="tab" data-tab="offen" type="button">
-        Offene Freigaben <span class="tab-count" id="cnt-offen">0</span>
+        Offene Freigaben <span class="tab-count" id="cnt-offen">13</span>
       </button>
       <button class="tab" data-tab="nachpruefung" type="button">
-        Nachprüfung <span class="tab-count" id="cnt-nach">0</span>
+        Nachprüfung <span class="tab-count" id="cnt-nach">1</span>
       </button>
       <button class="tab" data-tab="routine" type="button">
         Sammelbericht <span class="tab-count" id="cnt-routine">0</span>
@@ -814,38 +728,134 @@
       </button>
     </nav>
 
-    <main id="view-container"><div class="empty-state">Die Seite konnte nicht vollständig laden. Bitte neu laden.</div></main>
+    <main>
+      <section id="start">
+        <h1>Der Agent schlägt vor. <span class="h-blau">Du gibst frei.</span></h1>
+        <div class="buehne" id="buehne">
+          <svg viewBox="0 0 1000 690" aria-hidden="true"><defs><linearGradient id="tor-fv" gradientUnits="userSpaceOnUse" x1="315" y1="0" x2="352" y2="0"><stop offset="0" stop-color="#D3DDE9"/><stop offset="0.14" stop-color="#F8FAFD"/><stop offset="0.7" stop-color="#F1F5FA"/><stop offset="1" stop-color="#DAE3EE"/></linearGradient><linearGradient id="tor-fs" gradientUnits="userSpaceOnUse" x1="352" y1="0" x2="407" y2="0"><stop offset="0" stop-color="#B4C3D6"/><stop offset="1" stop-color="#CBD6E4"/></linearGradient><linearGradient id="tor-nv" gradientUnits="userSpaceOnUse" x1="671" y1="0" x2="722" y2="0"><stop offset="0" stop-color="#D3DDE9"/><stop offset="0.14" stop-color="#F8FAFD"/><stop offset="0.7" stop-color="#F1F5FA"/><stop offset="1" stop-color="#DAE3EE"/></linearGradient><linearGradient id="tor-ns" gradientUnits="userSpaceOnUse" x1="722" y1="0" x2="779" y2="0"><stop offset="0" stop-color="#BECBDC"/><stop offset="0.8" stop-color="#D3DCE8"/><stop offset="1" stop-color="#C3CFDE"/></linearGradient><linearGradient id="tor-bv" gradientUnits="userSpaceOnUse" x1="484" y1="75" x2="484" y2="185"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#EFF4FA"/><stop offset="1" stop-color="#D5DFEB"/></linearGradient><linearGradient id="tor-bs" gradientUnits="userSpaceOnUse" x1="782" y1="88" x2="780" y2="209"><stop offset="0" stop-color="#D3DDE9"/><stop offset="1" stop-color="#AEBED2"/></linearGradient><linearGradient id="tor-la" gradientUnits="userSpaceOnUse" x1="528" y1="182" x2="528" y2="552"><stop offset="0" stop-color="#C2D0E1"/><stop offset="0.35" stop-color="#D8E2EE"/><stop offset="1" stop-color="#E6EDF5"/></linearGradient><linearGradient id="tor-sp" gradientUnits="userSpaceOnUse" x1="-315" y1="743" x2="1081" y2="427"><stop offset="0" stop-color="#DCE7F4" stop-opacity="0"/><stop offset="0.2" stop-color="#DCE7F4" stop-opacity="0.95"/><stop offset="0.6" stop-color="#DCE7F4" stop-opacity="0.8"/><stop offset="1" stop-color="#DCE7F4" stop-opacity="0"/></linearGradient><radialGradient id="tor-sc"><stop stop-color="#27466E" stop-opacity=".32"/><stop offset=".5" stop-color="#27466E" stop-opacity=".12"/><stop offset="1" stop-color="#27466E" stop-opacity="0"/></radialGradient></defs><path fill="url(#tor-sp)" d="M-375 707L-249 782L1244 421L1091 396z"/><ellipse cx="363" cy="506" rx="95" ry="30" fill="url(#tor-sc)" opacity="0.9"/><ellipse cx="729" cy="605" rx="120" ry="38" fill="url(#tor-sc)" opacity="1"/><path fill="url(#tor-fs)" d="M354 515Q354 517 356 517L407 506Q409 506 409 504L406 148Q406 146 404 146L351 149Q349 150 349 152z"/><path fill="url(#tor-fv)" d="M318 504Q318 507 321 507L351 516Q354 517 354 514L349 153Q349 150 346 149L315 146Q312 146 312 149z"/><path fill="#C6D2E0" d="M309 479Q305 479 309 480L348 491Q352 492 356 491L417 480Q421 479 417 478L377 468Q373 467 369 468z"/><path fill="#91A4BD" d="M352 517Q352 520 355 519L418 507Q421 506 421 503L421 482Q421 479 418 480L355 492Q352 492 352 495z"/><path fill="#AAB9CD" d="M305 503Q305 506 308 507L349 519Q352 520 352 517L352 495Q352 492 349 491L308 480Q305 479 305 482z"/><path fill="url(#tor-fs)" d="M354 489Q354 489 354 489L409 479Q409 479 409 479L406 146Q406 146 406 146L349 150Q349 150 349 150z"/><path fill="url(#tor-fv)" d="M317 480Q317 480 317 480L354 489Q354 489 354 489L349 150Q349 150 349 150L312 146Q312 146 312 146z"/></svg>
+          <div class="oeffnung"><div class="tuer" id="tuer"><svg viewBox="0 0 1000 690" aria-hidden="true"><path fill="url(#tor-la)" d="M371 498Q371 498 371 498L712 592Q712 592 712 592L718 160Q718 160 718 160L367 129Q367 129 367 129z"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M370 461L713 549"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M370 465L712 553"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M370 424L713 506"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M370 428L713 510"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M369 387L714 462"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M369 390L714 466"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M369 349L714 418"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M369 353L714 422"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M369 312L715 374"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M369 315L715 379"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M368 274L715 330"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M368 277L715 334"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M368 236L716 286"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M368 239L716 290"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M367 197L717 241"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M367 201L717 245"/><path stroke="#AFC0D4" stroke-width="2.6" stroke-linecap="round" d="M367 159L717 196"/><path stroke="#F9FBFE" stroke-width="2.6" stroke-linecap="round" d="M367 162L717 200"/><path fill="#A9BACF" d="M371 505Q371 505 371 505L712 600Q712 600 712 600L712 570Q712 570 712 570L370 480Q370 480 370 480z"/><g class="licht"><path fill="currentColor" d="M371 494Q371 494 371 494L712 587Q712 587 712 587L712 570Q712 570 712 570L370 480Q370 480 370 480z"/></g></svg></div></div>
+          <div class="fahrt" id="fahrt"><div class="karte" id="karte"><span>Stufe 1</span><b>Defekter Link</b></div></div>
+          <svg viewBox="0 0 1000 690" aria-hidden="true"><path fill="url(#tor-ns)" d="M719 619Q719 621 721 621L774 606Q776 606 776 604L783 184Q783 182 781 182L727 188Q725 188 725 190z"/><path fill="url(#tor-nv)" d="M669 604Q669 607 672 608L716 620Q719 621 719 618L725 191Q725 188 722 187L676 183Q673 182 673 185z"/><path fill="#C6D2E0" d="M658 574Q654 575 658 576L716 592Q720 593 724 592L787 575Q791 574 787 573L729 558Q725 557 721 558z"/><path fill="#91A4BD" d="M720 622Q720 625 723 625L787 607Q790 606 790 603L791 577Q791 574 788 575L723 592Q720 593 720 596z"/><path fill="#AAB9CD" d="M654 604Q654 607 657 607L717 625Q720 625 720 622L720 596Q720 593 717 592L657 576Q654 575 654 578z"/><path fill="url(#tor-ns)" d="M720 589Q720 589 720 589L776 574Q776 574 776 574L783 182Q783 182 783 182L725 188Q725 188 725 188z"/><path fill="url(#tor-nv)" d="M669 575Q669 575 669 575L720 589Q720 589 720 589L725 188Q725 188 725 188L673 182Q673 182 673 182z"/><path fill="#F8FAFD" stroke="#D3DDE9" stroke-width="1.5" d="M289 63Q280 63 289 64L731 90Q737 91 743 90L820 86Q825 86 820 85L378 60Q364 60 350 60z"/><path fill="url(#tor-bs)" d="M735 210Q735 214 739 213L808 206Q822 204 823 190L825 91Q825 86 820 86L741 90Q737 91 737 95z"/><path fill="url(#tor-bv)" stroke="#C9D5E3" stroke-width="2" d="M281 149Q281 163 295 164L730 213Q735 214 736 209L737 96Q737 91 732 90L293 64Q280 63 280 77z"/><path fill="#BCCADB" d="M303 160Q303 163 306 163L699 207Q702 207 702 204L702 197Q702 194 699 193L306 152Q303 152 303 155z"/><g class="licht"><defs><linearGradient id="tor-gl" gradientUnits="userSpaceOnUse" x1="499" y1="184" x2="499" y2="304"><stop offset="0" stop-color="currentColor" stop-opacity="0.42"/><stop offset="0.35" stop-color="currentColor" stop-opacity="0.15"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs><path fill="url(#tor-gl)" d="M319 274Q319 274 319 274L715 340Q715 340 715 340L717 208Q717 208 717 208L318 164Q318 164 318 164z"/><path fill="currentColor" d="M303 160Q303 163 306 163L699 207Q702 207 702 204L702 197Q702 194 699 193L306 152Q303 152 303 155z"/></g><text transform="translate(508 133) skewY(4.94)" text-anchor="middle" y="11" font-size="34">Ab Stufe 2 nur mit Freigabe</text></svg>
+        </div>
+        <p class="start-zeile" id="start-zeile" aria-live="polite">Was darf allein raus, und was braucht dich?</p>
+        <button class="btn-primary" id="start-knopf" type="button">Tour starten</button>
+        <div class="start-neben"><button id="start-nein" type="button">Ablehnen</button><button id="start-ende" type="button">Beenden</button></div>
+      </section>
+      <div id="view-container" hidden><p class="empty-state" id="ladefehler">Die Seite konnte nicht vollständig laden. Bitte neu laden.</p></div>
+    </main>
+  <script>
+    // Die Startseite ist die Tour: eine Bühne, eine Zeile, ein Knopf. Steht vor den Daten, darum geht sie sofort.
+    // Sie zeigt nur eine Geschichte und fasst die Karten, das Protokoll und den Speicher der Demo nicht an.
+    // Dass Stufe 3 nach einem Ja ohne Begründung zu bleibt, entscheidet im echten Gate rules.pruefe_freigabe_entscheidung (note_required).
+    // Den falschen Rekord findet der Mensch, nicht das Tor.
+    const startTour = (() => {
+      const [buehne, tuer, fahrt, karte, zeile, knopf, nein, ende] = ["buehne", "tuer", "fahrt", "karte", "start-zeile", "start-knopf", "start-nein", "start-ende"].map((id) => document.getElementById(id));
+      const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const ZU = "translateY(0%)", AUF = "translateY(-51.5%)";
+      const START = "scale(1.06)", WEIT = "scale(1.23)", TOR = "scale(1)", RAUS = "scale(.67)", RAUS_KLEIN = "scale(.72)";
+      const ANFANG = { karte: karte.innerHTML, zeile: zeile.textContent, knopf: knopf.textContent };
+      const SKI = `<span>Stufe 2</span><b>Skiservice-Zeiten</b><small>neu 08 bis 19 Uhr<br>auf der Website</small>`;
+      const BERICHT = `<span>Stufe 3</span><b><mark>Rekord</mark>-November</b><small>Oktober 4.820<br>November 5.013</small><i>+4 %</i>`;
+      const BERICHT_NEU = `<span>Stufe 3</span><b>5.013 Klicks</b><small>plus 4 Prozent</small><small class="grund">Grund: Zahlen geprüft</small>`;
+      let weiter = null; // gesetzt, solange die Bühne auf einen Klick wartet
+
+      // Alles, was Zeit braucht, ist eine Animation. Wer abbricht, bricht sie ab, und der Ablauf bleibt einfach stehen.
+      const bewege = (el, weg, dauer, kurve = "linear") => new Promise((fertig) => {
+        const a = el.animate(weg.map((transform) => ({ transform })), { duration: ruhig.matches ? 0 : dauer, easing: kurve });
+        el.style.transform = weg[weg.length - 1];
+        a.onfinish = fertig;
+      });
+      const warte = (dauer) => new Promise((fertig) => { zeile.animate([], dauer).onfinish = fertig; });
+      const licht = (farbe) => { buehne.classList.toggle("an", Boolean(farbe)); buehne.classList.toggle("rot", farbe === "rot"); };
+      const sag = (text, aufKnopf) => { if (text) zeile.textContent = text; knopf.textContent = aufKnopf; };
+      const bereit = (ja) => { if (ja) knopf.removeAttribute("aria-disabled"); else knopf.setAttribute("aria-disabled", "true"); };
+      const klick = (mitNein = false) => new Promise((fertig) => {
+        bereit(true);
+        nein.style.visibility = mitNein ? "visible" : "hidden";
+        weiter = (ja) => { weiter = null; bereit(false); nein.style.visibility = "hidden"; fertig(ja); };
+      });
+
+      const kommt = (inhalt) => {
+        karte.className = "karte gross"; karte.innerHTML = inhalt;
+        return bewege(fahrt, [WEIT, TOR], 950, "cubic-bezier(.2, .7, .2, 1)");
+      };
+      const schliesse = () => { licht(""); return bewege(tuer, [AUF, ZU], 450, "cubic-bezier(.5, 0, .7, 1)"); };
+      // Kleines rollt durch, das Tor geht dabei von selbst auf. Großes steht davor und fährt erst, wenn es offen ist.
+      const durch = async (von) => {
+        licht("blau");
+        const offen = bewege(tuer, [ZU, AUF], 600, "cubic-bezier(.4, 0, .2, 1)");
+        if (von === TOR) await offen;
+        if (ruhig.matches) { fahrt.style.transform = "scale(.82)"; await warte(1300); }
+        await bewege(fahrt, von === TOR ? [von, RAUS] : [von, RAUS_KLEIN], von === TOR ? 1900 : 2400, "cubic-bezier(.4, 0, .8, .9)");
+      };
+
+      async function spiele() {
+        ende.style.visibility = "visible";
+        bereit(false);
+        sag("Kleines läuft allein.", "Kein Klick nötig");
+        await durch(START);
+        sag("Das sieht ein Kunde. Also wartet es auf dich.", "Freigeben");
+        await Promise.all([schliesse(), kommt(SKI)]);
+        await klick();
+        sag("", "Geht raus");
+        await durch(TOR);
+        sag("Der Monatsbericht. Den holt keiner zurück.", "Freigeben");
+        await Promise.all([schliesse(), kommt(BERICHT)]);
+        const ja = await klick(true);
+        karte.classList.add("falsch");
+        sag(ja ? "Stopp. Bei Großem reicht ein Klick nicht." : "Gut gesehen. Es sind nur plus 4 Prozent.", "Zurückschicken");
+        if (ja) { licht("rot"); await bewege(fahrt, [TOR, "scale(.982)", TOR], 420, "ease-out"); }
+        await warte(1100);
+        await klick();
+        licht("");
+        sag("", "Freigeben");
+        await bewege(fahrt, [TOR, WEIT], 650, "cubic-bezier(.5, 0, .8, .6)");
+        sag("Jetzt stimmt es, und der Grund steht dabei.", "Freigeben");
+        await kommt(BERICHT_NEU);
+        await klick();
+        sag("", "Geht raus");
+        await durch(TOR);
+        sag("Kleines läuft allein. Großes wartet auf dich.", "Selbst ausprobieren");
+        await schliesse();
+        await klick();
+        document.querySelector('[data-tab="offen"]').click();
+      }
+
+      // Zurück auf Anfang: Beenden, Esc, ein anderer Reiter
+      const zurueck = () => {
+        [zeile, tuer, fahrt].forEach((el) => el.getAnimations().forEach((a) => { a.onfinish = null; a.cancel(); }));
+        weiter = null;
+        tuer.style.transform = fahrt.style.transform = nein.style.visibility = ende.style.visibility = "";
+        licht("");
+        karte.className = "karte"; karte.innerHTML = ANFANG.karte;
+        sag(ANFANG.zeile, ANFANG.knopf);
+        bereit(true);
+      };
+      const laeuft = () => ende.style.visibility === "visible";
+      knopf.onclick = () => { if (weiter) weiter(true); else if (!laeuft()) spiele(); };
+      nein.onclick = () => { if (weiter) weiter(false); };
+      ende.onclick = () => { zurueck(); knopf.focus({ preventScroll: true }); };
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && laeuft()) ende.onclick(); });
+      return { zurueck };
+    })();
+    // Wer schon tippt, bevor die Daten da sind, landet nach dem Laden in seinem Reiter
+    let wunschTab = null;
+    document.querySelector(".tabs").onclick = (e) => {
+      const t = e.target.closest(".tab");
+      if (!t) return;
+      wunschTab = t.dataset.tab;
+      document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === t));
+    };
+  </script>
 
     <footer>
       <button class="ghost-btn reset-leise" id="reset-btn" type="button" title="Demo auf den Anfang zurücksetzen"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 3 3 9 9 9"/></svg>Demo zurücksetzen</button>
-      <span>Was mit „Demo“ markiert ist, ist erfunden. Die Karten von Loadcast zeigen eine echte Peec-Messung. Ausgeführt wird nichts.</span>
+      <span>Die Tour ist erfunden, und alles, was mit „Demo“ markiert ist. Die Karten von Loadcast zeigen eine echte Peec-Messung. Ausgeführt wird nichts.</span>
       <span>Projekt von Ole Fiegenbaum, <a href="mailto:ole.fiegenbaum@gmx.de">ole.fiegenbaum@gmx.de</a></span>
     </footer>
   </div>
 
   <!-- Daten als Skripte, damit die Seite per Doppelklick ohne Server läuft (daten.py) -->
-  <template id="tor-vorlage">
-  <section class="tor" id="tor" aria-label="So arbeitet das Tor">
-    <div class="tor-bild">
-      <span class="herkunft demo">Demo</span>
-      <canvas role="img" aria-label="Ein Tor mit Messlatte für drei Stufen. Auf dem Schild steht: Ab Stufe 2 nur mit Freigabe. Eine Karte der Stufe 1 fährt darunter durch. Eine Karte der Stufe 3, Tagesbudget von 80 auf 140 EUR, wartet davor."></canvas>
-    </div>
-    <p class="tor-stand" role="status" tabindex="-1">
-      <span data-stand="eins">Stufe 1, läuft allein.</span>
-      <span data-stand="wartet" hidden>Stufe 3 braucht dein Ja.</span>
-      <span data-stand="frei" hidden>Freigegeben, genau einmal.</span>
-      <span data-stand="replay" hidden>Tor zu. Dein Ja galt nur einmal.</span>
-      <span data-stand="nein" hidden>Abgelehnt. Es ändert sich nichts.</span>
-    </p>
-    <div class="tor-wahl">
-      <button class="tor-knopf haupt" type="button" data-tor="ja" hidden>Ja, Kampagne läuft gut</button>
-      <button class="tor-knopf" type="button" data-tor="nein" hidden>Nein</button>
-      <button class="tor-knopf" type="button" data-tor="replay" hidden>Noch einmal schicken</button>
-      <button class="tor-knopf leise" type="button" data-tor="neu" hidden>Von vorn</button>
-    </div>
-  </section>
-  </template>
-
   <script src="data/cockpit-data.js"></script>
   <script src="data/peec-cockpit-data.js"></script>
   <script src="data/testlauf-data.js"></script>
@@ -1537,13 +1547,15 @@
         ...diff.hinzugefuegt.map((l) => `<div class="diff-line diff-add">+ ${escapeHtml(l)}</div>`),
       ].join("");
       const gesamt = diff.entfernt.length + diff.hinzugefuegt.length;
+      // Die Vorschau zeigt die Zeile, in der sich etwas liest: die erste mit einer Zahl im Text, sonst die erste
+      const zeile = (liste) => (liste.find((l) => /\d/.test(l.replace(/<[^>]*>/g, ""))) || liste[0]).trim().replace(/^- /, "");
       const kurz = [
-        diff.entfernt.length ? `<div class="diff-line diff-del">- ${escapeHtml(diff.entfernt[0])}</div>` : "",
-        diff.hinzugefuegt.length ? `<div class="diff-line diff-add">+ ${escapeHtml(diff.hinzugefuegt[0])}</div>` : "",
+        diff.entfernt.length ? `<div class="diff-line diff-del">- ${escapeHtml(zeile(diff.entfernt))}</div>` : "",
+        diff.hinzugefuegt.length ? `<div class="diff-line diff-add">+ ${escapeHtml(zeile(diff.hinzugefuegt))}</div>` : "",
       ].join("");
       const gezeigt = (diff.entfernt.length ? 1 : 0) + (diff.hinzugefuegt.length ? 1 : 0);
       return `
-        <details class="fact-details${vorschau ? " mit-vorschau" : ""}">
+        <details class="fact-details">
           <summary class="fact-summary">
             <span class="fact-label">${vorschau ? "Diff" : "Änderung"}</span>
             <p class="fact-text"><span class="fact-inline-code">${escapeHtml(diff.datei)}</span><span class="fact-inline-stat"><span class="del">-${diff.entfernt.length}</span> / <span class="add">+${diff.hinzugefuegt.length}</span> Zeilen</span></p>
@@ -1881,17 +1893,6 @@
         </details>`;
     }
 
-    // Die Startseite zeigt eine Sache: das Tor zum Antippen. Alles andere steht in dem Reiter, in den es gehört (25.12.).
-    function renderUebersicht() {
-      return `<div class="focus-wrap start">
-        ${seitenkopf(`Der Agent schlägt vor. <span class="h-blau">Du gibst frei.</span>`, "Routine läuft allein. Auf deinen Tisch kommt, was Geld kostet, Kunden erreicht oder sich nicht zurücknehmen lässt.")}
-        <div id="tor-platz"></div>
-        <div class="knopfzeile">
-          <button class="textlink" type="button" data-tour-start="1">${TOUR_KNOPF}</button>
-        </div>
-      </div>`;
-    }
-
     // Warum das Gate nur bei Risiko fragt. Steht im Bauweg, bis 25.12. auf der Startseite.
     function renderMuedigkeit() {
       // Freigabe-Müdigkeit: nur Zahlen, die wörtlich auf der Originalseite stehen (docs/RECHERCHE.md)
@@ -1975,542 +1976,6 @@
           <h2>${SCHLUSS_FRAGE}</h2>
           <div class="knopfzeile"><button class="btn-primary" type="button" data-goto="offen">Erste Freigabe prüfen</button><a class="kontakt" href="mailto:ole.fiegenbaum@gmx.de">ole.fiegenbaum@gmx.de</a></div>
         </section>`;
-    }
-
-    // ---------- Kurz-Tour: fünf Momente mit Spannung und Auflösung, jedes Verhalten ist durch einen Test belegt ----------
-    // Aufbau: ein Ausschnitt (#tour-licht) dunkelt den Rest ab und gleitet zum Ziel. Das Ziel steht immer ganz zwischen
-    // Reiterleiste und Tour-Feld, gerechnet mit den echten Höhen. Passt ein Ziel nicht, nimmt die Tour die knappe Ansicht
-    // oder das nächstkleinere Ziel aus der Liste. Die Tour ist ein Sandkasten: am Ende steht das Cockpit wieder wie vorher.
-    const TOUR_KNOPF = "Kurze Tour, fünf Schritte"; // keine Sekundenzahl: die Stoppuhr (tour_test.py --stoppuhr) misst einen schnellen Durchlauf, ein Mensch liest länger
-    // Die fünf Schritte folgen Abbildung 1 (SEQ, Reiter Architektur). Jeder Schritt zeigt eine Sache in zwei Sätzen:
-    // was du gerade siehst und warum das hilft. Schritt 5 rechnet die Kette des Protokolls wirklich im Browser nach.
-    const TOUR_FRAGE = "Prüft dein Team mehr, als ihm lieb ist?";
-    const TOUR_ANTWORT = "Hier prüfst du nur, was dein Ja braucht.";
-    const TOUR = [
-      { tab: "ki", ziel: [".ki-entscheiden"], titel: "Der Agent schlägt vor",
-        text: "Der Agent zieht seine Vorschläge aus einer echten Messung von Peec und legt sie dir sortiert vor. Von {gesamt} Vorschlägen entscheidest du {ja}, du suchst nichts selbst zusammen.",
-        am_ende: "Der Agent schlägt vor, du suchst nichts zusammen.",
-        beleg: "test_peec: K1 Zählung rechnet list_actions nach, LT Zählung geht auf" },
-      { tab: "offen", karte: "peec-a31", ziel: ["#card-peec-a31", "#card-peec-a31 .pk-sum li.ab"], ansicht: "tour-ein-teil", titel: "Das Gate sortiert ein",
-        text: "Das Gate prüft jeden Vorschlag gegen die eigenen Regeln, diesen Teil hat es abgelehnt. Preise auf einer Vergleichsseite verbietet eine eigene Regel, also musst du darüber nicht entscheiden.",
-        am_ende: "Das Gate sortiert ein, bevor etwas bei dir landet.",
-        beleg: "test_peec: K5 Optimize 1 abgelehnt, Optimize 8 gesperrt bis Beleg" },
-      { tab: "offen", ziel: ["#card-monatsbericht-nov-alpenblick", "#card-monatsbericht-nov-alpenblick .tour-beleg"], knopf: '#card-monatsbericht-nov-alpenblick button[data-action="freigegeben"]', titel: "Ein Mensch gibt frei",
-        text: "Sieh dir zuerst an, was sich ändert und dass {gruen} Prüfungen grün sind. Der Bericht kommt nach dem Versand nicht zurück, darum schreibst du unten im Feld eine kurze Begründung und gibst dann frei.", komplett: true, warte: "freigabe", karte: "monatsbericht-nov-alpenblick", belegKarte: "monatsbericht-nov-alpenblick",
-        danach: "Freigegeben, an der Karte steht jetzt dein Ticket, im echten Gate gilt es 5 Minuten. Danach verfällt es, und wer später ausführen will, braucht ein neues Ja.",
-        am_ende: "Ein Mensch gibt frei und bekommt ein Ticket.",
-        beleg: "eval_check: H1 Ticket mit HMAC-Siegel, H11 Audit-Hash-Kette" },
-      { tab: "offen", ziel: ["#card-monatsbericht-nov-alpenblick", "#card-monatsbericht-nov-alpenblick .tour-beleg"], titel: "Nur mit Ticket wird ausgeführt",
-        text: "Ein Ticket gilt für genau eine Ausführung. Schick dasselbe Ticket noch einmal, die Demo zeigt dir, was im echten Gate darauf folgt.", warte: "replay", belegKarte: "monatsbericht-nov-alpenblick",
-        danach: "Abgewiesen, das Ticket war schon verbraucht. So wird aus einem Ja nie heimlich ein zweites.",
-        am_ende: "Ein Ticket gilt genau einmal, ohne Ticket läuft nichts.",
-        beleg: "demo_connector: S7 Replay desselben Tickets geblockt, eval_check H10" },
-      { tab: "protokoll", ziel: [".tour-kette"], titel: "Alles landet im Protokoll", kette: true,
-        text: "Jede Entscheidung steht im Protokoll, auch dein Ja von eben, und die Seite rechnet die Prüfsummen gerade live nach. Probier es: Klick auf Ein Zeichen ändern.",
-        geaendert: "Eine Ziffer geändert, und die Kette bricht genau an diesem Glied. Verbergen ließe sich das nur mit neu gerechneten Prüfsummen, und dafür braucht man im echten Gate den Schlüssel.",
-        am_ende: "Alles landet im Protokoll, eine spätere Änderung bricht die Kette.",
-        beleg: "eval_check: H11 Audit-Hash-Kette, pruefe_audit_kette in protokoll.py" },
-    ];
-    // Wort der Leiste je Schritt: der Satz aus Abbildung 1, bei langen Sätzen der letzte Teil
-    function tourLeistenWort(i) {
-      const teil = SEQ[i].satz.split(", ").pop();
-      return teil.charAt(0).toUpperCase() + teil.slice(1);
-    }
-    let tour = { aktiv: false, schritt: 0, replay: false, hash: null };
-    let tourVorher = null, tourRaf = 0, tourRuheTimer = 0, tourEchoTimer = 0, tourBeobachter = null, tourNeuTimer = 0;
-    const TOUR_SICHERUNG = STORAGE_KEY + "_vor_tour";
-    const TOUR_OHNE_BEWEGUNG = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
-    const TOUR_HAKEN = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
-
-    // Wurde die Seite mitten in der Tour neu geladen, steht hier der Stand von vor der Tour. Er kommt zurück, bevor init() lädt.
-    try {
-      const alt = localStorage.getItem(TOUR_SICHERUNG);
-      if (alt !== null) {
-        if (alt) localStorage.setItem(STORAGE_KEY, alt); else localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem(TOUR_SICHERUNG);
-      }
-    } catch {}
-
-    async function sha256Hex(text) {
-      try {
-        const roh = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-        return [...new Uint8Array(roh)].map((b) => b.toString(16).padStart(2, "0")).join("");
-      } catch { return null; }
-    }
-
-    // Zahlen im Text kommen aus der Peec-Zählung, nicht von Hand
-    function tourText(sch, fertig) {
-      const z = (peecData && peecData.zaehlung) || {};
-      const roh = (sch.kette && tour.kette && tour.kette.geaendert && sch.geaendert) || (fertig && sch.danach) || sch.text;
-      const karte = sch.karte ? alleFreigabeKarten().find((k) => k.id === sch.karte) : null;
-      const gruen = karte && karte.pruefungen ? karte.pruefungen.filter((x) => x.bestanden).length : "Alle";
-      return roh.replace("{gesamt}", z.gesamt ?? "allen").replace("{ja}", z.brauchen_freigabe ?? "wenige").replace("{gruen}", gruen);
-    }
-
-    function tourFertig(sch) {
-      if (sch.warte === "freigabe") return state.erledigteIds.includes(sch.karte);
-      if (sch.warte === "replay") return tour.replay;
-      return true;
-    }
-
-    // Das Ergebnis des eigenen Klicks steht an der Karte selbst: Ticket, Protokoll, Hash-Glied, später die 409-Antwort.
-    function tourBelegHtml(karteId) {
-      const e = (state.neueProtokolle || []).find((x) => x.id === karteId);
-      if (!e) return "";
-      if (!tour.hash) {
-        tour.hash = "wird berechnet";
-        // Dieselbe Rechnung wie die Kette in Schritt 5: die Prüfsumme hier ist genau das Glied, das dort für dieses Ja steht
-        tourKetteSchreibe().then((glieder) => {
-          const glied = glieder && glieder.find((g) => g.vorgangs_id === e.vorgangs_id);
-          tour.hash = glied ? "sha256:" + glied.entry_hash : "nur über http(s) berechenbar";
-          if (tour.aktiv) renderTour();
-        });
-      }
-      const replay = tour.replay
-        ? `<div class="tour-abprall"><b>Zweiter Versuch abgewiesen</b>
-            <span>Antwort des Gates: <code>409 replay_blocked</code>. Freigabe-Ticket wurde bereits einmalig verbraucht (Replay geblockt).</span>
-            <em>Wortlaut aus gate_core.py. Hier im Browser gezeigt, im echten Gate getestet.</em></div>`
-        : `<em>Demo im Browser. Im echten Gate entsteht dasselbe, dort mit Test belegt.</em>`;
-      return `<b class="tour-beleg-kopf">${TOUR_HAKEN}Das ist gerade entstanden</b>
-          <span>Ticket <code>${escapeHtml(e.vorgangs_id)}</code>. Im echten Gate ist es versiegelt und gilt 5 Minuten.</span>
-          <span>Protokoll: neuer Eintrag, ${escapeHtml(e.zeitpunkt)}</span>
-          <span>Prüfsumme <code>${escapeHtml(tour.hash.slice(0, 24))}…</code>, sie hängt am Eintrag davor</span>
-          ${replay}`;
-    }
-
-    function tourBelegAnKarte(sch) {
-      if (!sch.belegKarte || !state.erledigteIds.includes(sch.belegKarte)) return;
-      const karte = document.getElementById(`card-${sch.belegKarte}`);
-      const nach = karte && karte.querySelector(".card-done-main");
-      const html = nach ? tourBelegHtml(sch.belegKarte) : "";
-      if (!html) return;
-      let block = karte.querySelector(".tour-beleg");
-      if (!block) { block = document.createElement("div"); block.className = "tour-beleg"; nach.after(block); }
-      if (block._html !== html) { block.innerHTML = html; block._html = html; }
-    }
-
-    // ---- Schritt 5: die Kette des Protokolls, wirklich im Browser gerechnet ----
-    // Gleiche Rechnung wie pruefe_audit_kette in protokoll.py: jedes Glied trägt den Hash des Glieds davor (prev_hash),
-    // sein eigener Hash (entry_hash) ist SHA-256 über das sortierte JSON ohne entry_hash. Geprüft wird Glied für Glied,
-    // beim ersten Bruch ist Schluss. Die Glieder sind die Protokoll-Einträge dieser Demo, nicht audit.jsonl.
-    const tourKanon = (o) => JSON.stringify(Object.keys(o).sort().reduce((a, k) => { a[k] = o[k]; return a; }, {}));
-
-    async function tourKetteSchreibe() {
-      const eintraege = [...state.neueProtokolle, ...baseData.protokoll].slice().reverse(); // ältester zuerst
-      const glieder = [];
-      let prev = "GENESIS";
-      for (const p of eintraege) {
-        const g = { vorgangs_id: p.vorgangs_id || `fg-${p.id}-hist`, titel: p.titel, entscheidung: p.entscheidung, zeitpunkt: p.zeitpunkt, prev_hash: prev };
-        const h = await sha256Hex(tourKanon(g));
-        if (!h) return null;
-        g.entry_hash = h; prev = h; glieder.push(g);
-      }
-      return glieder;
-    }
-
-    async function tourKettePruefe() {
-      const k = tour.kette, lauf = (k.lauf = (k.lauf || 0) + 1);
-      const gilt = () => tour.aktiv && tour.kette === k && k.lauf === lauf;
-      k.geprueft = 0; k.bruch = null; k.fertig = false;
-      tourKetteZeige();
-      let prev = "GENESIS";
-      for (let i = 0; i < k.glieder.length; i++) {
-        const { entry_hash, ...ohne } = k.glieder[i];
-        const berechnet = await sha256Hex(tourKanon(ohne));
-        if (!TOUR_OHNE_BEWEGUNG.matches) await new Promise((r) => setTimeout(r, 220));
-        if (!gilt()) return;
-        if (ohne.prev_hash !== prev || berechnet !== entry_hash) { k.bruch = i; break; }
-        prev = entry_hash; k.geprueft = i + 1;
-        tourKetteZeige();
-      }
-      k.fertig = true;
-      renderTour();
-    }
-
-    async function tourKetteStarte() {
-      const k = (tour.kette = { glieder: null, geprueft: 0, bruch: null, fertig: false, geaendert: null, fehlt: false });
-      const glieder = await tourKetteSchreibe();
-      if (!tour.aktiv || tour.kette !== k) return;
-      if (!glieder) { k.fehlt = true; k.fertig = true; renderTour(); return; }
-      k.glieder = glieder;
-      tourKettePruefe();
-    }
-
-    // Ein Zeichen ändern: eine Ziffer der Uhrzeit im mittleren Glied. Der zweite Klick nimmt die Änderung zurück.
-    function tourKetteAendere() {
-      const k = tour.kette;
-      if (!k || !k.glieder || !k.fertig) return;
-      if (k.geaendert) { k.glieder[k.geaendert.i].zeitpunkt = k.geaendert.alt; k.geaendert = null; }
-      else {
-        const i = Math.floor(k.glieder.length / 2), alt = k.glieder[i].zeitpunkt;
-        const neu = alt.replace(/\d(?=\D*$)/, (z) => String((Number(z) + 1) % 10));
-        k.glieder[i].zeitpunkt = neu; k.geaendert = { i, alt, neu };
-      }
-      tourKettePruefe();
-    }
-
-    function tourKetteHtml() {
-      const k = tour.kette;
-      if (!k || k.fehlt) return `<b>Die Kette rechnet der Browser nur über http oder https nach</b>`;
-      const n = k.glieder ? k.glieder.length : 0;
-      const kopf = !k.fertig ? "Die Seite rechnet die Kette nach"
-        : k.bruch !== null ? `Die Kette bricht an Glied ${k.bruch + 1}`
-        : `${TOUR_HAKEN}${k.geprueft} von ${n} Gliedern passen`;
-      const glieder = (k.glieder || []).map((g, i) => {
-        const art = k.bruch === i ? "bruch" : i < k.geprueft ? "ok" : "offen";
-        return `<li class="${art}"><i>${i + 1}</i><code>${escapeHtml(g.entry_hash.slice(0, 6))}</code></li>`;
-      }).join("");
-      const detail = k.geaendert
-        ? `<span>Geändert in Glied ${k.geaendert.i + 1}: Uhrzeit ${escapeHtml(k.geaendert.neu.slice(-5))} statt ${escapeHtml(k.geaendert.alt.slice(-5))}. Die Glieder danach prüft die Seite nicht mehr.</span>`
-        : `<span>Jedes Glied trägt die Prüfsumme des Glieds davor. Glied ${n} ist dein Ja von eben.</span>`;
-      return `<b class="tour-kette-kopf ${k.fertig && k.bruch !== null ? "bruch" : ""}">${kopf}</b>
-          <ol class="tour-glieder">${glieder}</ol>
-          ${detail}
-          <em>Live im Browser gerechnet, über die Protokoll-Einträge dieser Demo. Das echte Gate prüft sein Protokoll mit derselben Kette, dort mit Schlüssel.</em>
-          <button class="btn-secondary ${k.fertig && !k.geaendert ? "tour-einladung" : ""}" type="button" data-kette="aendern" ${k.fertig ? "" : "disabled"}>${k.geaendert ? "Änderung zurücknehmen" : "Ein Zeichen ändern"}</button>`;
-    }
-
-    function tourKetteZeige() {
-      const sch = TOUR[tour.schritt];
-      const platz = document.getElementById("view-container");
-      if (!sch.kette || tour.schluss || activeTab !== sch.tab || !platz) return;
-      let block = platz.querySelector(".tour-kette");
-      if (!block) { block = document.createElement("section"); block.className = "tour-kette"; block.setAttribute("aria-live", "polite"); platz.prepend(block); }
-      const k = tour.kette, html = tourKetteHtml();
-      block.dataset.fertig = k && k.fertig ? "1" : "0";
-      if (block._html !== html) {
-        block.innerHTML = html; block._html = html;
-        const knopf = block.querySelector("[data-kette]");
-        if (knopf) knopf.onclick = tourKetteAendere;
-      }
-    }
-
-    // Freier Streifen zwischen Reiterleiste (klebt oben) und Tour-Feld, in Bildschirm-Koordinaten.
-    function tourZone() {
-      const tabs = document.querySelector(".tabs"), box = document.getElementById("tour");
-      const oben = (tabs ? tabs.getBoundingClientRect().height : 0) + 14;
-      const unten = (box ? box.getBoundingClientRect().top : window.innerHeight) - 14;
-      return { oben, unten, h: unten - oben };
-    }
-
-    // Erstes Ziel aus der Liste, das ganz in den Streifen passt. Erst voll, dann in knapper Ansicht, dann das nächstkleinere.
-    function tourWaehleZiel(sch) {
-      const platz = tourZone().h;
-      let letztes = null;
-      // Manche Ziele haben in der Tour eine eigene, ruhige Ansicht (eine große Karte statt einer langen Liste)
-      const erstes = sch.ansicht ? document.querySelector(sch.ziel[0]) : null;
-      if (erstes) erstes.classList.add(sch.ansicht);
-      // Offene Karte: dieselbe Karte wie im Cockpit, nichts wird ausgeblendet oder gekürzt.
-      const offen = sch.komplett ? document.querySelector(sch.ziel[0]) : null;
-      if (offen && offen.classList.contains("card") && !offen.classList.contains("card-done")) return offen;
-      // Die Wahl gilt für das ganze Bild. Sonst kann sie hin und her springen, wenn der freie Streifen mit der Scroll-Lage um ein paar Pixel schwankt.
-      const merke = (sel, knapp) => { tour.wahl = { bild: tour.bild, breite: window.innerWidth, hoehe: window.innerHeight, sel, knapp }; };
-      const w = tour.wahl;
-      if (w && w.bild === tour.bild && w.breite === window.innerWidth && w.hoehe === window.innerHeight) {
-        const el = document.querySelector(w.sel);
-        if (el) { if (w.knapp) el.classList.add("tour-knapp"); return el; }
-      }
-      let letzterSel = null;
-      for (const sel of sch.ziel) {
-        const el = document.querySelector(sel);
-        if (!el) continue;
-        letztes = el; letzterSel = sel;
-        if (el.getBoundingClientRect().height <= platz) { merke(sel, false); return el; }
-        el.classList.add("tour-knapp");
-        if (el.getBoundingClientRect().height <= platz) { merke(sel, true); return el; }
-        el.classList.remove("tour-knapp");
-      }
-      if (letztes) { letztes.classList.add("tour-knapp"); merke(letzterSel, true); }
-      return letztes;
-    }
-
-    // Die Python-Tests laufen nicht im Browser. Der Schluss nennt darum nur, was testlauf.py und mutationstest.py
-    // aufgezeichnet haben, mit Datum und als aufgezeichneter Lauf beschriftet. Fehlt eine Datei, fehlt der Satz.
-    function tourAufgezeichnet() {
-      const tl = window.TESTLAUF_DATA, mt = window.MUTATIONSTEST;
-      const tag = (z) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(z || ""); return m ? `${m[3]}.${m[2]}.${m[1]}` : "ohne Datum"; };
-      const saetze = [];
-      if (tl && Array.isArray(tl.laeufe) && tl.laeufe.length) {
-        const gruen = tl.laeufe.filter((l) => l.exit_code === 0 && l.gesamt && l.bestanden === l.gesamt).length;
-        saetze.push(`${gruen} von ${tl.laeufe.length} Testreihen grün (Lauf vom ${tag(tl.zeit)}).`);
-      }
-      if (mt && Number.isFinite(mt.erkannt) && Number.isFinite(mt.gesamt)) {
-        saetze.push(`Der Mutationstest erkennt ${mt.erkannt} von ${mt.gesamt} eingebauten Fehlern (Lauf vom ${tag(mt.zeit)}).`);
-      }
-      return saetze.length ? `<p class="tour-lauf"><b>Aufgezeichneter Lauf, nicht im Browser gerechnet.</b> ${saetze.map(escapeHtml).join(" ")}</p>` : "";
-    }
-
-    function tourRaeumeMarken() {
-      document.querySelectorAll(".tour-ziel, .tour-klick, .tour-knapp, .tour-ein-teil").forEach((el) => el.classList.remove("tour-ziel", "tour-klick", "tour-knapp", "tour-ein-teil"));
-      document.querySelectorAll(".tour-still").forEach((el) => { el.classList.remove("tour-still"); el.removeAttribute("aria-disabled"); el.removeAttribute("tabindex"); });
-    }
-
-    // In der Tour tut im Ziel nur etwas, was zum Schritt gehört: der eine Knopf, die Kette, die Aufklapper der Karte.
-    // Jeder andere Knopf im Ziel wird sichtbar ruhig gestellt, damit nie zwei Knöpfe um den Klick werben.
-    // Fremdprüfer 21.12.: auf Stufe 3 gehört das Begründungsfeld zum Freigabe-Schritt
-    const TOUR_BEDIENBAR = ".tour-klick, .tour-kette *, .tour-ziel.card details > summary, .tour-ziel.card textarea[data-note-for]";
-    function tourStelleRuhig(ziel) {
-      if (!ziel) return;
-      ziel.querySelectorAll("button, a[href], summary, input, textarea, select, [role='button']").forEach((el) => {
-        if (el.matches(TOUR_BEDIENBAR)) return;
-        el.classList.add("tour-still"); el.setAttribute("aria-disabled", "true"); el.setAttribute("tabindex", "-1");
-      });
-    }
-
-    function renderTour() {
-      if (!tour.aktiv) return;
-      letzteAnimationId = null; // die Tour scrollt selbst, kein zweiter Sprung aus render()
-      let box = document.getElementById("tour");
-      if (!box) {
-        box = document.createElement("div"); box.id = "tour"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Kurze Tour");
-        document.body.appendChild(box);
-        if (tourBeobachter) tourBeobachter.observe(box);
-      }
-      const sch = TOUR[tour.schritt];
-      const fertig = tourFertig(sch);
-      const bild = tour.schluss ? "schluss" : `${tour.schritt}:${fertig}:${Boolean(sch.kette && tour.kette && tour.kette.geaendert)}`;
-      const neu = tour.bild !== bild;
-      tour.bild = bild;
-      if (neu) { tour.frei = false; tour.hoch = false; }
-      box.classList.toggle("finale", Boolean(tour.schluss));
-      if (neu) { box.classList.remove("wechsel"); void box.offsetWidth; box.classList.add("wechsel"); }
-
-      if (tour.schluss) {
-        box.innerHTML = `
-          <div class="tour-kopf"><span>Tour geschafft</span><button class="tour-zu" type="button" data-tour="beenden">Tour beenden</button></div>
-          <p class="tour-frage-klein">${TOUR_FRAGE}</p>
-          <h2 class="tour-frage">${TOUR_ANTWORT}</h2>
-          <ol class="tour-antwort">${TOUR.map((s, i) => `<li><i aria-hidden="true">${i + 1}</i><span>${escapeHtml(s.am_ende)}</span></li>`).join("")}</ol>
-          ${tourAufgezeichnet()}
-          <button class="btn-primary tour-ende-knopf" type="button" data-tour="ende-aktion">Jetzt selbst freigeben</button>
-          <p class="tour-fussnote">Deine Klicks in der Tour waren eine Demo. Das Cockpit steht danach wieder wie vorher.</p>`;
-        bindeTourKnoepfe(box);
-        tourFahre();
-        if (neu) tourFokus(box);
-        return;
-      }
-
-      tourRaeumeMarken();
-      const letzter = tour.schritt === TOUR.length - 1;
-      let knoepfe;
-      if (!fertig && sch.warte === "replay") knoepfe = `<button class="btn-primary" type="button" data-tour="replay">Ticket nochmal schicken</button>`;
-      else if (!fertig) knoepfe = `<button class="tour-warte" type="button" data-tour="zum-feld"><i aria-hidden="true"></i>Wartet auf dein Freigeben<span aria-hidden="true">↓</span></button>`;
-      else if (letzter) knoepfe = `<button class="btn-primary" type="button" data-tour="schluss">Zum Schluss</button>`;
-      else knoepfe = `<button class="btn-primary" type="button" data-tour="weiter">Weiter</button>`;
-      box.innerHTML = `
-        <ol class="tour-leiste" aria-label="Schritt ${tour.schritt + 1} von ${TOUR.length}, Ablauf wie in Abbildung 1">${TOUR.map((_, i) => `<li class="${i < tour.schritt ? "war" : i === tour.schritt ? "jetzt" : ""}"><i>${i + 1}</i>${i === tour.schritt ? `<span>${escapeHtml(tourLeistenWort(i))}</span>` : ""}</li>`).join("")}</ol>
-        ${tour.schritt === 0 ? `<p class="tour-frage-klein">${TOUR_FRAGE}</p>` : ""}
-        <p class="tour-text" aria-live="polite">${escapeHtml(tourText(sch, fertig))}</p>
-        <div class="tour-knoepfe ${fertig || sch.warte === "replay" ? "" : "wartet"}"><button class="tour-zu" type="button" data-tour="beenden">Tour beenden</button>${knoepfe}</div>`;
-      bindeTourKnoepfe(box);
-      // Passt das Wort nicht in die Zeile (schmales Gerät, Ersatzschrift), bleibt der Teil vor dem „und“ stehen
-      const wort = box.querySelector(".tour-leiste .jetzt span");
-      if (wort && wort.scrollWidth > wort.clientWidth + 1) wort.textContent = wort.textContent.split(" und ")[0];
-
-      tourBelegAnKarte(sch);
-      if (sch.kette) { if (!tour.kette) tourKetteStarte(); tourKetteZeige(); }
-      const ziel = tourWaehleZiel(sch);
-      if (ziel) ziel.classList.add("tour-ziel");
-      const klick = !fertig && sch.knopf ? document.querySelector(sch.knopf) : null;
-      if (klick) klick.classList.add("tour-klick");
-      tourStelleRuhig(ziel);
-
-      // Kurzer Bestätigungsmoment, wenn der eigene Klick den Schritt gerade erfüllt hat
-      if (!fertig) tour.wartete = tour.schritt;
-      const bestaetigt = fertig && tour.wartete === tour.schritt;
-      if (bestaetigt) tour.wartete = null;
-      tourFahre(bestaetigt);
-      if (neu) tourFokus(box, klick);
-    }
-
-    function tourFokus(box, klick) {
-      const el = box.querySelector(".tour-knoepfe .btn-primary, .tour-ende-knopf") || klick;
-      try { if (el) el.focus({ preventScroll: true }); } catch {}
-    }
-
-    function bindeTourKnoepfe(box) {
-      box.querySelectorAll("[data-tour]").forEach((b) => {
-        b.onclick = () => {
-          const was = b.dataset.tour;
-          if (was === "schluss") { tour.schluss = true; renderTour(); return; }
-          if (was === "beenden") { beendeTour(); return; }
-          if (was === "replay") { tour.replay = true; renderTour(); return; }
-          if (was === "weiter") { tour.schritt += 1; tourZeige(); return; }
-          if (was === "zum-feld") { // bringt Begründungsfeld und Knopf über das Tour-Feld
-            const klick = document.querySelector(".tour-klick"), feld = document.querySelector(".tour-ziel textarea");
-            if (klick) { tour.frei = true; window.scrollBy({ top: klick.getBoundingClientRect().bottom - tourZone().unten, behavior: TOUR_OHNE_BEWEGUNG.matches ? "instant" : "smooth" }); }
-            if (feld) feld.focus({ preventScroll: true });
-            return;
-          }
-          if (was === "ende-aktion") beendeTour("offen");
-        };
-      });
-    }
-
-    function tourLicht() {
-      let licht = document.getElementById("tour-licht");
-      if (licht) return licht;
-      licht = document.createElement("div"); licht.id = "tour-licht"; licht.className = "neu"; licht.setAttribute("aria-hidden", "true");
-      document.body.appendChild(licht);
-      clearTimeout(tourNeuTimer);
-      tourNeuTimer = setTimeout(() => licht.classList.remove("neu"), 40);
-      return licht;
-    }
-
-    // Ausschnitt auf das Ziel legen und die Seite so fahren, dass das Ziel ganz im freien Streifen steht.
-    function tourFahre(bestaetigt) {
-      if (!tour.aktiv) return;
-      const licht = tourLicht();
-      const ziel = tour.schluss ? null : document.querySelector(".tour-ziel");
-      const start = performance.now();
-      const ruhe = () => {
-        clearTimeout(tourRuheTimer);
-        tourRuheTimer = setTimeout(() => {
-          // Nachmessen: war das Ziel beim ersten Messen noch in seiner Einblend-Bewegung, sitzt der Rahmen jetzt richtig
-          const jetzt = tour.aktiv && !tour.schluss ? document.querySelector(".tour-ziel") : null;
-          if (jetzt) {
-            const q = jetzt.getBoundingClientRect();
-            Object.assign(licht.style, { top: `${window.scrollY + q.top - 6}px`, left: `${window.scrollX + q.left - 6}px`, width: `${q.width + 12}px`, height: `${q.height + 12}px` });
-            // Dasselbe für die Zeilen über dem Ziel: steht jetzt doch eine halb unter der Reiterleiste, rückt die Seite die paar Pixel nach
-            if (!tour.frei) {
-              const hier = window.scrollY, besser = tourGanzeZeile(jetzt, q, tourZone(), hier, Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
-              if (besser !== hier) { window.scrollTo({ top: besser, behavior: "instant" }); tourRuheTimer = setTimeout(() => { document.body.dataset.tourRuhe = "1"; }, 80); return; }
-            }
-          }
-          document.body.dataset.tourRuhe = "1";
-        }, Math.max(40, 440 - (performance.now() - start)));
-      };
-      document.body.dataset.tourRuhe = "0";
-      cancelAnimationFrame(tourRaf);
-      if (!ziel) {
-        Object.assign(licht.style, { top: `${window.scrollY + window.innerHeight / 2}px`, left: `${window.innerWidth / 2}px`, width: "0px", height: "0px" });
-        licht.classList.add("ganz");
-        return ruhe();
-      }
-      licht.classList.remove("ganz");
-      const r = ziel.getBoundingClientRect(), z = tourZone(), rand = 6;
-      Object.assign(licht.style, { top: `${window.scrollY + r.top - rand}px`, left: `${window.scrollX + r.left - rand}px`, width: `${r.width + 2 * rand}px`, height: `${r.height + 2 * rand}px` });
-      if (bestaetigt) {
-        licht.classList.remove("echo"); void licht.offsetWidth; licht.classList.add("echo");
-        clearTimeout(tourEchoTimer); tourEchoTimer = setTimeout(() => licht.classList.remove("echo"), 900);
-      }
-      if (tour.frei) return ruhe(); // der Leser hat selbst aufgeklappt: die Seite bleibt, wo er sie hingeschoben hat
-      // Fehlen nur wenige Pixel, rutscht das Ziel in den Rand des Streifens, statt als hohes Ziel zu gelten
-      const luft = Math.min(Math.max(-14, (z.h - r.height) / 2), 72);
-      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      // Ist das Ziel höher als der Streifen, steht sein Anfang oben im Streifen. Den Rest scrollt der Leser selbst.
-      tour.hoch = r.height > z.h + 28;
-      // Ein hohes Ziel rückt dicht unter die Reiterleiste, damit darüber keine angeschnittene Zeile stehen bleibt
-      const oben = tour.hoch ? r.top - z.oben + 6 : r.top - z.oben - luft;
-      const von = window.scrollY, nach = tourGanzeZeile(ziel, r, z, Math.min(max, Math.max(0, Math.round(von + oben))), max), weg = nach - von;
-      if (Math.abs(weg) < 2) return ruhe();
-      if (TOUR_OHNE_BEWEGUNG.matches) { window.scrollTo({ top: nach, behavior: "instant" }); return ruhe(); }
-      const dauer = Math.min(520, 280 + Math.abs(weg) / 6);
-      const bild = (t) => {
-        const k = Math.min(1, Math.max(0, (t - start) / dauer)), sanft = 1 - Math.pow(1 - k, 3);
-        window.scrollTo({ top: von + weg * sanft, behavior: "instant" });
-        if (k < 1) tourRaf = requestAnimationFrame(bild); else ruhe();
-      };
-      tourRaf = requestAnimationFrame(bild);
-    }
-
-    // Textzeilen oberhalb des Ziels, als [oben, unten] in Seiten-Koordinaten. Nur das Stück direkt über dem Ziel zählt.
-    function tourZeilenUeber(ziel, r) {
-      const zeilen = [], grenze = r.top - 320, feld = document.getElementById("tour");
-      const lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => {
-        if (!n.textContent.trim()) return NodeFilter.FILTER_REJECT;
-        const e = n.parentElement;
-        if (!e || ziel.contains(e) || (feld && feld.contains(e)) || e.closest(".tabs, #tour-licht, script, style")) return NodeFilter.FILTER_REJECT;
-        const q = e.getBoundingClientRect();
-        if (q.bottom < grenze || q.top > r.top || !q.height) return NodeFilter.FILTER_REJECT;
-        return e.checkVisibility && !e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
-      } });
-      const bereich = document.createRange();
-      for (let n = lauf.nextNode(); n; n = lauf.nextNode()) {
-        bereich.selectNodeContents(n);
-        for (const q of bereich.getClientRects()) if (q.height && q.bottom <= r.top + 1 && q.bottom >= grenze) zeilen.push([q.top + window.scrollY, q.bottom + window.scrollY]);
-      }
-      return zeilen;
-    }
-
-    // Die Fahrt endet so, dass über dem Ziel keine Textzeile halb unter der Reiterleiste steht:
-    // entweder verschwindet die Zeile ganz hinter der Leiste, oder sie steht ganz im Bild.
-    function tourGanzeZeile(ziel, r, z, nach, max) {
-      const kante = z.oben - 14, zeilen = tourZeilenUeber(ziel, r);
-      const obenDok = r.top + window.scrollY, untenDok = r.bottom + window.scrollY;
-      const halb = (y) => zeilen.find(([a, b]) => a < y + kante - 1 && b > y + kante + 1);
-      for (let i = 0; i < 6; i++) {
-        const zeile = halb(nach);
-        if (!zeile) break;
-        const mehr = Math.ceil(zeile[1] - kante), weniger = Math.floor(zeile[0] - kante);
-        // weiter scrollen, wenn das Ziel dabei unter der Leiste bleibt, sonst zurück, wenn es über dem Tour-Feld bleibt
-        if (mehr <= max && obenDok - mehr >= kante + 8) nach = mehr;
-        else if (weniger >= 0 && (tour.hoch || untenDok - weniger <= z.unten + 14)) nach = weniger;
-        else break;
-      }
-      return nach;
-    }
-
-    // Reiterwechsel gehört zur Tour und läuft vor dem Scrollen: erst der Reiter, dann Feld und Ziel, dann die Fahrt.
-    function tourZeige() {
-      const sch = TOUR[tour.schritt];
-      if (sch.karte) queueFokus = sch.karte;
-      if (activeTab !== sch.tab || sch.karte) { activeTab = sch.tab; render(); } else renderTour();
-    }
-
-    // Jeder Weg aus der Tour räumt gleich auf: keine Marken, kein Feld, Stand, Reiter und Scroll-Position wie vor der Tour.
-    function beendeTour(wohin) {
-      if (!tour.aktiv) return;
-      tour.aktiv = false;
-      cancelAnimationFrame(tourRaf);
-      [tourRuheTimer, tourEchoTimer, tourNeuTimer].forEach(clearTimeout);
-      if (tourBeobachter) { tourBeobachter.disconnect(); tourBeobachter = null; }
-      ["tour", "tour-licht"].forEach((id) => { const el = document.getElementById(id); if (el) el.remove(); });
-      tourRaeumeMarken();
-      document.body.classList.remove("tour-an");
-      delete document.body.dataset.tourRuhe;
-      const vor = tourVorher || { state: standardState(), roh: null, tab: "uebersicht", scrollY: 0, fokus: null };
-      tourVorher = null;
-      state = vor.state;
-      try {
-        if (vor.roh === null) localStorage.removeItem(STORAGE_KEY); else localStorage.setItem(STORAGE_KEY, vor.roh);
-        localStorage.removeItem(TOUR_SICHERUNG);
-      } catch {}
-      queueFokus = vor.fokus;
-      letzteAnimationId = null;
-      activeTab = wohin || vor.tab;
-      render();
-      window.scrollTo({ top: wohin ? 0 : vor.scrollY, behavior: "instant" });
-    }
-
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tour.aktiv) beendeTour(); });
-    // Während der Tour zählt nur das Tour-Feld und der eine Knopf, um den es gerade geht. So springt nichts unerwartet.
-    document.addEventListener("click", (e) => {
-      if (!tour.aktiv || !(e.target instanceof Element) || e.target.closest("#tour, .tour-klick, .tour-kette")) return;
-      if (e.target.closest(".tour-still")) { e.preventDefault(); e.stopPropagation(); return; }
-      // Belege an der Karte darf der Leser auch in der Tour aufklappen
-      if (e.target.closest(".tour-ziel.card details > summary")) { tour.frei = true; return; }
-      e.preventDefault(); e.stopPropagation();
-    }, true);
-    window.addEventListener("resize", () => { if (tour.aktiv) renderTour(); });
-    // Scrollt der Leser an einem hohen Ziel selbst, holt die Tour die Seite nicht mehr zurück
-    window.addEventListener("scroll", () => { if (tour.aktiv && tour.hoch && document.body.dataset.tourRuhe === "1") tour.frei = true; }, { passive: true });
-
-    function starteTour() {
-      if (tour.aktiv) return;
-      let roh = null;
-      try { roh = localStorage.getItem(STORAGE_KEY); } catch {}
-      tourVorher = { state: JSON.parse(JSON.stringify(state)), roh, tab: activeTab, scrollY: window.scrollY, fokus: queueFokus };
-      try { localStorage.setItem(TOUR_SICHERUNG, roh === null ? "" : roh); } catch {}
-      state = standardState();
-      tour = { aktiv: true, schritt: 0, replay: false, hash: null, schluss: false, bild: null, wartete: null };
-      document.body.classList.add("tour-an");
-      if (window.ResizeObserver) {
-        let wartet = 0;
-        tourBeobachter = new ResizeObserver(() => { cancelAnimationFrame(wartet); wartet = requestAnimationFrame(() => { if (tour.aktiv) renderTour(); }); });
-        tourBeobachter.observe(document.getElementById("view-container"));
-      }
-      tourZeige();
     }
 
     // ---------- Stempel-Alarm (pruefer_gesundheit.py, gleiche Logik und gleiche Annahmen) ----------
@@ -3202,7 +2667,7 @@
     }
 
 
-    // Eine Quelle für Abbildung 1 und die Leiste der Tour
+    // Die fünf Schritte einer Freigabe, Abbildung 1
     const SEQ = [
       { nr: 1, weg: "Agent an Gate", bahn: [0, 1], satz: "Der Agent schlägt vor", code: "erstelle_proposal", antwort: "zurück: die Stufe" },
       { nr: 2, weg: "im Gate", bahn: [1, 1], satz: "Das Gate sortiert ein und wartet", code: "PENDING_APPROVAL", antwort: "" },
@@ -3212,7 +2677,7 @@
     ];
 
     // Abbildung 1: drei Bahnen (Agent, Gate, Mensch), waagerechte Pfeile, Klartext am Pfeil. Die Namen im Code (code) stehen gesammelt bei den Belegen.
-    // Am Code geprüft (gate_core.py: erstelle_proposal, entscheide_proposal, fuehre_aus). Die Tour-Leiste nutzt dieselben Daten (SEQ).
+    // Am Code geprüft (gate_core.py: erstelle_proposal, entscheide_proposal, fuehre_aus).
     function renderSequenz() {
       const BAHN = ["Agent, Worker", "Gate", "Mensch"];
       const pfeil = (von, nach, zurueck) => {
@@ -3686,18 +3151,6 @@
       el.textContent = wert;
     }
 
-    // render() baut die Seite jedes Mal neu. Das Tor bleibt dasselbe Element, sonst finge die Szene immer von vorn an.
-    let tor = null;
-    function haengeTorEin() {
-      const erstes = !tor;
-      if (erstes) tor = document.getElementById("tor-vorlage").content.firstElementChild.cloneNode(true);
-      document.getElementById("tor-platz").replaceWith(tor);
-      if (!erstes) return;
-      const skript = document.createElement("script");
-      skript.src = "tor/szene.js";
-      document.body.append(skript);
-    }
-
     function render() {
       const alleProtokolle = [...state.neueProtokolle, ...baseData.protokoll];
       const offene = alleFreigabeKarten().filter((k) => !state.erledigteIds.includes(k.id));
@@ -3720,7 +3173,11 @@
       });
 
       const container = document.getElementById("view-container");
-      if (activeTab === "uebersicht") { container.innerHTML = renderUebersicht(); haengeTorEin(); }
+      document.querySelector(".tabs").classList.remove("laedt");
+      document.getElementById("start").hidden = activeTab !== "uebersicht";
+      container.hidden = activeTab === "uebersicht";
+      startTour.zurueck();
+      if (activeTab === "uebersicht") container.innerHTML = "";
       else if (activeTab === "offen") container.innerHTML = renderOffeneKarten(offene);
       else if (activeTab === "nachpruefung") container.innerHTML = renderNachpruefungen(offeneReviews);
       else if (activeTab === "routine") container.innerHTML = renderSammelbericht();
@@ -3730,7 +3187,6 @@
 
       bindEvents();
       if (activeTab === "offen") beobachteKarten();
-      if (tour.aktiv) renderTour();
       if (activeTab === "ki" || activeTab === "offen") bindPeecEvents();
       const mitKnoepfen = zeigeKnoepfe;
       zeigeKnoepfe = false;
@@ -3753,13 +3209,12 @@
     document.addEventListener("click", (e) => {
       const vorher = vorigerKlick;
       vorigerKlick = e.detail ? { x: e.clientX, y: e.clientY, um: Date.now(), knopf: e.target.closest("button") } : null; // detail 0 ist die Tastatur
-      if (!vorher || !vorigerKlick || !vorher.knopf || vorher.knopf.isConnected) return;
+      if (!vorher || !vorigerKlick || !vorher.knopf || vorher.knopf.offsetParent) return;
       if (vorigerKlick.um - vorher.um >= 1000 || Math.hypot(e.clientX - vorher.x, e.clientY - vorher.y) > 12) return;
       if (e.target.closest("[data-action], [data-activate-observe], [data-auflage-submit], [data-review-id], [data-breaker], [data-notbremse-zurueck], [data-undo]")) e.stopPropagation();
     }, true);
 
     function bindEvents() {
-      document.querySelectorAll("[data-tour-start]").forEach((el) => { el.onclick = () => starteTour(); });
       document.querySelectorAll("[data-fokus]").forEach((el) => {
         el.onclick = () => {
           queueFokus = el.dataset.fokus;
@@ -3881,10 +3336,13 @@
       window.scrollTo(0, 0);
     };
 
-    // Alle Daten kommen aus den script-Tags oben. Fehlen sie, bleibt die Meldung aus dem HTML stehen.
+    // Alle Daten kommen aus den script-Tags oben. Fehlen sie, steht unter der Startseite, dass etwas nicht geladen hat.
     ladeState();
     peecLade();
-    if (baseData) render();
+    if (wunschTab) activeTab = wunschTab;
+    document.querySelector(".tabs").onclick = null;
+    if (baseData) render(); else document.getElementById("view-container").hidden = false;
+    document.addEventListener("touchstart", () => {}, { passive: true }); // erst damit zeigt Safari am iPhone :active
     // Reiterleiste am Handy: der Pfeil rechts zeigt, dass noch Reiter folgen. Am Ende der Leiste blendet er aus.
     (function () {
       const leiste = document.querySelector(".tabs");

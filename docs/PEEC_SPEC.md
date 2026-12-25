@@ -185,7 +185,7 @@ Danach lief ein zweites Code-Review (high) auf den Review-Fix. Es meldete sechs 
 ## Handy-Test des Auftraggebers vom 16.12.2026
 
 Wortlaut, verkürzt: mehr Luft im Reiter KI-Sichtbarkeit, jeder Fall der Freigaben in einem eigenen Kasten.
-- Die Reiterleiste ist deckend, ohne Durchschimmern. Sie klebt oben bei 0 und beachtet `env(safe-area-inset-top)` (dazu `viewport-fit=cover`).
+- Die Reiterleiste ist deckend, ohne Durchschimmern. Sie klebt oben bei 0. Den Abstand `env(safe-area-inset-top)` hat sie seit dem 25.12. nicht mehr, er stand in der Vorschau der App doppelt da.
 - Jeder Fall in „Offene Freigaben“, im Sammelbericht und in der Nachprüfung ist eine Karte mit Rahmen und 24 px Abstand. Jeder Peec-Vorschlag im KI-Reiter ist eine Karte mit 16 px Abstand.
 - Mehr Luft zwischen und in den Abschnitten (Gelesen gegen genannt, Readiness, Marken, Gruppen). Inhalt unverändert.
 - Readiness sagt „Inhalt ohne JavaScript“, der Peec-Name `page.render_without_javascript` steht nur noch unter Details.
@@ -525,6 +525,30 @@ Diese Runde ersetzt die Beschreibung der Berichte in der Runde davor. Regeln, Sc
 - Übersicht: zwei Belege statt Demo-Kennzahlen. Die Kennzahlen liegen zugeklappt im Protokoll, mit der Marke Demo.
 - Bauweg: Alltagswort zuerst, Fachwort in der Antwort. Testreihen, Belege und Werkzeuge stehen zugeklappt am Ende.
 - Die lokale Live-Ansicht (`gate_server.py`) markiert die erfundenen Mandanten mit Demo.
+
+## Runde 25.12.: Die Startseite ist die Tour
+
+Diese Runde ersetzt die Beschreibungen der Tour und der Startseite in den Runden davor. Regeln, Daten und Schranken sind unverändert.
+
+- Botschaft: Kleines läuft allein. Großes wartet auf dich.
+- Die Startseite ist eine Bühne mit einem Tor, darunter ein Satz und ein Knopf. Die Tour läuft in genau diesem Bild, es öffnet sich kein zweites. Bühne, Satz und Knopf liegen in jedem Schritt auf denselben Pixeln, wer stur auf den Knopf tippt, kommt durch.
+- Sechs Tipps:
+
+| Satz | Knopf | Was das Tor tut |
+|---|---|---|
+| Was darf allein raus, und was braucht dich? | Tour starten | „Defekter Link“ (Stufe 1) fährt von selbst durch |
+| Das sieht ein Kunde. Also wartet es auf dich. | Freigeben | geht auf, „Skiservice-Zeiten“ (Stufe 2) fährt durch |
+| Der Monatsbericht. Den holt keiner zurück. | Freigeben oder Ablehnen | bleibt zu, der Rekord und „+4 %“ werden markiert |
+| Ja: Stopp. Bei Großem reicht ein Klick nicht. Nein: Gut gesehen. Es sind nur plus 4 Prozent. | Zurückschicken | bleibt zu, die Karte rollt zurück und kommt mit Zahl und Grund wieder |
+| Jetzt stimmt es, und der Grund steht dabei. | Freigeben | geht auf, der Bericht (Stufe 3) fährt durch |
+| Kleines läuft allein. Großes wartet auf dich. | Selbst ausprobieren | führt zu den Offenen Freigaben |
+
+- Während einer Fahrt ist der Knopf blass und nimmt nichts an (`aria-disabled`, der Fokus bleibt). „Beenden“, Esc, ein anderer Reiter und Zurücksetzen führen auf den Anfang.
+- Was die Karten sagen, steht so in den Demo-Karten `geo-faq-bergwerk` und `monatsbericht-nov-alpenblick`. Dass bei Stufe 3 ein Klick ohne Grund nicht reicht, fragt `test_peec.py` das Gate selbst. Die Tour nennt keinen Mandanten und schreibt nichts in Stand oder Protokoll.
+- Das Tor ist SVG in drei Ebenen, schräg von vorn: hinterer Pfosten, Lamellen und Karte, vorderer Pfosten mit Balken. Die Karte fährt davor herein und dahinter weiter. Kein WebGL, keine Bibliothek, kein Standbild. Auf der Bühne bewegt sich nur transform, dunkel ist nur der Knopf. Mit reduzierter Bewegung steht je Fahrt ein Bild mit der Karte hinter dem Tor.
+- Laden: Startseite und Tour stehen in `index.html` und warten nicht auf die Daten. Die Zahlen an den Reitern erscheinen, wenn sie stimmen. „Die Seite konnte nicht vollständig laden“ erscheint nur, wenn eine Datendatei wirklich fehlt. Ein früher Tipp auf einen Reiter wird gemerkt.
+- Weggefallen sind das Tour-Fenster, die Schritte zu Peec, zum abgelehnten Teil, zum zweiten Versuch und zur Protokoll-Kette. Die Inhalte stehen in ihren Reitern, ob die Kette eine Änderung bemerkt, prüft `eval_check.py`.
+- `tour_test.py` spielt das bei 390, 1440, 390 ohne Bewegung, 320 und 844 quer. Vier feste Fälle: stur alle 700 ms auf dieselbe Stelle, dasselbe über Ablehnen, gebremst geladen und mit fehlender Datendatei, und die Pixel in jedem gezeichneten Bild. `tour_test.py --gegenprobe` baut gebrochene Kopien, jede muss an der passenden Prüfung auffallen.
 
 ## Plan in kleinen Commits
 

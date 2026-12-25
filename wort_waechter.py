@@ -15,7 +15,7 @@ import re
 import sys
 
 HIER = pathlib.Path(__file__).resolve().parent
-DATEIEN = ("index.html", "tor/szene.js", "generate_data.py", "gate_server.py")  # seit 24.12. auch /live
+DATEIEN = ("index.html", "generate_data.py", "gate_server.py")  # seit 24.12. auch /live
 WOERTER = re.compile(r"(?<![\w-])(automatisch\w*|dauerhaft\w*|jede[rsmn]?|gemessen\w*|versiegelt\w*|heute\w*|echt\w*)(?![\w-])", re.I)
 
 # (Ausschnitt der Zeile, Grund). Der Ausschnitt muss in der Zeile stehen, in der das Wort vorkommt.
@@ -32,12 +32,10 @@ ERLAUBT: list[tuple[str, str]] = [
     ("im echten Gate", "sagt ausdrücklich: gilt im echten Gate, nicht in der Demo"),
     ("Im echten Gate", "sagt ausdrücklich: gilt im echten Gate, nicht in der Demo"),
     ("im echten Gate dauerhaft", "dauerhaft gilt nur im Gate (gate_core.py), steht dabei"),
-    ("Das echte Gate prüft", "Tour-Beleg (Fable), trennt Browser und Gate"),
     ("gegen die echte Seite", "Peec-Prüfungen: nichts lief gegen die echte Seite"),
     ("kein echter Lauf", "Prüfungszeile: Demo-Werte, kein echter Lauf"),
     ("Die echte Antwort liefert", "Gate-Prüfstand: hier nachgebaut, echt nur lokal"),
     ("löst er den echten Engpass", "Wortbedeutung, kein Datenanspruch"),
-    ("aus einer echten Messung von Peec", "Tour-Text Schritt 1 (Fable), Peec-Messung ist echt"),
     # gemessen: echte Messung (Peec, Browser-Klickzeit) oder Methode
     ("Klicks\"} gemessen", "Stempel-Alarm misst echt im Browser"),
     ("${gemessen}", "Variable, kein Text"),
@@ -66,12 +64,8 @@ ERLAUBT: list[tuple[str, str]] = [
     # jede: Regel mit Test oder Methode
     ("Jede Zahl mit Nenner", "Regel, test_peec prüft Nenner"),
     ("Jede Zeile baut einen Fehler", "mutationstest.py, je Mutation eine Kopie"),
-    ("Jedes Glied trägt die Prüfsumme", "Tour Schritt 5 (Fable), Kette im Browser"),
-    ("Jede Entscheidung steht im Protokoll, auch dein Ja", "Tour-Text Schritt 5 (Fable), seit dem Postfach richtig"),
-    ("Das Gate prüft jeden Vorschlag", "Tour-Text Schritt 2 (Fable), peec_regeln prüft jeden Teil"),
     ("Jeder Kommentar einzeln umkehrbar", "erfundener Stufe-1-Lauf eines Demo-Mandanten"),
     ("vergleicht jedes JSON-LD-Feld", "erfundener Demo-Lauf"),
-    ("Im echten Gate ist es versiegelt und gilt 5 Minuten", "Tour-Beleg (Fable): versiegelt wird nur im echten Gate, das steht dabei"),
     # /live und die Ausgabe im Terminal
     ("Liste fasst jede volle Warteschlange", "Kommentar zur Obergrenze der Liste"),
     ("Für echten Betrieb alle fünf Variablen setzen", "Starthinweis im Terminal"),

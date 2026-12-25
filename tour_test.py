@@ -1,25 +1,26 @@
-"""Tour-Test: jeder Schritt der Kurzen Tour zeigt sein Ziel ganz, zwischen Reiterleiste und Tour-Feld, und nichts liegt darüber.
+"""Tour-Test: spielt die Startseite durch. Sie ist die Tour: eine Bühne mit Tor, eine Zeile, ein Knopf.
 
 Läuft mit Playwright (node, require('playwright')) gegen index.html über einen lokalen Server auf einem freien Port.
-Geprüft bei 390 (iPhone 13) und 1440, dazu einmal bei 390 mit prefers-reduced-motion.
-Die Schritte folgen Abbildung 1 (SEQ). Schritt 1 und 2 zeigen auf eine große Karte, nicht auf eine Textzeile.
-Schritt 3 bittet um ein Ja und nutzt dieselbe Karte wie das Cockpit: Diff mit Vorschau, Wirkung, Prüfungen, Verlauf (zu), Empfehlung.
-Diff und Prüfungen klappen auf einen Klick auf. Ist die Karte höher als der Streifen, steht ihr Anfang oben und Freigeben ist nach eigenem Scrollen frei erreichbar. Je Zustand (Schritt 1, 2, 3 vor und nach dem Klick, 4 vor und nach dem zweiten Versuch,
-5 mit heiler Kette und nach "Ein Zeichen ändern"):
-  das Ziel wird gefunden, seine Bounding-Box liegt ganz zwischen Reiterleiste und Tour-Feld, kein fremdes Element verdeckt es,
-  der Ausschnitt sitzt auf dem Ziel, der Klick-Knopf liegt im selben Streifen, das Ergebnis des Klicks steht an der Karte.
-  Der Text hat genau zwei Sätze und keine Fachwörter, die Leiste steht in einer Zeile und trägt das Wort aus Abbildung 1.
-  Schritt 5 rechnet die Kette wirklich: der Test rechnet jedes Glied mit crypto.subtle nach, ändert ein Zeichen (die Kette bricht
-  genau dort) und nimmt die Änderung zurück. Die Frage steht in Schritt 1 und im Schluss, der Schluss hat eine Zeile je Schritt
-  und nennt die Zahlen aus data/testlauf-data.js und data/mutationstest-data.js nur als aufgezeichneten Lauf.
-In jedem Zustand: kein sichtbarer Knopf im Ziel, der nichts tut (er ist sonst sichtbar ruhig gestellt und ein Klick darauf ändert nichts), höchstens ein werbender Knopf,
-keine fremde Textzeile unter der Kante des Rahmens und keine halb unter der Reiterleiste, keine Sekundenzahl in Knopf und Tour. Schritt 5 lädt zum Klick auf „Ein Zeichen ändern“ ein.
-Danach: Schluss-Bildschirm mit genau einer Aktion, und alle drei Wege aus der Tour (Schluss-Aktion, Tour beenden, Esc) räumen auf.
-Mit --stoppuhr läuft die Tour einmal bei 390 mit 4 Sekunden Lesepause je Schritt und gibt die Dauer aus (schneller Durchlauf, steht nicht mehr im Knopf).
+Größen: 390 (iPhone 13), 1440, 390 mit prefers-reduced-motion, 320 (schmales Handy) und 844 quer.
+
+Vier feste Fälle, je Größe (Fall 3 einmal, mit gebremstem Netz):
+1. Wer stur alle 700 ms auf dieselbe Stelle tippt, kommt ohne Schleife zu den Offenen Freigaben.
+2. Dasselbe über Ablehnen.
+3. Langsam geladen erscheint „nicht vollständig laden“ nie und nichts verschiebt sich. Fehlt eine Datendatei wirklich, steht die Meldung da.
+4. Bühne, Zeile und Knopf liegen in jedem Bild auf denselben Pixeln, gemessen in jedem gezeichneten Bild beider Wege.
+
+Dazu jeder Schritt einzeln: ein Satz, ein Hauptknopf, der Knopf ist die einzige dunkle Fläche, nichts läuft über.
+Die Durchfahrt, angehalten und zu festen Zeiten gemessen: Großes fährt erst, wenn das Tor offen ist, die Karte liegt vor dem hinteren und
+hinter dem vorderen Pfosten und kommt dahinter wieder heraus. Bewegt wird nur transform. Beim Stopp rührt sich das Tor nicht.
+Zahlen und Zeiten auf der Bühne kommen aus den Karten der Demo, die Prozent rechnet der Test selbst nach.
+Alle Wege hinaus (Beenden, Esc, anderer Reiter, neu laden, zurücksetzen) führen auf den Anfang, und die Demo bleibt unberührt.
+
+`python tour_test.py --gegenprobe` baut absichtlich gebrochene Kopien und verlangt, dass genau die passende Prüfung rot wird.
 """
 
 from __future__ import annotations
 
+import concurrent.futures
 import functools
 import http.server
 import json
@@ -27,227 +28,295 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 
 HIER = pathlib.Path(__file__).resolve().parent
 
 SKRIPT = r"""
 const { chromium, devices } = require('playwright');
-const [url, lesepause] = [process.argv[1], Number(process.argv[2] || 0)];
-const KARTE = '#card-monatsbericht-nov-alpenblick';
+const [, url, nurGruppe = '', nurGroesse = ''] = process.argv;
+const START = ['Was darf allein raus, und was braucht dich?', 'Tour starten', 'Defekter Link'];
+const SCHRITTE = (ja) => [
+  ['Das sieht ein Kunde. Also wartet es auf dich.', 'Freigeben', 'Skiservice-Zeiten'],
+  ['Der Monatsbericht. Den holt keiner zurück.', 'Freigeben', 'Rekord-November'],
+  [ja ? 'Stopp. Bei Großem reicht ein Klick nicht.' : 'Gut gesehen. Es sind nur plus 4 Prozent.', 'Zurückschicken', 'Rekord-November'],
+  ['Jetzt stimmt es, und der Grund steht dabei.', 'Freigeben', '5.013 Klicks'],
+  ['Kleines läuft allein. Großes wartet auf dich.', 'Selbst ausprobieren', null],
+];
+// Läuft in der Seite: misst die Bühne
+const HELFER = () => {
+  window.T = {
+    el: (id) => document.getElementById(id),
+    sicht: (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.getBoundingClientRect().height > 0,
+    verschub: (e) => new DOMMatrix(getComputedStyle(e).transform).m42,
+    messe() {
+      const r = (e) => e.getBoundingClientRect(), k = r(T.el('karte')), b = r(T.el('buehne')), [front, seite] = ['nv', 'ns'].map((n) => r(document.querySelector(`#buehne [fill="url(#tor-${n})"]`)));
+      const hinten = r(document.querySelector('#buehne [fill="url(#tor-fv)"]')), blatt = r(document.querySelector('#tuer [fill="url(#tor-la)"]'));
+      const vorn = { left: front.left, right: seite.right }, mitte = (a, c) => { const l = Math.max(a.left, c.left), z = Math.min(a.right, c.right, innerWidth); return z - l > 4 ? (l + z) / 2 : null; };
+      // Was liegt dort obenauf? Die leere Fläche einer SVG zählt nicht, nur was gezeichnet ist.
+      const oben = (x) => { if (x === null) return null; const e = document.elementsFromPoint(x, k.top + k.height / 2).find((n) => n.tagName !== 'svg'); return T.el('karte').contains(e) ? 'karte' : e && e.ownerSVGElement === T.el('buehne').querySelector(':scope > svg:last-of-type') ? 'pfosten' : 'sonst'; };
+      return { links: k.left, rechts: k.right, breite: k.width, offen: -T.verschub(T.el('tuer')) / blatt.height, vorn, oeffnung: { left: hinten.left, right: front.left }, rand: b.right, anfang: b.left, am_vorderen: oben(mitte(k, vorn)), am_hinteren: oben(mitte(k, hinten)) };
+    },
+    async animation(el) { for (let i = 0; i < 240; i++) { const a = el.getAnimations().find((x) => !(x instanceof CSSTransition)); if (a) return a; await new Promise(requestAnimationFrame); } throw new Error('keine Fahrt an ' + el.id); },
+    felder: () => [...new Set(document.getAnimations().flatMap((a) => a.effect.getKeyframes().flatMap((f) => Object.keys(f))))].filter((f) => !['offset', 'computedOffset', 'easing', 'composite'].includes(f)).sort().join(),
+    bild: () => ['start-zeile', 'start-knopf', 'start-nein', 'start-ende'].map((i) => { const e = T.el(i); return e.textContent + getComputedStyle(e).visibility + (e.getAttribute('aria-disabled') || ''); })
+      .concat(T.el('buehne').className, T.el('karte').outerHTML, getComputedStyle(T.el('fahrt')).transform, T.verschub(T.el('tuer'))).join('#'),
+    demo: () => JSON.stringify([state, Object.entries(localStorage).sort()]),
+  };
+};
 (async () => {
   const b = await chromium.launch();
-  const out = { schritte: [], fehler: [], aufraeumen: [], schluss: [], ketten: [], karten: [], belege: [], still: [], start: [], dauer_ms: null };
+  const out = { pruefungen: [], fehler: [] };
   const handy = devices['iPhone 13'];
-  const groessen = lesepause ? [['390', handy]] : [['390', handy], ['1440', { viewport: { width: 1440, height: 900 } }], ['390 ohne Bewegung', { ...handy, reducedMotion: 'reduce' }]];
-  for (const [name, opt] of groessen) {
-    const ctx = await b.newContext(opt); const p = await ctx.newPage();
-    p.on('pageerror', (e) => out.fehler.push(name + ': ' + e.message));
-    await p.goto(url); await p.waitForTimeout(300);
-    const ruhe = () => p.waitForFunction(() => document.body.dataset.tourRuhe === '1', null, { timeout: 5000 });
-    // Ein Zustand der Tour: Ziel, Streifen, Verdeckung, Ausschnitt, Klick-Knopf, Ergebnis an der Karte
-    // Steht das Ziel wirklich? Karten können kurz nach einem Klick noch einmal ihre Höhe ändern, die Tour gleitet dann nach.
-    const steht = async () => {
-      const lage = () => p.evaluate(() => { const z = document.querySelector('.tour-ziel'); const q = z ? z.getBoundingClientRect() : { top: 0, height: 0 }; return [Math.round(q.top), Math.round(q.height), Math.round(scrollY), document.body.dataset.tourRuhe].join(); });
-      let vorher = await lage();
-      for (let i = 0; i < 12; i++) { await p.waitForTimeout(250); const jetzt = await lage(); if (jetzt === vorher && jetzt.endsWith('1')) return; vorher = jetzt; }
-    };
-    const pruefe = async (zustand, ergebnisSel) => {
-      await ruhe();
-      if (!lesepause) await steht();
-      const r = await p.evaluate(([karte, ergebnisSel]) => {
-        const z = document.querySelector('.tour-ziel'), t = document.getElementById('tour'), l = document.getElementById('tour-licht'), tabs = document.querySelector('.tabs');
-        if (!z || !t || !l) return { gefunden: false };
-        const a = z.getBoundingClientRect(), oben = tabs.getBoundingClientRect().bottom, unten = t.getBoundingClientRect().top, li = l.getBoundingClientRect();
-        const imStreifen = (q) => q.height > 0 && q.top >= oben - 0.5 && q.bottom <= unten + 0.5 && q.left >= 0 && q.right <= innerWidth + 0.5;
-        const ab = Math.min(a.bottom, unten), punkte = [[a.left + a.width / 2, (a.top + ab) / 2], [a.left + 4, a.top + 4], [a.right - 4, a.top + 4], [a.left + 4, ab - 4], [a.right - 4, ab - 4]];
-        const frei = punkte.every(([x, y]) => { const e = document.elementFromPoint(x, y); return e && (z.contains(e) || e.contains(z)) && !t.contains(e); });
-        const k = document.querySelector('.tour-klick'), erg = ergebnisSel ? document.querySelector(ergebnisSel) : null;
-        const text = t.querySelector('.tour-text').innerText, leiste = t.querySelector('.tour-leiste'), wort = leiste.querySelector('.jetzt span');
-        const sichtbarerText = t.innerText + ' ' + [...document.querySelectorAll('.tour-beleg, .tour-kette')].map((e) => e.innerText).join(' ');
-        return { gefunden: true, titel: t.querySelector('.tour-leiste .jetzt span').textContent, sichtbar: imStreifen(a), frei, hoch: a.height > unten - oben, anfang: a.top >= oben - 0.5 && a.top <= oben + 40 && a.left >= 0 && a.right <= innerWidth + 0.5,
-          ausschnitt: Math.abs(li.top - a.top) <= 10 && Math.abs(li.bottom - a.bottom) <= 10 && Math.abs(li.left - a.left) <= 10 && Math.abs(li.right - a.right) <= 10,
-          klick: k ? imStreifen(k.getBoundingClientRect()) : null,
-          ergebnis: ergebnisSel ? Boolean(erg && imStreifen(erg.getBoundingClientRect())) : null,
-          saetze: (text.match(/[.!?](?=\s|$)/g) || []).length, fachwort: /HMAC|regel-cwv|Prüffall|Hash-Glied/.test(sichtbarerText), text_ganz: sichtbarerText,
-          leiste: leiste.children.length === 5 && leiste.getBoundingClientRect().height <= 30 && wort.scrollWidth <= wort.clientWidth + 1
-            && SEQ[tour.schritt].satz.toLowerCase().includes(wort.textContent.toLowerCase()),
-          frage: t.innerText.includes(TOUR_FRAGE),
-          // Klasse T1/T3: jeder sichtbare Knopf im Ziel tut entweder etwas (der eine Knopf, die Kette, Aufklapper der Karte) oder ist sichtbar ruhig gestellt
-          tote: [...z.querySelectorAll("button, a[href], summary, input, textarea, select, [role='button']")].filter((e) => e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }) && e.getBoundingClientRect().height > 0)
-            .filter((e) => !e.matches(TOUR_BEDIENBAR) && !(e.classList.contains('tour-still') && getComputedStyle(e).pointerEvents === 'none' && Number(getComputedStyle(e).opacity) < 0.7)).map((e) => (e.innerText || e.tagName).trim().slice(0, 40)),
-          werbend: document.querySelectorAll('.tour-klick, #tour .btn-primary').length,
-          // Klasse T2: keine fremde Textzeile liegt unter der Kante des Rahmens um das Ziel
-          angeschnitten: [...document.querySelectorAll('#view-container *, .shell > *')].filter((e) => !z.contains(e) && !e.contains(z) && !t.contains(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
-              && e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }))
-            .filter((e) => { const q = e.getBoundingClientRect(); if (!q.height || q.right <= li.left || q.left >= li.right || q.bottom <= oben || q.top >= unten) return false;
-              return (q.top < li.top + 3 && q.bottom > li.top - 1) || (q.top < li.bottom + 1 && q.bottom > li.bottom - 3); }).map((e) => e.innerText.trim().slice(0, 40)),
-          // Keine Textzeile oberhalb des Ziels steht halb unter der Reiterleiste (zeilengenau, über Range.getClientRects)
-          halb: (() => { const lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), ber = document.createRange(), treffer = [];
-            for (let n = lauf.nextNode(); n; n = lauf.nextNode()) { const e = n.parentElement; if (!n.textContent.trim() || !e || z.contains(e) || t.contains(e) || e.closest('.tabs, #tour-licht, script, style')) continue;
-              if (!e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })) continue;
-              ber.selectNodeContents(n); for (const q of ber.getClientRects()) if (q.height && q.width && q.right > 0 && q.left < innerWidth && q.top < oben - 1.5 && q.bottom > oben + 1.5) treffer.push(n.textContent.trim().slice(0, 40)); }
-            return treffer; })(),
-          sekunden: /\d+\s*Sekunden/.test(sichtbarerText),
-          trenner: /[·–—]/.test(sichtbarerText), feld_im_bild: t.getBoundingClientRect().bottom <= innerHeight && t.getBoundingClientRect().top >= 0 };
-      }, [KARTE, ergebnisSel || null]);
-      r.groesse = name; r.zustand = zustand; out.schritte.push(r);
-    };
-    const sauber = async (weg, tab) => {
-      await p.waitForTimeout(150);
-      const r = await p.evaluate(() => ({ feld: !!document.getElementById('tour'), licht: !!document.getElementById('tour-licht'),
-        marken: document.querySelectorAll('.tour-ziel, .tour-klick, .tour-knapp, .tour-ein-teil, .tour-komplett, .tour-mehr, .tour-beleg, .tour-kette').length,
-        body: document.body.classList.contains('tour-an') || 'tourRuhe' in document.body.dataset,
-        erledigt: state.erledigteIds.length, gezogen: Object.keys(state.gezogeneSicherungen).length, warn: state.warnKarten.length,
-        sicherung: localStorage.getItem(TOUR_SICHERUNG), gespeichert: localStorage.getItem(STORAGE_KEY), tab: activeTab, y: scrollY }));
-      r.ok = !r.feld && !r.licht && r.marken === 0 && !r.body && r.erledigt === 0 && r.gezogen === 0 && r.warn === 0 && r.sicherung === null && r.gespeichert === null && r.tab === tab && Math.abs(r.y - (tab === 'uebersicht' ? y0 : 0)) < 2;
-      r.groesse = name; r.weg = weg; out.aufraeumen.push(r);
-    };
-    const pause = async () => { if (lesepause) await p.waitForTimeout(lesepause); };
+  const groessen = [['390', handy], ['1440', { viewport: { width: 1440, height: 900 } }], ['390 ohne Bewegung', { ...handy, reducedMotion: 'reduce' }],
+    ['320', { viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }], ['844 quer', { ...handy, viewport: { width: 844, height: 390 } }]];
 
-    out.start.push({ groesse: name, knopf: await p.evaluate(() => document.querySelector('[data-tour-start]').innerText.trim()) });
-    // Nach der Tour steht die Seite wieder dort, wo der Leser sie gestartet hat
-    await p.locator('[data-tour-start]').scrollIntoViewIfNeeded(); const y0 = await p.evaluate(() => scrollY);
-    const start = Date.now();
-    await p.click('[data-tour-start]');
-    await pruefe('1'); await pause();
-    // Ein ruhig gestellter Knopf tut wirklich nichts: Klick mitten darauf, Schritt und Reiter bleiben
-    const stillKlick = async (wo) => {
-      const q = await p.evaluate(() => { const e = [...document.querySelectorAll('.tour-ziel .tour-still')].find((e) => e.getBoundingClientRect().height > 0); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, text: e.innerText.trim() }; });
-      if (!q) return out.still.push({ groesse: name, wo, gefunden: false });
-      const vor = await p.evaluate(() => [tour.schritt, activeTab, state.erledigteIds.length, tour.bild].join());
-      await p.mouse.click(q.x, q.y); await p.waitForTimeout(200);
-      out.still.push({ groesse: name, wo, gefunden: true, text: q.text, bleibt: vor === await p.evaluate(() => [tour.schritt, activeTab, state.erledigteIds.length, tour.bild].join()) });
+  const gruppen = {
+    // ---------- Startseite und jeder Schritt einzeln, mit gemessener Fahrt. Einmal mit Ja, einmal mit Nein. ----------
+    async schritte(p, pruefe, name) {
+      const ruhig = name.includes('ohne Bewegung'), breite = p.viewportSize().width;
+      // Dunkle Flächen, gezählt am fertigen Bild: Kacheln von 10 mal 10 Pixeln, die ganz dunkel sind. Schrift ist dafür zu dünn.
+      const dunkel = async () => {
+        const png = (await p.screenshot({ scale: 'css' })).toString('base64');
+        return p.evaluate(async (png) => {
+          const img = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))])), c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d'); c.drawImage(img, 0, 0);
+          const s = T.el('start').getBoundingClientRect(), q = T.el('start-knopf').getBoundingClientRect(), r = { knopf: 0, sonst: 0 };
+          for (let y = Math.max(0, Math.ceil(s.top)); y + 10 <= Math.min(s.bottom, img.height); y += 5) for (let x = 0; x + 10 <= img.width; x += 5) {
+            const d = c.getImageData(x, y, 10, 10).data; let voll = true;
+            for (let i = 0; voll && i < d.length; i += 4) voll = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 100;
+            if (voll) r[x >= q.left - 1 && x + 10 <= q.right + 1 && y >= q.top - 1 && y + 10 <= q.bottom + 1 ? 'knopf' : 'sonst'] += 1;
+          }
+          return r;
+        }, png);
+      };
+      const bild = async (was, [satz, knopf, titel], { nein = false, ende = true } = {}) => {
+        await p.waitForTimeout(260); // der Knopf ist fertig umgefärbt
+        const r = await p.evaluate(() => {
+          const s = T.el('start'), k = T.el('karte'), kn = T.el('start-knopf'), q = kn.getBoundingClientRect(), bu = T.el('buehne').getBoundingClientRect(), kr = k.getBoundingClientRect();
+          const weite = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+          const i = k.querySelector('i'), zeilen = [...k.querySelectorAll('small')].map((e) => weite(e).right);
+          return { satz: T.el('start-zeile').textContent, knopf: kn.textContent, bereit: !kn.hasAttribute('aria-disabled'), titel: k.querySelector('b').textContent, karte_da: kr.left < bu.right - 1 && kr.right > bu.left,
+            nein: T.sicht(T.el('start-nein')), ende: T.sicht(T.el('start-ende')),
+            passt: q.bottom <= innerHeight && T.el('start-ende').getBoundingClientRect().bottom <= innerHeight && bu.top >= document.querySelector('.tabs').getBoundingClientRect().bottom - 1, quer: document.documentElement.scrollWidth > innerWidth,
+            ueber: [...k.children].filter((e) => weite(e).right > kr.right - 2 || weite(e).left < kr.left).map((e) => e.textContent), stoesst: Boolean(i && Number(getComputedStyle(i).opacity)) && zeilen.some((z) => z > i.getBoundingClientRect().left),
+            im_bild: kr.left >= 0 && kr.right <= innerWidth, zu: T.verschub(T.el('tuer')) === 0, ruhe: document.getAnimations().length === 0, schild: 0.034 * bu.width, klein: Math.min(...[...k.querySelectorAll('*')].map((e) => parseFloat(getComputedStyle(e).fontSize))),
+            zeilen: Math.round(weite(T.el('start-zeile')).height / parseFloat(getComputedStyle(T.el('start-zeile')).lineHeight)), h1: document.querySelectorAll('h1').length, fremd: s.querySelectorAll('img, canvas, video, [role=dialog]').length };
+        });
+        r.dunkel = await dunkel();
+        const schlecht = []; const soll = (ok, w) => { if (!ok) schlecht.push(w); };
+        soll(r.satz === satz && r.knopf === knopf && r.bereit, 'steht da: ' + [r.satz, r.knopf, r.bereit]); soll(titel ? r.titel === titel && r.karte_da && r.im_bild : !r.karte_da, 'Karte ' + r.titel + ' ' + r.karte_da + r.im_bild);
+        soll(r.nein === nein && r.ende === ende, 'Ablehnen ' + r.nein + ', Beenden ' + r.ende); soll(r.dunkel.knopf > 20 && r.dunkel.sonst === 0, 'dunkle Flächen ' + JSON.stringify(r.dunkel));
+        soll(r.passt, 'nicht alles im Bild'); soll(!r.quer, 'rollt quer'); soll(!r.ueber.length, 'läuft über: ' + r.ueber); soll(!r.stoesst, 'Text stößt an die Marke'); soll(r.zu, 'Tor steht offen'); soll(r.ruhe, 'etwas bewegt sich noch');
+        soll(r.schild >= (breite < 360 ? 10.8 : 13), 'Schild ' + r.schild); soll(r.klein >= (breite < 360 ? 9.9 : 12), 'kleinste Schrift ' + r.klein); soll(r.zeilen <= (breite < 360 ? 2 : 1), 'Satz über ' + r.zeilen + ' Zeilen');
+        soll(!/[·–—]|HMAC|SHA|Hash|Token|Regel/.test(r.satz + r.knopf) && r.satz.length <= 46, 'Wortwahl'); soll(r.h1 === 1 && !r.fremd, 'fremdes Element');
+        pruefe('Bild ' + was, !schlecht.length, schlecht.join(', '));
+      };
+      const bereit = () => p.waitForFunction(() => !T.el('start-knopf').hasAttribute('aria-disabled'), null, { timeout: 15000 });
+      // Eine Fahrt, angehalten und zu festen Zeiten gemessen. gross: die Karte steht am Tor und wartet, bis es offen ist.
+      const fahrt = async (was, gross) => {
+        const m = await p.evaluate(async ([gross, ruhig]) => {
+          const [tuer, fahrt, knopf] = ['tuer', 'fahrt', 'start-knopf'].map(T.el), vorher = T.messe(); knopf.click();
+          if (ruhig) { await new Promise((r) => setTimeout(r, 500)); const steht = T.messe(), an = [tuer, fahrt].flatMap((e) => e.getAnimations()).length; return { vorher, steht, an, blass: knopf.getAttribute('aria-disabled') === 'true', blau: T.el('buehne').className }; }
+          const t = await T.animation(tuer), dauer = t.effect.getTiming().duration, faehrt_mit = fahrt.getAnimations().length; t.pause();
+          t.currentTime = 0; const zu = T.messe(); t.currentTime = dauer / 2; const halb = T.messe();
+          const f1 = gross ? null : fahrt.getAnimations()[0]; if (f1) f1.pause(); const felder = T.felder(); t.finish();
+          const f = f1 || await T.animation(fahrt); f.pause(); const d = f.effect.getTiming().duration, werte = [];
+          for (let i = 0; i <= 20; i++) { f.currentTime = d * i / 20 - (i === 20 ? 0.01 : 0); werte.push(T.messe()); }
+          const blass = knopf.getAttribute('aria-disabled') === 'true', blau = T.el('buehne').className, text = knopf.textContent; f.finish();
+          return { vorher, zu, halb, faehrt_mit, felder, werte, blass, blau, text };
+        }, [gross, ruhig]);
+        const w = ruhig ? [m.steht] : m.werte, vp = w[0].vorn, schlecht = []; const soll = (ok, x) => { if (!ok) schlecht.push(x); };
+        soll(m.vorher.offen === 0, 'Tor war schon offen'); soll(m.blass, 'Knopf nicht blass'); soll(m.blau === 'buehne an', 'Licht ' + m.blau);
+        soll(w.every((x) => x.offen > 0.7), 'Karte fährt gegen das Tor'); soll(w.every((x) => x.am_vorderen !== 'karte'), 'Karte liegt vor dem vorderen Pfosten'); soll(w.every((x) => x.am_hinteren === null || x.am_hinteren === 'karte'), 'Karte liegt hinter dem hinteren Pfosten');
+        // Ohne Bewegung gibt es nur das eine Bild hinter dem Tor, und die kleine Karte ist schmal: da steckt sie links noch im Pfosten
+        soll(w.some((x) => x.links < (ruhig && !gross ? vp.right : vp.left) - 2 && x.rechts > vp.right + 2 && x.am_vorderen === 'pfosten'), 'steht nie hinter dem vorderen Pfosten');
+        if (ruhig) soll(m.an === 0, 'bewegt sich trotz reduzierter Bewegung');
+        else {
+          soll(m.zu.offen === 0 && m.halb.offen > 0.05 && m.halb.offen < 0.75, 'Tor rollt nicht hoch'); soll(gross ? m.faehrt_mit === 0 : m.faehrt_mit === 1, gross ? 'Großes wartet nicht auf das offene Tor' : 'Kleines wartet');
+          soll(w.every((x, i) => !i || (x.links > w[i - 1].links && x.breite < w[i - 1].breite)), 'fährt nicht stetig nach hinten rechts'); soll(w.some((x) => x.links > vp.left && x.rechts > vp.right + 10 && x.links < x.rand), 'kommt nicht wieder heraus');
+          soll(w[w.length - 1].links >= Math.min(w[0].rand, 1e9) - 1, 'steht am Ende noch auf der Bühne'); soll(m.felder.split(',').filter((f) => !['transform', 'opacity', 'backgroundColor', 'color'].includes(f)).length === 0 && m.felder.includes('transform'), 'bewegt mehr als transform: ' + m.felder);
+          soll(m.text === (gross ? 'Geht raus' : 'Kein Klick nötig'), 'Knopf sagt ' + m.text);
+        }
+        pruefe('Fahrt ' + was, !schlecht.length, schlecht.join(', ')); await bereit();
+      };
+      // Was die Bühne zeigt, steht so in den Karten der Demo. Die Prozent rechnet der Test selbst.
+      const quelle = await p.evaluate(() => { const k = (id) => baseData.freigabe_karten.find((x) => x.id === id); return { bericht: k('monatsbericht-nov-alpenblick').diff, stufe: k('monatsbericht-nov-alpenblick').risiko.stufe, faq: k('geo-faq-bergwerk') }; });
+      const [, nach, mNach, vor, mVor] = /([\d.]+) im (\p{L}+), ([\d.]+) im (\p{L}+)/u.exec(quelle.bericht.hinzugefuegt[0]), zahl = (t) => Number(t.replace('.', '')), prozent = Math.round((zahl(nach) / zahl(vor) - 1) * 100);
+      const karte = () => p.evaluate(() => { const k = T.el('karte'), m = k.querySelector('mark'), i = k.querySelector('i'), farbe = (e) => getComputedStyle(e).backgroundColor; return { text: k.innerText.replace(/\s+/g, ' '), markiert: Boolean(m) && farbe(m) !== 'rgba(0, 0, 0, 0)' && getComputedStyle(i).opacity === '1', marke: i && i.textContent, licht: T.el('buehne').className }; });
+
+      await bild('Start', START, { ende: false });
+      const druck = await p.evaluate(() => [getComputedStyle(T.el('start-knopf')).webkitTapHighlightColor]);
+      const q = await p.locator('#start-knopf').boundingBox(); await p.mouse.move(q.x + q.width / 2, q.y + q.height / 2); await p.mouse.down(); await p.waitForTimeout(60);
+      druck.push(await p.evaluate(() => Number(getComputedStyle(T.el('start-knopf')).opacity))); await p.mouse.move(2, 2); await p.mouse.up();
+      pruefe('gedrückt sieht man am Knopf, kein graues Rechteck', druck[0] === 'rgba(0, 0, 0, 0)' && druck[1] < 0.8, JSON.stringify(druck));
+      for (const ja of [true, false]) {
+        const [ski, bericht, stopp, neu, schluss] = SCHRITTE(ja), weg = ja ? 'Ja: ' : 'Nein: ';
+        if (ja) await fahrt('Kleines von selbst', false); else { await p.click('#start-knopf'); await bereit(); }
+        if (ja) { await bild('Skiservice', ski); const k = await karte(); pruefe('Skiservice: Zeiten aus der Demo-Karte, Stufe 2', k.text.includes('Stufe 2') && k.text.includes('08 bis 19 Uhr') && quelle.faq.risiko.stufe === 2 && quelle.faq.diff.hinzugefuegt.join(' ').includes('08:00 bis 19:00'), k.text); await fahrt('Stufe 2 nach dem Ja', true); }
+        else { await p.click('#start-knopf'); await bereit(); }
+        if (ja) { await bild('Monatsbericht', bericht, { nein: true }); const k = await karte(); pruefe('Monatsbericht: Zahlen aus der Demo-Karte, noch nichts verraten', k.text.includes('Stufe 3') && quelle.stufe === 3 && k.text.includes(`${mVor} ${vor}`) && k.text.includes(`${mNach} ${nach}`) && !k.markiert && quelle.bericht.entfernt.join(' ').includes('Rekord'), JSON.stringify(k)); }
+        // Stopp: in jedem gezeichneten Bild bleibt das Tor zu und die Karte davor
+        const halt = await p.evaluate(async (sel) => { document.querySelector(sel).click(); let offen = 0, rechts = -1e9, blass = true; const t0 = performance.now(); while (performance.now() - t0 < 700) { await new Promise(requestAnimationFrame); const m = T.messe(); offen = Math.max(offen, m.offen); rechts = Math.max(rechts, m.rechts); blass = blass && T.el('start-knopf').hasAttribute('aria-disabled'); } return { offen, vor: rechts < T.messe().vorn.left, blass }; }, ja ? '#start-knopf' : '#start-nein');
+        await bereit(); await bild(weg + 'zurückschicken', stopp); const s = await karte();
+        pruefe(weg + 'Tor bleibt zu, Rekord und die Prozent sind markiert', halt.offen === 0 && halt.vor && halt.blass && s.markiert && s.marke === `+${prozent} %` && prozent === 4 && s.licht.trim() === (ja ? 'buehne an rot' : 'buehne'), JSON.stringify([halt, s, prozent]));
+        // Die Karte wechselt ihren Text erst, wenn sie ganz von der Bühne ist
+        const wechsel = await p.evaluate(async () => { const b = () => T.el('karte').querySelector('b').textContent, alt = b(); T.el('start-knopf').click(); let vorher = T.messe(); for (let i = 0; i < 400 && b() === alt; i++) { vorher = T.messe(); await new Promise(requestAnimationFrame); } return { draussen: vorher.rechts <= vorher.anfang + 1, offen: vorher.offen }; });
+        await bereit(); await bild(weg + 'neue Fassung', neu); const n = await karte();
+        pruefe(weg + 'neue Fassung mit Zahl, Prozent und Grund, der Wechsel passiert außerhalb der Bühne', n.text.includes(`${nach} Klicks`) && n.text.includes(`plus ${prozent} Prozent`) && /Grund: \S+ \S+/.test(n.text) && !/Rekord/.test(n.text) && (ruhig || wechsel.draussen) && wechsel.offen === 0 && n.licht.trim() === 'buehne', JSON.stringify([n, wechsel]));
+        if (ja) await fahrt('Stufe 3 mit Grund', true); else { await p.click('#start-knopf'); await bereit(); }
+        await bild(weg + 'Schluss', schluss); await p.click('#start-knopf'); await p.waitForTimeout(200);
+        pruefe(weg + 'der letzte Knopf führt zu den Offenen Freigaben', await p.isVisible('#view-container article.card') && !(await p.isVisible('#start')) && await p.evaluate(() => activeTab === 'offen' && scrollY === 0), '');
+        await p.click('.tab[data-tab="uebersicht"]'); await p.waitForTimeout(200);
+      }
+    },
+
+    // ---------- Fall 1, 2 und 4: stur tippen, alle 700 ms dieselbe Stelle ----------
+    async stur(p, pruefe) {
+      for (const ja of [true, false]) {
+        await p.goto(url); await p.waitForTimeout(400); const vorher = await p.evaluate(() => T.demo());
+        const [stelle, daneben] = await p.evaluate(() => ['start-knopf', 'start-nein'].map((i) => { const r = T.el(i).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }));
+        await p.evaluate(() => {
+          window.lagen = {}; window.saetze = [];
+          const sieh = () => { if (T.el('start').hidden) return; for (const s of ['#start h1', '#buehne', '#start-zeile', '#start-knopf', '.start-neben']) { const r = document.querySelector(s).getBoundingClientRect(); (window.lagen[s] = window.lagen[s] || new Set()).add([r.x, r.y, r.width, r.height].map((v) => v.toFixed(2)).join('/')); }
+            const z = T.el('start-zeile').textContent; if (window.saetze.at(-1) !== z) window.saetze.push(z); requestAnimationFrame(sieh); }; sieh();
+        });
+        const t0 = Date.now(); let n = 0, da = false;
+        while (!da && Date.now() - t0 < 45000) {
+          // Am Satz entschieden, nicht am Knopf: der Satz steht knapp eine Sekunde früher da. Sonst träfe ein Tipp genau beim Wechsel noch Freigeben.
+          const [x, y] = !ja && (await p.textContent('#start-zeile')).startsWith('Der Monatsbericht') ? daneben : stelle;
+          await p.mouse.click(x, y); n += 1; await p.waitForTimeout(Math.max(0, t0 + n * 700 - Date.now())); da = await p.evaluate(() => T.el('start').hidden);
+        }
+        const dauer = (Date.now() - t0) / 1000; await p.mouse.click(...stelle); await p.waitForTimeout(150); // einer zu viel darf nichts entscheiden
+        const r = await p.evaluate(() => ({ tab: activeTab, saetze: window.saetze, erledigt: state.erledigteIds.length, lagen: Object.fromEntries(Object.entries(window.lagen).map(([k, v]) => [k, [...v]])), demo: T.demo() }));
+        const soll = [START[0], 'Kleines läuft allein.', ...SCHRITTE(ja).map((s) => s[0])], weg = ja ? 'Hauptknopf' : 'Ablehnen';
+        pruefe(`stur ${weg}: jeder Satz genau einmal, dann Offene Freigaben`, da && r.tab === 'offen' && JSON.stringify(r.saetze) === JSON.stringify(soll) && dauer < 30, JSON.stringify([r.tab, n, dauer, r.saetze]));
+        pruefe(`stur ${weg}: keine Karte der Demo entschieden`, r.erledigt === 0 && r.demo === vorher, String(r.erledigt));
+        const wandert = Object.entries(r.lagen).filter(([, v]) => v.length !== 1);
+        pruefe(`stur ${weg}: Bühne, Zeile und Knopf in jedem Bild auf denselben Pixeln`, Object.keys(r.lagen).length === 5 && !wandert.length, JSON.stringify(wandert).slice(0, 300));
+      }
+    },
+
+    // ---------- Alle Wege hinaus führen auf den Anfang, die Demo bleibt, wie sie war ----------
+    async raus(p, pruefe) {
+      const bild = () => p.evaluate(() => T.bild()), demo = () => p.evaluate(() => T.demo()), bereit = () => p.waitForFunction(() => !T.el('start-knopf').hasAttribute('aria-disabled'), null, { timeout: 15000 });
+      // Eine eigene Entscheidung von vorher muss alles überstehen
+      await p.click('.tab[data-tab="offen"]'); await p.click('#q-geo-faq-bergwerk'); await p.waitForTimeout(1100); /* Doppelklick-Schutz */ await p.click('#approve-geo-faq-bergwerk'); await p.waitForTimeout(200); await p.click('.tab[data-tab="uebersicht"]'); await p.waitForTimeout(200);
+      const anfang = await bild(), eigen = await demo(); const gleich = async (was, ok = true) => { const [x, y] = [await bild(), await demo()]; pruefe(was, ok && x === anfang && y === eigen, x.slice(0, 200)); };
+      pruefe('eigene Entscheidung steht', eigen.includes('"erledigteIds":["geo-faq-bergwerk"]'), eigen.slice(0, 120));
+      for (const ms of [250, 1500, 2700]) { await p.click('#start-knopf'); await p.waitForTimeout(ms); await p.click('#start-ende'); await p.waitForTimeout(600); await gleich(`Beenden nach ${ms} ms`, await p.evaluate(() => document.activeElement.id === 'start-knopf')); }
+      await p.click('#start-knopf'); await bereit(); await p.click('#start-knopf'); await p.waitForTimeout(700); await p.keyboard.press('Escape'); await p.waitForTimeout(600); await gleich('Esc in der Fahrt');
+      await p.click('#start-knopf'); await p.waitForTimeout(700); await p.click('.tab[data-tab="protokoll"]'); await p.waitForTimeout(200); const dort = await p.isVisible('#view-container h1') && !(await p.isVisible('#start'));
+      await p.click('.tab[data-tab="uebersicht"]'); await p.waitForTimeout(3000); await gleich('anderer Reiter und zurück', dort);
+      await p.click('#start-knopf'); await p.waitForTimeout(700); await p.reload(); await p.waitForTimeout(400); await gleich('neu geladen');
+      // Nur mit der Tastatur: der Fokus bleibt die ganze Zeit auf dem einen Knopf
+      await p.focus('#start-knopf'); let fokus = true;
+      for (let i = 0; i < 6; i++) { await p.keyboard.press('Enter'); if (i < 5) { await bereit(); fokus = fokus && await p.evaluate(() => document.activeElement.id === 'start-knopf'); } }
+      await p.waitForTimeout(200); pruefe('nur mit Enter bis zu den Offenen Freigaben', fokus && await p.evaluate(() => activeTab === 'offen') && await demo() === eigen, String(fokus));
+      await p.click('.tab[data-tab="uebersicht"]'); await p.click('#start-knopf'); await p.waitForTimeout(500); await p.click('#reset-btn'); await p.waitForTimeout(600);
+      pruefe('Zurücksetzen mitten in der Tour', await bild() === anfang && await p.evaluate(() => state.erledigteIds.length === 0 && scrollY === 0), '');
+    },
+  };
+
+  // ---------- Fall 3: Laden. Eigene Seiten, weil Netz und Dateien verändert werden. ----------
+  const laden = async (pruefe) => {
+    const MELDUNG = 'nicht vollständig laden';
+    const seite = async (vorbereiten) => {
+      const ctx = await b.newContext(handy), p = await ctx.newPage(), fehler = []; p.setDefaultTimeout(15000); p.on('pageerror', (e) => fehler.push(e.message));
+      await p.addInitScript(HELFER);
+      await p.addInitScript(() => { window.L = { meldung: 0, frueh: 0, bilder: 0, vorDaten: 0, halb: 0, zahlen: [], schub: [] };
+        new PerformanceObserver((l) => l.getEntries().forEach((e) => L.schub.push(e.value))).observe({ type: 'layout-shift', buffered: true });
+        const da = (e) => Boolean(e) && T.sicht(e), sieh = () => { const h = document.querySelector('#start h1'); if (da(h)) { L.bilder += 1; if (!window.COCKPIT_DATA) L.vorDaten += 1; if (!da(document.getElementById('start-knopf')) || !da(document.querySelector('footer'))) L.halb += 1; }
+          if ([...document.querySelectorAll('p, div')].some((e) => !e.children.length && e.textContent.includes('nicht vollständig laden') && da(e))) L.meldung += 1; const z = document.getElementById('cnt-offen'); if (da(z) && !window.COCKPIT_DATA) L.frueh += 1; if (da(z) && L.zahlen.at(-1) !== z.textContent) L.zahlen.push(z.textContent); requestAnimationFrame(sieh); }; requestAnimationFrame(sieh); });
+      if (vorbereiten) await vorbereiten(p, ctx); return { p, ctx, fehler };
     };
-    if (!lesepause) await stillKlick('1');
-    out.karten.push({ groesse: name, schritt: 1, ...(await p.evaluate(() => { const z = document.querySelector('.tour-ziel'), x = document.querySelector('#tour .tour-text').innerText, n = peecData.zaehlung;
-      return { ist: z.classList.contains('ki-entscheiden'), hoehe: z.getBoundingClientRect().height, teile: z.querySelectorAll('li').length === 3 && [...z.querySelectorAll('li')].every((l) => l.offsetHeight > 0) && z.querySelector('p').innerText.includes(`${n.gesamt} Vorschläge gemacht. ${n.brauchen_freigabe} davon`),
-        zahlen: x.includes(`Von ${n.gesamt} Vorschlägen entscheidest du ${n.brauchen_freigabe},`) }; })) });
-    await p.click('[data-tour="weiter"]');
-    await pruefe('2'); await pause();
-    out.karten.push({ groesse: name, schritt: 2, ...(await p.evaluate(() => { const z = document.querySelector('.tour-ziel');
-      const karte = document.getElementById('card-peec-a31'), teile = [...karte.querySelectorAll('.pk-sum li')].filter((l) => l.checkVisibility());
-      return { ist: activeTab === 'offen' && (z === karte || (karte.contains(z) && z === teile[0])), hoehe: z.getBoundingClientRect().height, zahlen: true,
-        teile: teile.length === 1 && !!teile[0].querySelector('.pk-chip.ab') && /abgelehnt/.test(teile[0].innerText) && /Preis/.test(teile[0].innerText) && !karte.querySelector('.actions button:not(.tour-still)')?.offsetHeight }; })) });
-    await p.click('[data-tour="weiter"]');
-    await pruefe('3 vor Klick'); await pause();
+    const bremse = async (p, ctx) => { const c = await ctx.newCDPSession(p); await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, latency: 250, downloadThroughput: 90 * 1024, uploadThroughput: 50 * 1024 }); };
+    const fertig = (p) => p.waitForFunction(() => !document.querySelector('.tabs').classList.contains('laedt'));
     {
-      // Die Tour bittet um ein Ja: dieselbe Karte wie im Cockpit. Erst die Fakten, dann die Empfehlung, Diff mit Vorschau, Verlauf zu, kein Schalter
-      const vorher = await p.evaluate(() => { const z = document.querySelector('.tour-ziel');
-        const zeilen = [...z.querySelectorAll('.fact-row, .fact-details > .fact-summary')].filter((e) => e.offsetHeight > 0 && e.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }));
-        // Der Satz oben nennt dieselbe Zahl wie der Diff
-        const satz = z.querySelector('.card-satz'), zahl = '5.013';
-        const kernOk = !!satz && satz.checkVisibility() && satz.innerText.includes(zahl) && alleFreigabeKarten().find((k) => k.id === 'monatsbericht-nov-alpenblick').diff.hinzugefuegt[0].includes(zahl);
-        const alles = z.querySelector('.karte-alles'), allesZu = !!alles && !alles.open && alles.innerText.includes('Verlauf');
-        const hoch = (sel) => { const e = z.querySelector(sel); return !!e && e.offsetHeight > 0; };
-        const k = alleFreigabeKarten().find((k) => k.id === 'monatsbericht-nov-alpenblick'), vor = z.querySelector('.diff-vorschau');
-        return { sichtbar: zeilen.map((e) => e.querySelector('.fact-label').textContent.trim()), kern: kernOk, alles_zu: allesZu, vorschau: hoch('.diff-vorschau') && vor.innerText.includes(k.diff.entfernt[0]) && vor.innerText.includes(k.diff.hinzugefuegt[0]),
-          diff_zu: !z.querySelector('.mit-vorschau').open, verlauf_zu: !z.querySelector('.pr-timeline').closest('details').open, schalter: !!z.querySelector('.tour-mehr, .karte-mehr'),
-          wirkung: (([...z.querySelectorAll('.fact-row')].find((r) => r.querySelector('.fact-label').textContent === 'Wirkung') || {}).innerText || '').replace(/\s+/g, ' '), faktoren: k.risiko_faktoren,
-          text: document.querySelector('#tour .tour-text').innerText, gruen: k.pruefungen.filter((x) => x.bestanden).length }; });
-      let zeile = null;
-      if (!lesepause) {
-        // Ein Klick auf den Diff zeigt alle Zeilen, ein Klick auf die Prüfungen zeigt, was geprüft wurde
-        const auf = async (sel, innen) => { await p.locator(sel).click(); await p.waitForTimeout(150);
-          const ok = await p.evaluate((innen) => { const e = document.querySelector(innen); return !!e && e.closest('details').open && e.getBoundingClientRect().height > 0 && !(document.querySelector('.tour-ziel .diff-vorschau').offsetHeight > 0 && e.closest('.mit-vorschau')); }, innen);
-          await p.locator(sel).click(); await p.waitForTimeout(150); return ok; };
-        const diffAuf = await auf('.tour-ziel .mit-vorschau > .fact-summary', '.tour-ziel .mit-vorschau .fact-expand-full .diff-line:nth-child(4)');
-        const pruefAuf = await auf('.tour-ziel .fact-details:has(.gate-head-inline) > .fact-summary', '.tour-ziel .gate-expand-item');
-        zeile = diffAuf && pruefAuf;
-      }
-      // Der Leser scrollt selbst bis Freigeben: der Knopf steht dann frei im Streifen und die Tour holt die Seite nicht zurück
-      const rest = () => p.evaluate(() => Math.round(document.querySelector('.tour-klick').getBoundingClientRect().bottom - (document.getElementById('tour').getBoundingClientRect().top - 24)));
-      for (let i = 0; i < 20; i++) { const d = await rest(); if (Math.abs(d) < 2) break; await p.mouse.wheel(0, Math.max(-300, Math.min(300, d))); await p.waitForTimeout(250); }
-      const y1 = await p.evaluate(() => scrollY); await p.waitForTimeout(lesepause ? 0 : 700);
-      const knopf = await p.evaluate((y1) => { const k = document.querySelector('.tour-klick'), q = k.getBoundingClientRect(), oben = document.querySelector('.tabs').getBoundingClientRect().bottom, t = document.getElementById('tour').getBoundingClientRect();
-        const e = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
-        return { im_streifen: q.top >= oben - 0.5 && q.bottom <= t.top + 0.5, frei: !!e && (k.contains(e) || e.contains(k)), bleibt: Math.abs(scrollY - y1) < 2, feld_im_bild: t.bottom <= innerHeight && t.top >= 0 }; }, y1);
-      out.belege.push({ groesse: name, vorher, zeile, knopf });
-      if (!lesepause) { await stillKlick('3'); out.still[out.still.length - 1].auflage_weg = await p.evaluate(() => { const e = document.querySelector('.tour-ziel .tools-row'); return !e || e.offsetHeight === 0; }); }
+      const { p, ctx, fehler } = await seite(bremse); p.goto(url).catch(() => {}); await p.waitForSelector('#start-knopf'); await fertig(p); await p.waitForTimeout(400); const l = await p.evaluate(() => window.L);
+      pruefe('gebremst: die Meldung erscheint in keinem Bild', l.meldung === 0 && l.vorDaten >= 20 && !fehler.length, JSON.stringify([l, fehler]));
+      pruefe('gebremst: ab dem ersten Bild steht alles da und nichts verschiebt sich', l.bilder > 0 && l.halb === 0 && l.schub.length === 0, JSON.stringify(l));
+      pruefe('gebremst: die Zahl im Reiter erscheint erst, wenn die Daten da sind, und wechselt nie', JSON.stringify(l.zahlen) === '["13"]' && l.frueh === 0, JSON.stringify([l.zahlen, l.frueh])); await ctx.close();
     }
-    await p.fill('#note-monatsbericht-nov-alpenblick', 'Zahlen geprüft, Versand ok'); await p.click('.tour-klick');
-    await pruefe('3 nach Klick', KARTE + ' .tour-beleg');
-    const belegHash = await p.evaluate(() => ({ hash: tour.hash, gezeigt: document.querySelector('.tour-beleg').innerText }));
-    await p.click('[data-tour="weiter"]');
-    await pruefe('4 vor Versuch', KARTE + ' .tour-beleg'); await pause();
-    await p.click('[data-tour="replay"]');
-    await pruefe('4 nach Versuch', KARTE + ' .tour-abprall');
-    await p.click('[data-tour="weiter"]');
-    const ketteFertig = () => p.waitForFunction(() => { const k = document.querySelector('.tour-kette'); return k && k.dataset.fertig === '1'; }, null, { timeout: 8000 });
-    // Rechnet die Kette unabhängig von der Seite nach: gleiche Regel wie pruefe_audit_kette (prev_hash, dann entry_hash)
-    const kette = () => p.evaluate(async () => {
-      const hex = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      const kanon = (o) => JSON.stringify(Object.keys(o).sort().reduce((a, k) => { a[k] = o[k]; return a; }, {}));
-      let prev = 'GENESIS', bruch = null;
-      for (let i = 0; i < tour.kette.glieder.length; i++) {
-        const { entry_hash, ...ohne } = tour.kette.glieder[i];
-        if (ohne.prev_hash !== prev || (await hex(kanon(ohne))) !== entry_hash) { bruch = i; break; }
-        prev = entry_hash;
-      }
-      const li = [...document.querySelectorAll('.tour-glieder li')];
-      return { n: tour.kette.glieder.length, eintraege: state.neueProtokolle.length + baseData.protokoll.length, bruch, seite_bruch: tour.kette.bruch,
-        ok: li.filter((x) => x.classList.contains('ok')).length, bruch_li: li.findIndex((x) => x.classList.contains('bruch')),
-        kopf: document.querySelector('.tour-kette-kopf').innerText, text: document.querySelector('#tour .tour-text').innerText, einladung: document.querySelector('[data-kette="aendern"]').classList.contains('tour-einladung'), knopf: document.querySelector('[data-kette="aendern"]').innerText.trim(), demo: /Demo/.test(document.querySelector('.tour-kette').innerText) };
-    });
-    await ketteFertig();
-    await pruefe('5 Kette heil', '.tour-kette .tour-glieder'); await pause();
-    if (!lesepause) {
-      const heil = await kette();
-      await p.click('[data-kette="aendern"]'); await p.waitForTimeout(60); await ketteFertig();
-      await pruefe('5 Kette geändert', '.tour-kette .tour-glieder');
-      const kaputt = await kette();
-      await p.click('[data-kette="aendern"]'); await p.waitForTimeout(60); await ketteFertig(); await ruhe();
-      const wieder = await kette();
-      out.ketten.push({ beleg: belegHash, ja: await p.evaluate(() => { const e = state.neueProtokolle.find((x) => x.id === 'monatsbericht-nov-alpenblick'); return (tour.kette.glieder.find((g) => g.vorgangs_id === e.vorgangs_id) || {}).entry_hash; }), groesse: name, heil, kaputt, wieder });
+    {
+      const { p, ctx, fehler } = await seite(bremse); p.goto(url).catch(() => {}); await p.waitForSelector('#start-knopf'); await p.click('#start-knopf'); await p.waitForTimeout(150);
+      const spielt = await p.evaluate(() => !window.COCKPIT_DATA && T.el('start-zeile').textContent === 'Kleines läuft allein.'); await p.click('.tab[data-tab="offen"]'); const sofort = await p.evaluate(() => !window.COCKPIT_DATA && document.querySelector('.tab.active').dataset.tab === 'offen'); await fertig(p); await p.waitForTimeout(200);
+      pruefe('gebremst: die Tour geht vor den Daten, ein früher Tipp auf einen Reiter kommt an', spielt && sofort && await p.isVisible('#view-container article.card') && !(await p.isVisible('#start')) && !fehler.length, JSON.stringify([spielt, sofort, fehler])); await ctx.close();
     }
-    await p.click('[data-tour="schluss"]'); await ruhe();
-    if (lesepause) { out.dauer_ms = Date.now() - start; await ctx.close(); continue; }
-    out.schluss.push(await p.evaluate((name) => { const t = document.getElementById('tour'), q = t.getBoundingClientRect();
-      return { groesse: name, aktionen: t.querySelectorAll('button:not(.tour-zu), a').length, ende: t.querySelectorAll('[data-tour="ende-aktion"]').length,
-        beenden: t.querySelectorAll('.tour-zu').length, im_bild: q.top >= 0 && q.bottom <= innerHeight && q.left >= 0 && q.right <= innerWidth,
-        passt: t.scrollHeight <= t.clientHeight + 1, frage: t.innerText.includes(TOUR_FRAGE), zeilen: t.querySelectorAll('.tour-antwort li').length,
-        fachwort: /HMAC|regel-cwv|Prüffall|Hash-Glied/.test(t.innerText),
-        lauf: (() => { const l = t.querySelector('.tour-lauf'), tl = window.TESTLAUF_DATA, mt = window.MUTATIONSTEST; if (!l || !tl || !mt) return false;
-          const gruen = tl.laeufe.filter((x) => x.exit_code === 0 && x.bestanden === x.gesamt).length, x = l.innerText;
-          return x.includes('Aufgezeichneter Lauf') && !/live/i.test(x) && x.includes(`${gruen} von ${tl.laeufe.length} Testreihen grün`)
-            && x.includes(`${mt.erkannt} von ${mt.gesamt} eingebauten Fehlern`) && x.includes(tl.zeit.slice(8, 10) + '.' + tl.zeit.slice(5, 7) + '.'); })(),
-        mail: /@/.test(t.innerText), demo: /Demo/.test(t.innerText), trenner: /[·–—]/.test(t.innerText) }; }, name));
-    await p.click('[data-tour="ende-aktion"]'); await sauber('Schluss-Aktion', 'offen');
-    // Zweiter Weg: mitten in der Tour beenden, nach dem eigenen Klick
-    await p.click('.tab[data-tab="uebersicht"]'); await p.click('[data-tour-start]'); await ruhe();
-    await p.click('[data-tour="weiter"]'); await p.click('[data-tour="weiter"]'); await ruhe(); await p.fill('#note-monatsbericht-nov-alpenblick', 'Zahlen geprüft, Versand ok'); await p.click('.tour-klick'); await ruhe();
-    await p.click('[data-tour="beenden"]'); await sauber('Tour beenden', 'uebersicht');
-    // Dritter Weg: Esc im letzten Schritt, mit geänderter Kette
-    await p.click('[data-tour-start]'); await ruhe();
-    await p.click('[data-tour="weiter"]'); await p.click('[data-tour="weiter"]'); await ruhe(); await p.fill('#note-monatsbericht-nov-alpenblick', 'Zahlen geprüft, Versand ok'); await p.click('.tour-klick'); await ruhe();
-    await p.click('[data-tour="weiter"]'); await p.click('[data-tour="replay"]'); await p.click('[data-tour="weiter"]'); await ruhe(); await ketteFertig();
-    await p.click('[data-kette="aendern"]'); await p.waitForTimeout(60); await ketteFertig();
-    await p.keyboard.press('Escape'); await sauber('Esc', 'uebersicht');
-    await ctx.close();
-  }
+    for (const [art, tu] of [['404', (r) => r.fulfill({ status: 404, body: '' })], ['Abbruch', (r) => r.abort()]]) {
+      const { p, ctx } = await seite((p) => p.route('**/cockpit-data.js', tu)); await p.goto(url); await p.waitForTimeout(400); const steht = await p.isVisible(`text=${MELDUNG}`); await p.click('#start-knopf'); await p.waitForTimeout(150);
+      pruefe(`cockpit-data.js fehlt (${art}): die Meldung steht da, die Tour geht trotzdem`, steht && await p.textContent('#start-zeile') === 'Kleines läuft allein.', String(steht)); await ctx.close();
+    }
+    {
+      const { p, ctx, fehler } = await seite((p) => p.route('**/peec-cockpit-data.js', (r) => r.fulfill({ status: 404, body: '' }))); await p.goto(url); await p.waitForTimeout(400); const start = await p.isVisible(`text=${MELDUNG}`); await p.click('.tab[data-tab="ki"]'); await p.waitForTimeout(150);
+      pruefe('peec-cockpit-data.js fehlt: die Meldung steht im Reiter, dem die Daten fehlen', !start && await p.isVisible(`text=${MELDUNG}`) && !fehler.length, JSON.stringify([start, fehler])); await ctx.close();
+    }
+    {
+      const { p, ctx, fehler } = await seite(); await p.goto(url); await p.waitForTimeout(400); const l = await p.evaluate(() => window.L); pruefe('normal geladen: keine Meldung', l.meldung === 0 && l.bilder > 5 && !fehler.length, JSON.stringify([l, fehler])); await ctx.close();
+    }
+  };
+
+  const auftraege = [];
+  for (const [gruppe, tu] of Object.entries(gruppen)) for (const [name, opt] of groessen) auftraege.push([gruppe, name, async () => {
+    const ctx = await b.newContext(opt), p = await ctx.newPage(); p.setDefaultTimeout(15000); await p.addInitScript(HELFER);
+    p.on('pageerror', (e) => out.fehler.push(name + ': ' + e.message)); p.on('console', (m) => { if (m.type() === 'error') out.fehler.push(name + ' Konsole: ' + m.text()); });
+    const pruefe = (was, ok, info = '') => out.pruefungen.push({ groesse: name, was, ok: ok === true, info: ok === true ? '' : info });
+    await p.goto(url); await p.waitForTimeout(400); await tu(p, pruefe, name); await ctx.close();
+  }]);
+  auftraege.push(['laden', '390', () => laden((was, ok, info = '') => out.pruefungen.push({ groesse: '390', was, ok: ok === true, info: ok === true ? '' : info }))]);
+  const offen = auftraege.filter(([g, n]) => (!nurGruppe || g === nurGruppe) && (!nurGroesse || n === nurGroesse));
+  await Promise.all([1, 2, 3, 4].map(async () => { while (offen.length) { const [g, n, tu] = offen.shift(); try { await tu(); } catch (e) { out.pruefungen.push({ groesse: n, was: 'Durchlauf ' + g, ok: false, info: String(e).slice(0, 300) }); } } }));
   await b.close();
   console.log(JSON.stringify(out));
 })().catch((e) => { console.log(JSON.stringify({ abbruch: String(e) })); process.exit(0); });
 """
 
+ERWARTET = 5 * (21 + 6 + 9) + 8  # je Größe: Schritte und Fahrten, stur getippt, Wege hinaus. Dazu einmal das Laden.
 
-def _lauf(lesepause_ms: int = 0) -> dict:
+# Gegenprobe: (Name, Gruppe, Stelle in index.html, kaputte Fassung, Prüfung, die rot werden muss)
+KAPUTT = [
+    ("Der Satz läuft in zwei Zeilen und schiebt den Knopf", "stur", "Der Monatsbericht. Den holt keiner zurück.", "Der Monatsbericht. Den holt danach wirklich keiner mehr zurück.", "auf denselben Pixeln"),
+    ("Nach dem Zurückschicken kommt wieder die alte Karte und dieselbe Frage", "stur", 'sag("Jetzt stimmt es, und der Grund steht dabei.", "Freigeben");', 'sag("Der Monatsbericht. Den holt keiner zurück.", "Freigeben");', "jeder Satz genau einmal"),
+    ("Der letzte Knopf fängt von vorne an", "stur", """document.querySelector('[data-tab="offen"]').click();\n      }""", "zurueck();\n      }", "stur Hauptknopf: jeder Satz genau einmal"),
+    ("Ablehnen wirkt wie Freigeben", "stur", "if (weiter) weiter(false);", "if (weiter) weiter(true);", "stur Ablehnen: jeder Satz genau einmal"),
+    ("Die Tour entscheidet eine Karte der Demo", "stur", 'sag("Kleines läuft allein.", "Kein Klick nötig");', 'sag("Kleines läuft allein.", "Kein Klick nötig"); state.erledigteIds.push("geo-faq-bergwerk");', "keine Karte der Demo entschieden"),
+    ("Die Fehlermeldung steht schon beim Laden da", "laden", '<div id="view-container" hidden>', '<div id="view-container">', "gebremst: die Meldung erscheint in keinem Bild"),
+    ("Fehlende Daten bleiben still", "laden", 'else document.getElementById("view-container").hidden = false;', "", "cockpit-data.js fehlt (404)"),
+    ("Die Zahl steht da, bevor sie bekannt ist", "laden", ".tabs.laedt .tab-count { visibility: hidden; }", "#cnt-offen { min-width: 0; }", "die Zahl im Reiter erscheint erst"),
+    ("Die Startseite baut sich sichtbar auf", "laden", "body:not(:has(footer)) { visibility: hidden; }", "", "ab dem ersten Bild steht alles da"),
+    ("Das Tor bleibt zu, die Karte fährt trotzdem", "schritte", 'AUF = "translateY(', 'AUF = "translateY(0%)", X = "translateY(', "Fahrt Stufe 2"),
+    ("Die Karte fährt vor dem vorderen Pfosten vorbei", "schritte", ".fahrt { transform-origin:", ".fahrt { z-index: 1; transform-origin:", "Fahrt Kleines"),
+    ("Großes fährt los, bevor das Tor offen ist", "schritte", "if (von === TOR) await offen;", "", "Fahrt Stufe 2"),
+    ("Beim Stopp geht das Tor auf", "schritte", 'if (ja) { licht("rot");', 'if (ja) { licht("rot"); bewege(tuer, [ZU, AUF, ZU], 400);', "Ja: Tor bleibt zu"),
+    ("Falsche Prozent auf der Karte", "schritte", "<i>+4 %</i>", "<i>+40 %</i>", "Ja: Tor bleibt zu"),
+    ("Das Tor ist wieder so dunkel wie der Knopf", "schritte", '<path fill="url(#tor-bv)"', '<path fill="#0D3B6B"', "Bild Start"),
+    ("Der Knopf bleibt in der Fahrt dunkel", "schritte", "weiter = null; bereit(false);", "weiter = null;", "Fahrt Stufe 2"),
+    ("Beenden lässt das Tor offen stehen", "raus", "tuer.style.transform = fahrt.style.transform =", "fahrt.style.transform =", "Beenden nach"),
+]
+
+
+class _Leise(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):  # noqa: D401
+        pass
+
+
+class _Server(http.server.ThreadingHTTPServer):
+    def handle_error(self, *a):  # abgebrochene Verbindungen des Browsers sind kein Fehler
+        pass
+
+
+def _lauf(ordner: pathlib.Path = HIER, gruppe: str = "", groesse: str = "") -> dict:
     if not shutil.which("node"):
         raise RuntimeError("node fehlt")
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(HIER))
-
-    class Leise(handler.func):  # type: ignore[misc,name-defined]
-        def log_message(self, *a):  # noqa: D401
-            pass
-
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Leise, directory=str(HIER)))
+    server = _Server(("127.0.0.1", 0), functools.partial(_Leise, directory=str(ordner)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
-        lauf = subprocess.run(["node", "-e", SKRIPT, url, str(lesepause_ms)], capture_output=True, text=True, timeout=180)
+        lauf = subprocess.run(["node", "-e", SKRIPT, url, gruppe, groesse], capture_output=True, text=True, timeout=420)
         daten = json.loads(lauf.stdout.strip().splitlines()[-1]) if lauf.stdout.strip() else {"abbruch": lauf.stderr[-300:]}
     finally:
         server.shutdown()
+        server.server_close()
     if "abbruch" in daten:
         raise RuntimeError(daten["abbruch"])
     return daten
@@ -255,65 +324,41 @@ def _lauf(lesepause_ms: int = 0) -> dict:
 
 def pruefe_tour() -> dict:
     d = _lauf()
-    s = d["schritte"]
-    # Schritt 3 vor dem Klick zeigt die Karte komplett: ist sie höher als der Streifen, zählt ihr Anfang oben im Streifen
-    schlecht = [(x["groesse"], x["zustand"]) for x in s if not (x.get("gefunden") and (x["sichtbar"] or (x["zustand"] == "3 vor Klick" and x["hoch"] and x["anfang"])) and x["frei"] and x["ausschnitt"] and x["feld_im_bild"])]
-    klick_fehlt = [(b["groesse"], b["knopf"]) for b in d["belege"] if not all(b["knopf"].values())]
-    text_schlecht = [(x["groesse"], x["zustand"], x["saetze"]) for x in s if x.get("gefunden") and (x["saetze"] != 2 or x["fachwort"] or not x["leiste"]
-                     or x["frage"] != (x["zustand"] == "1"))]
-    kette_schlecht = []
-    for k in d["ketten"]:
-        h, c, w = k["heil"], k["kaputt"], k["wieder"]
-        mitte = h["n"] // 2
-        gut = (h["n"] == h["eintraege"] >= 5 and h["bruch"] is None and h["seite_bruch"] is None and h["ok"] == h["n"] and f"{h['n']} von {h['n']} Gliedern passen" in h["kopf"] and h["demo"]
-               and c["bruch"] == c["seite_bruch"] == c["bruch_li"] == mitte and c["ok"] == mitte and f"bricht an Glied {mitte + 1}" in c["kopf"]
-               and w["bruch"] is None and w["seite_bruch"] is None and w["ok"] == w["n"])
-        # Die Prüfsumme am Beleg in Schritt 3 ist genau das Glied, das Schritt 5 für dieses Ja rechnet
-        if not (k["ja"] and k["beleg"]["hash"] == "sha256:" + k["ja"] and k["beleg"]["hash"][:24] in k["beleg"]["gezeigt"]):
-            gut = False
-        if not gut:
-            kette_schlecht.append((k["groesse"], h, c, w, k["beleg"], k["ja"]))
-    ohne_ergebnis = [(x["groesse"], x["zustand"]) for x in s if x.get("gefunden") and x["ergebnis"] is False]
-    trenner = [(x["groesse"], x["zustand"]) for x in s if x.get("trenner")]
-    # Ein Knopf je Schritt: kein toter Knopf im Ziel, höchstens ein werbender Knopf, ruhig gestellte Knöpfe tun nichts
-    tote = [(x["groesse"], x["zustand"], x["tote"], x["werbend"]) for x in s if x.get("gefunden") and (x["tote"] or x["werbend"] != 1)]
-    still_schlecht = [x for x in d["still"] if not (x["gefunden"] and x["bleibt"] and x.get("auflage_weg", True))]
-    angeschnitten = [(x["groesse"], x["zustand"], x["angeschnitten"]) for x in s if x.get("gefunden") and x["angeschnitten"]]
-    halb = [(x["groesse"], x["zustand"], x["halb"]) for x in s if x.get("gefunden") and x["halb"]]
-    sekunden = [(x["groesse"], x["zustand"]) for x in s if x.get("sekunden")] + [x for x in d["start"] if x["knopf"] != "Kurze Tour, fünf Schritte"]
-    ticket = [(x["groesse"], x["zustand"]) for x in s if x.get("gefunden") and x["zustand"] == "3 nach Klick" and "gilt 5 Minuten" not in x["text_ganz"]]
-    einladung = [(k["groesse"],) for k in d["ketten"] if not (k["heil"]["einladung"] and k["heil"]["knopf"] == "Ein Zeichen ändern" and "Probier es: Klick auf Ein Zeichen ändern." in k["heil"]["text"] and not k["kaputt"]["einladung"])]
-    karte_schlecht = [(x["groesse"], x["schritt"], round(x["hoehe"])) for x in d["karten"] if not (x["ist"] and x["teile"] and x["zahlen"] and x["hoehe"] >= 150)]
-    belege_schlecht = []
-    for b in d["belege"]:
-        v = b["vorher"]
-        f = v["faktoren"]
-        wirkung = ("Lässt sich nicht zurücknehmen." if f["unumkehrbar"] else "Lässt sich zurücknehmen.") + " " + ("Nach außen sichtbar." if f["oeffentlich_oder_kunde"] else "Bleibt intern.")
-        # Kartenmuster 20.12.: die Zahl steht im Satz oben, Befund und Verlauf liegen unter "Alles ansehen"
-        gut = (v["sichtbar"] == ["Diff", "Wirkung", "Prüfungen", "Empfehlung"] and v["kern"] and v["alles_zu"] and v["vorschau"] and v["diff_zu"] and v["verlauf_zu"] and not v["schalter"]
-               and wirkung in v["wirkung"] and b["zeile"]
-               and f"dass {v['gruen']} Prüfungen grün sind" in v["text"])
-        if not gut:
-            belege_schlecht.append((b["groesse"], v, b["zeile"]))
-    schluss_schlecht = [x for x in d["schluss"] if not (x["aktionen"] == 1 and x["ende"] == 1 and x["beenden"] == 1 and x["im_bild"] and x["passt"] and x["demo"] and x["frage"] and x["zeilen"] == 5 and x["lauf"]
-                                                      and not x["fachwort"] and not x["mail"] and not x["trenner"])]
-    unsauber = [(x["groesse"], x["weg"]) for x in d["aufraeumen"] if not x["ok"]]
-    ok = (not halb and not tote and len(d["still"]) == 6 and not still_schlecht and not angeschnitten and not sekunden and not ticket and not einladung and len(s) == 24 and not schlecht and not klick_fehlt and not ohne_ergebnis and not trenner and not text_schlecht and len(d["ketten"]) == 3 and not kette_schlecht and len(d["karten"]) == 6 and not karte_schlecht and len(d["belege"]) == 3 and not belege_schlecht and len(d["schluss"]) == 3 and not schluss_schlecht
-          and len(d["aufraeumen"]) == 9 and not unsauber and not d["fehler"])
-    grund = (f"{len(s)} Zustände geprüft (8 je Größe, 390, 1440, 390 ohne Bewegung), nicht ganz sichtbar oder verdeckt: {schlecht}, "
-             f"Freigeben nach eigenem Scrollen nicht frei im Streifen: {klick_fehlt}, Ergebnis nicht an der Karte: {ohne_ergebnis}, Trenner im Text: {trenner}, "
-             f"nicht zwei Sätze, Fachwort, Leiste oder Frage falsch: {text_schlecht}, Kette falsch gerechnet oder gezeigt: {kette_schlecht}, Schritt 1 oder 2 nicht auf der großen Karte: {karte_schlecht}, Karte in Schritt 3 nicht nach Konzept (Zahl im Satz oben, Diff-Vorschau, Wirkung, Prüfungen, Empfehlung, Befund und Verlauf unter Alles ansehen, Diff und Prüfungen aufklappbar): {belege_schlecht}, "
-             f"toter oder zweiter werbender Knopf im Ziel: {tote}, ruhig gestellter Knopf tut doch etwas: {still_schlecht}, Textzeile unter der Rahmenkante: {angeschnitten}, Textzeile halb unter der Reiterleiste: {halb}, Sekundenzahl in Knopf oder Tour: {sekunden}, "
-             f"Ticket ohne 5 Minuten: {ticket}, Einladung in Schritt 5 fehlt: {einladung}, "
-             f"Schluss mit Fehler: {schluss_schlecht}, nicht aufgeräumt ({len(d['aufraeumen'])} Wege): {unsauber}, JS-Fehler: {d['fehler']}")
-    return {"ok": ok, "grund": grund}
+    rot = [(p["groesse"], p["was"], p["info"]) for p in d["pruefungen"] if not p["ok"]]
+    anzahl = len(d["pruefungen"])
+    ok = not rot and not d["fehler"] and anzahl == ERWARTET
+    return {"ok": ok, "grund": f"{anzahl - len(rot)} von {anzahl} Prüfungen grün, erwartet {ERWARTET} (390, 1440, 390 ohne Bewegung, 320, 844 quer), rot: {rot}, JS-Fehler: {d['fehler']}"}
+
+
+def gegenprobe() -> bool:
+    """Jede Kopie ist an einer Stelle kaputt. Bleibt die passende Prüfung grün, taugt der Test nichts."""
+    original = (HIER / "index.html").read_text(encoding="utf-8")
+
+    def eine(fall: tuple[str, str, str, str, str]) -> tuple[str, bool, str]:
+        name, gruppe, alt, neu, erwartet = fall
+        if original.count(alt) != 1:
+            return name, False, f"Stelle {original.count(alt)} mal gefunden"
+        with tempfile.TemporaryDirectory() as t:
+            ordner = pathlib.Path(t)
+            (ordner / "index.html").write_text(original.replace(alt, neu), encoding="utf-8")
+            for teil in ("data", "fonts"):
+                (ordner / teil).symlink_to(HIER / teil)
+            d = _lauf(ordner, gruppe, "390")
+        rot = [p["was"] for p in d["pruefungen"] if not p["ok"]]
+        return name, any(erwartet in w for w in rot), f"rot: {rot}"
+
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        ergebnisse = list(pool.map(eine, KAPUTT))
+    for name, gut, info in ergebnisse:
+        print(f"  {'erkannt' if gut else 'FEHLER '} {name}\n          {info[:260]}")
+    erkannt = sum(g for _, g, _ in ergebnisse)
+    print(f"Gegenprobe: {erkannt} von {len(KAPUTT)} gebrochenen Kopien erkannt")
+    return erkannt == len(KAPUTT)
 
 
 if __name__ == "__main__":
-    if "--stoppuhr" in sys.argv:
-        d = _lauf(4000)
-        print(f"Stoppuhr 390 mit 4 s Lesepause je Schritt: {d['dauer_ms'] / 1000:.1f} s")
-    else:
-        ergebnis = pruefe_tour()
-        print(ergebnis)
-        sys.exit(0 if ergebnis["ok"] else 1)
+    if "--gegenprobe" in sys.argv:
+        sys.exit(0 if gegenprobe() else 1)
+    ergebnis = pruefe_tour()
+    print(ergebnis["grund"])
+    sys.exit(0 if ergebnis["ok"] else 1)
