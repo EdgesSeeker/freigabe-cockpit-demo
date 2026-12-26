@@ -5,7 +5,8 @@ B2  „Nicht ausgeführt“ schließt der Lese-Abgleich erst nach einer Mindestw
 B3  Ein Werkzeug ohne Zielsystem endet auf „nur protokolliert“, nicht auf „ausgeführt“.
 B4  /live zeigt jeden ungeklärten Vorgang, bis er geklärt ist. Den echten Klick prüft test_browser.py.
 Dazu der Mutationstest selbst und eine halbe letzte Zeile im Protokoll.
-Die sechs eingebauten Fehler, die am öffentlichen Stand überlebten, fängt test_offene_punkte.py. Sie stehen als T01 bis T06 im Mutationstest.
+Die sechs eingebauten Fehler, die am öffentlichen Stand überlebten, stehen als T01 bis T06 im Mutationstest. T02 bis T06 fängt diese Reihe,
+T01 (Pause von 12 Stunden beim Ändern) fängt test_offene_punkte.py.
 Jede Prüfung läuft für sich: Stürzt eine ab, laufen die anderen weiter. Gibt es nur Abstürze, fehlt die Ergebniszeile,
 damit der Mutationstest das nicht für einen Fund hält.
 Läuft ohne Zusatzpakete: python test_technikpruefer.py
@@ -33,7 +34,7 @@ from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import UNKNOWN_FRIST_SEK, FreigabeGate
 
-ERWARTETE_ANZAHL = 25
+ERWARTETE_ANZAHL = 30
 MANDANT, KAMPAGNE, ANDERE = "alpenblick-hotel", "skiurlaub-tirol", "winter-spa-tirol"
 T0 = 1_800_000_000
 WARTEZEIT = getattr(gate_core, "ABGLEICH_MINDESTWARTE_SEK", 0)
@@ -92,7 +93,7 @@ def budget_vorschlag(g: FreigabeGate, vid: str, budget: int = 140, kampagne: str
 
 
 def klick(g: FreigabeGate, pid: str, **mehr: Any) -> dict:
-    return {"decision": "approve", "notiz": "Budget geprüft", "display_hash": g.anzeige_hash(pid), **mehr}
+    return {"decision": "approve", "notiz": "Budget geprüft", "display_hash": g.anzeige_hash(pid)} | mehr
 
 
 def freigabe(g: FreigabeGate, vid: str, ts: float = T0, **kw: Any) -> dict:
@@ -415,7 +416,7 @@ def b4_bleibt_stehen() -> tuple[bool, Any]:
 
 def b4_seite() -> tuple[bool, Any]:
     seite = gate_server._baue_live_html()
-    fehlt = [w for w in ("Ungeklärt (", "Kein Vorgang mit offenem Ausgang", "Im Ziel nachlesen", "Ist angekommen", "Ja, alles anhalten", "Not-Aus aufheben", "Läuft noch") if w not in seite]
+    fehlt = [w for w in ("Ungeklärt (", 'id="notaus-oeffnen"', "Im Ziel nachlesen", "Ist angekommen", "Ja, alles anhalten", "Not-Aus aufheben", "Läuft noch") if w not in seite]
     return not fehlt, f"fehlt: {fehlt}"
 
 
@@ -436,6 +437,45 @@ def m_altes_behaelt_sein_datum() -> tuple[bool, Any]:
     zeit = mutationstest.aelteste_zeit(aus)
     soll = {"A": ("erkannt", "2026-12-01T00:00Z"), "B": ("erkannt", "2026-12-26T00:00Z"), "C": ("erkannt", "2026-12-26T00:00Z")}
     return je_id == soll and zeit == "2026-12-01T00:00Z", f"{je_id} {zeit}"
+
+
+# --- Eingebaute Fehler, die am 26.12. noch niemand bemerkte (T02 bis T05) -------------------------------------------
+
+def t_aendern_nach_bewegung() -> tuple[bool, Any]:
+    """Das Ziel wurde nach dem Vorschlag von außen geändert. Auch wer den Betrag ändert, entscheidet dann über alte Zahlen."""
+    g = neues_gate()
+    pid = budget_vorschlag(g, "bewegt")
+    sicht = klick(g, pid, decision="edit", edited_args={"campaign_id": KAMPAGNE, "daily_budget_eur": 90})
+    g.simuliere_externe_aenderung(MANDANT, KAMPAGNE, 100)
+    c, r = g.entscheide_proposal(REVIEWER, pid, sicht, jetzt_ts=T0 + 1)
+    return (c, r.get("error"), budget(g)) == (409, "agent.precondition_failed", 100), f"{c} {r}"
+
+
+def t_bewegt_vor_dem_schreiben() -> tuple[bool, Any]:
+    """Das Ziel ändert sich zwischen Ticket-Prüfung und Schreiben: Es lehnt ab, die fremde Änderung bleibt stehen."""
+    g = neues_gate()
+    d, echt = freigabe(g, "dazwischen"), g._schreibe_simuliertes_ziel
+
+    def dazwischen(**k: Any) -> dict:
+        g.simuliere_externe_aenderung(MANDANT, KAMPAGNE, 100)
+        return echt(**k)
+    g.ziel_schreiben = dazwischen  # type: ignore[method-assign]
+    c, r = ausfuehren(g, d)
+    return (c, status(g, d["pid"]), budget(g)) == (409, "FAILED_DEFINITE", 100), f"{c} {r} {budget(g)}"
+
+
+def t_zu_grosse_anfrage() -> tuple[bool, Any]:
+    with server_zu(neues_gate()) as port:
+        c, r = ruf(port, "/v1/proposals", {"mandant_id": MANDANT, "unsinn": "a" * gate_server.MAX_BODY_BYTES}, AGENT)
+    return c >= 400 and "zulässige Größe" in json.dumps(r, ensure_ascii=False), f"{c} {r}"
+
+
+def t_neue_kampagne_pausiert() -> tuple[bool, Any]:
+    """Ein Budget für eine Kampagne, die es noch nicht gibt, darf sie nicht gleich einschalten."""
+    g = neues_gate()
+    c, _ = ausfuehren(g, freigabe(g, "neu", budget=50, kampagne="fruehling-neu"))
+    z = g.lese_ziel_zustand(MANDANT, "fruehling-neu")
+    return (c, z["daily_budget_eur"], z["campaign_status"]) == (200, 50, "PAUSED"), f"{c} {z}"
 
 
 # --- Eine halbe letzte Protokollzeile -------------------------------------------------------------------------------
@@ -472,6 +512,18 @@ def p_halbes_zeichen() -> tuple[bool, Any]:
         budget_vorschlag(neues_gate(ordner), f"nach{i}", 71 + i, kampagne, time.time())
     k = neues_gate(ordner).pruefe_audit_kette()
     return k["gueltig"] is True and k["luecken"] == 2, k
+
+
+def p_unlesbar_ohne_vermerk() -> tuple[bool, Any]:
+    """Eine unlesbare Zeile mitten im Protokoll, die kein Eintrag als Lücke nennt, macht die Kette ungültig."""
+    g = neues_gate()
+    for i, kampagne in enumerate((KAMPAGNE, ANDERE)):
+        budget_vorschlag(g, f"e{i}", 70 + i, kampagne)
+    heil = g.pruefe_audit_kette()["gueltig"]
+    zeilen = g.audit_pfad.read_text(encoding="utf-8").splitlines()
+    g.audit_pfad.write_text("\n".join([zeilen[0], HALB, *zeilen[1:]]) + "\n", encoding="utf-8")
+    k = g.pruefe_audit_kette()
+    return heil is True and k["gueltig"] is False and "nennt sie nicht als Lücke" in k["fehler"], k
 
 
 def p_nur_umbruch_fehlt() -> tuple[bool, Any]:
@@ -525,9 +577,14 @@ def main() -> int:
         ("B3 Ohne Zielsystem und das Speichern klemmt: trotzdem nur protokolliert, nie unklar", b3_speichern_klemmt),
         ("B3 Ein alter Eintrag ohne Ziel heißt auch nicht „ausgeführt“", b3_alte_datenbank),
         ("B4 Nach neun weiteren Entscheidungen steht der unklare Vorgang noch da, mit dem Zeitpunkt, ab dem er entscheidbar ist", b4_bleibt_stehen),
-        ("B4 Die Seite hat die Liste Ungeklärt, auch leer, und die Rückfrage vor dem Not-Aus", b4_seite),
+        ("B4 Die Seite hat die Liste Ungeklärt, den Not-Aus-Knopf und die Rückfrage vor dem Not-Aus", b4_seite),
         ("Mutationstest: Ein Absturz zählt nicht als Fund einer Prüfung", m_absturz_ist_kein_fund),
         ("Mutationstest: --nur lässt alten Ergebnissen ihr Datum", m_altes_behaelt_sein_datum),
+        ("T02 Ziel von außen geändert, der Mensch ändert den Betrag: abgelehnt, bitte neu vorschlagen", t_aendern_nach_bewegung),
+        ("T03 Ziel ändert sich kurz vor dem Schreiben: Es lehnt ab, die fremde Änderung bleibt", t_bewegt_vor_dem_schreiben),
+        ("T04 Eine zu große Anfrage wird abgewiesen, ohne sie zu lesen", t_zu_grosse_anfrage),
+        ("T05 Eine neue Kampagne startet pausiert", t_neue_kampagne_pausiert),
+        ("Protokoll: Eine unlesbare Zeile ohne Vermerk macht die Kette ungültig", p_unlesbar_ohne_vermerk),
         ("Protokoll: Eine halbe letzte Zeile macht die folgenden nicht unlesbar, und die Lücke bleibt sichtbar", p_halbe_zeile),
         ("Protokoll: Abbruch mitten in einem Umlaut, zweimal", p_halbes_zeichen),
         ("Protokoll: Fehlt nur der Zeilenumbruch, ist das keine Lücke", p_nur_umbruch_fehlt),

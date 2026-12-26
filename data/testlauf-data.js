@@ -1,6 +1,6 @@
 // Automatisch erzeugt von testlauf.py, nicht von Hand ändern
 window.TESTLAUF_DATA = {
- "zeit": "2026-12-25T22:58Z",
+ "zeit": "2026-12-26T12:25Z",
  "laeufe": [
   {"befehl": "python eval_check.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis: 49/49 Prüffälle bestanden.", "bestanden": 49, "gesamt": 49},
   {"befehl": "python demo_connector.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (HTTP-Gate + Connector): 14/14 Szenarien bestanden.", "bestanden": 14, "gesamt": 14},
@@ -22,6 +22,7 @@ window.TESTLAUF_DATA = {
   {"befehl": "python test_probelauf.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Probelauf): 48/48 Prüfungen bestanden.", "bestanden": 48, "gesamt": 48},
   {"befehl": "python test_eingaenge.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Eingänge): 44/44 Prüfungen bestanden.", "bestanden": 44, "gesamt": 44},
   {"befehl": "python test_fliesstext.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Fließtext-Prüfer): 64/64 Prüfungen bestanden.", "bestanden": 64, "gesamt": 64},
+  {"befehl": "python test_technikpruefer.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Technik-Prüfer): 25/25 Prüfungen bestanden.", "bestanden": 25, "gesamt": 25},
   {"befehl": "python test_zufall.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Zufallsfolgen): 3/3 Prüfungen bestanden.", "bestanden": 3, "gesamt": 3}
  ]
 };

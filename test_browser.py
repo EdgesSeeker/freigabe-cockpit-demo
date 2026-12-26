@@ -162,6 +162,7 @@ def pruefe_probelauf() -> None:
           await reif.locator("button").click();
           await reif.locator(".pill:text-is('Stufe 1')").waitFor({timeout: 10000});
           ergebnis.an = await reif.locator("button").innerText();
+          await seite.click("#notaus-oeffnen");
           await seite.fill("#notaus-grund", "Kurz angehalten");
           await seite.click("#notaus-btn");
           await seite.click("#notaus-ja");
@@ -169,7 +170,7 @@ def pruefe_probelauf() -> None:
           ergebnis.beiNotAus = await reif.locator(".stand").innerText();
           await seite.fill("#notaus-grund", "Geht wieder weiter");
           await seite.click("#notaus-btn");
-          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus')", {timeout: 10000});
+          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus')", {state: "attached", timeout: 10000});
         """)
         check("Probelauf: 3 von 20 hat keinen Knopf, 20 von 20 geht mit Begründung auf Stufe 1",
               r.get("zaehler") == "3 von 20" and r.get("offenKnopf") is False and r.get("an") == "Zurück auf Stufe 2", str(r))
@@ -439,6 +440,7 @@ def pruefe_umgeschaltet() -> None:
           await karte.locator("button").dblclick();
           await seite.waitForTimeout(700);
           ergebnis.stufe = await karte.locator(".pill").innerText();
+          await seite.click("#notaus-oeffnen");
           await seite.fill("#notaus-grund", "Zahlen stimmen nicht");
           await anderer("/v1/not-aus", {aktion: "ausloesen", grund: "war schneller"});
           await seite.waitForSelector("#notaus-titel:text-is('Not-Aus gilt')", {timeout: 10000});
@@ -447,8 +449,8 @@ def pruefe_umgeschaltet() -> None:
           ergebnis.notaus = await seite.locator("#notaus-titel").innerText();
           await seite.fill("#notaus-grund", "Zahlen sind geklärt");
           await seite.click("#notaus-btn");
-          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus')", {timeout: 10000}).catch(() => {});
-          ergebnis.danach = await seite.locator("#notaus-titel").innerText();
+          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus')", {state: "attached", timeout: 10000}).catch(() => {});
+          ergebnis.danach = await seite.locator("#notaus-titel").textContent();
         """ % tuple(json.dumps(x) for x in (MANDANT, AGENT_ID, TOOL)))
         check("Stufe 1 wurde nebenan ausgeschaltet: der Klick zum Stoppen schaltet sie nicht wieder ein", an == 200 and r.get("stufe") == "20 von 20", str(r))
         check("Not-Aus wurde nebenan ausgelöst: der Klick zum Auslösen hebt ihn nicht auf, mit neuem Grund geht es",
@@ -545,6 +547,11 @@ def pruefe_knoepfe() -> None:
           const banner = () => seite.locator("#banner").innerText();
           await seite.waitForSelector("[data-u=abgleich]", {timeout: 10000});
           ergebnis.karten = await seite.locator("[data-unklar-id]").count();
+          const oben = async (s) => (await seite.locator(s).first().boundingBox()).y;
+          const groesse = seite.viewportSize();
+          await seite.setViewportSize({width: 390, height: 844});
+          ergebnis.hoehen = [await oben("#unklar-kopf"), await oben("[data-proposal-id]")];
+          if (groesse) await seite.setViewportSize(groesse);
           await seite.click("[data-u=abgleich]");
           await seite.waitForSelector("[data-u=abgleich]", {state: "detached", timeout: 10000});
           ergebnis.abgleich = await banner();
@@ -556,24 +563,28 @@ def pruefe_knoepfe() -> None:
           ergebnis.textBleibt = await seite.inputValue("[data-unklar-id] textarea");
           await seite.click("[data-u=nicht_ausgefuehrt]");
           await seite.waitForSelector("[data-unklar-id]", {state: "detached", timeout: 10000});
+          ergebnis.zu = [await seite.locator("#notaus-karte").isVisible(), await seite.locator("#notaus-oeffnen").isVisible()];
+          await seite.click("#notaus-oeffnen");
           await seite.click("#notaus-btn");
           await seite.waitForSelector("#banner:has-text('Not-Aus nicht geändert')", {timeout: 10000});
-          ergebnis.leer = [await seite.locator("#unklar-anzahl").innerText(), await seite.locator("#unklar-leer").isVisible()];
+          ergebnis.leer = await seite.locator("#unklar-kopf").isVisible();
           await seite.fill("#notaus-grund", "Zahlen stimmen nicht");
           await seite.dblclick("#notaus-btn");
           await seite.waitForSelector("#notaus-ja", {timeout: 10000});
           await seite.waitForTimeout(500);
           ergebnis.gefragt = await seite.locator("#notaus-titel").innerText();
           await seite.click("#notaus-nein");
-          ergebnis.abgebrochen = [await seite.locator("#notaus-titel").innerText(), await seite.locator("#notaus-frage").isVisible()];
+          ergebnis.abgebrochen = [await seite.locator("#notaus-titel").innerText(), await seite.locator("#notaus-karte").isVisible()];
+          await seite.click("#notaus-oeffnen");
           await seite.click("#notaus-btn");
           await seite.click("#notaus-ja");
           await seite.waitForSelector("#notaus-titel:text-is('Not-Aus gilt')", {timeout: 10000});
           ergebnis.gesperrt = await seite.locator(".btn-approve").first().isDisabled();
+          ergebnis.knopfBeiNotAus = await seite.locator("#notaus-oeffnen").isVisible();
           ergebnis.notausText = await seite.locator("#notaus-text").innerText();
           await seite.fill("#notaus-grund", "Zahlen sind geklärt");
           await seite.click("#notaus-btn");
-          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus')", {timeout: 10000});
+          await seite.waitForSelector("#notaus-titel:text-is('Not-Aus')", {state: "attached", timeout: 10000});
           ergebnis.frei = !(await seite.locator(".btn-approve").first().isDisabled());
         """)
         check("Unklarer Ausgang: beide Vorgänge stehen in /live", r.get("karten") == 2, str(r))
@@ -581,7 +592,10 @@ def pruefe_knoepfe() -> None:
         check("Klären ohne Begründung geht nicht, der getippte Text übersteht das Nachladen",
               r.get("ohneGrund") == 1 and r.get("textBleibt") == "im Konto nachgesehen", str(r))
         check("Klären mit Begründung landet im Protokoll", "execute.resolved_manual" in [e["event"] for e in gate.lese_audit_log()])
-        check("Ist alles geklärt, steht unter „Ungeklärt“ eine 0 und ein Satz dazu", r.get("leer") == ["0", True], str(r))
+        check("Am Handy steht „Ungeklärt“ im ersten Bild und vor den offenen Vorschlägen",
+              len(r.get("hoehen") or []) == 2 and r["hoehen"][0] < 420 and r["hoehen"][0] < r["hoehen"][1], str(r))
+        check("Ist alles geklärt, verschwindet „Ungeklärt“ ganz", r.get("leer") is False, str(r))
+        check("Not-Aus ist oben ein Knopf, die Karte geht erst beim Tippen auf. Gilt er, steht nur die Karte da", r.get("zu") == [False, True] and r.get("knopfBeiNotAus") is False, str(r))
         check("Not-Aus fragt erst nach: Ein Doppelklick löst ihn nicht aus, Abbrechen auch nicht",
               r.get("gefragt") == "Not-Aus" and r.get("abgebrochen") == ["Not-Aus", False], str(r))
         check("Not-Aus mit Klick: Freigeben gesperrt, der Grund steht da, nach dem Aufheben geht es weiter",

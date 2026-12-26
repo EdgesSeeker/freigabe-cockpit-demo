@@ -561,6 +561,7 @@ def _baue_live_html(nonce: str = "") -> str:
     .karte-neu { animation: rein .45s ease, frischkarte 2.4s ease; }
     .karte-weg { animation: raus .35s ease forwards; }
     .alarm { border-color: var(--err); }
+    #recent-list td:first-child { padding-right: 10px; }
     .leer { text-align: center; padding: 28px 18px; }
     .leer .gross { font-size: 17px; font-weight: 600; color: var(--ink); }
     @keyframes puls { 50% { opacity: .25; } }
@@ -576,22 +577,22 @@ def _baue_live_html(nonce: str = "") -> str:
 <body>
 <main>
   <header>
-    <div>
+    <div style="flex:1 1 280px">
       <h1>Freigabe-Gate</h1>
       <div class="muted">Lokal auf 127.0.0.1. Vorschläge prüfen, begründet freigeben, einmal ausführen.</div>
     </div>
     <div class="row">
-      <span id="audit-pill" class="pill pill-idle" title="Prüfung der hash-verketteten Audit-Kette">Nicht verbunden</span>
       <button id="refresh-btn" class="btn-ghost" type="button">Aktualisieren</button>
+      <button id="notaus-oeffnen" class="btn-reject alarm" type="button" aria-controls="notaus-karte" aria-expanded="false" style="display:none">Not-Aus</button>
+      <span id="audit-pill" class="pill pill-idle" title="Prüfung der hash-verketteten Audit-Kette">Nicht verbunden</span>
     </div>
   </header>
 
-  <section class="card" id="auth-card">
-    <div class="row between">
-      <strong id="auth-titel" style="overflow-wrap:anywhere;min-width:0">Reviewer-Token</strong>
+  <section class="card" id="auth-card" style="margin-bottom:12px">
+    <div class="row between" style="flex-wrap:nowrap">
+      <span id="auth-titel" class="muted" style="overflow-wrap:anywhere;min-width:0">Reviewer-Token</span>
       <button id="logout-btn" class="btn-ghost" type="button" style="display:none">Abmelden</button>
     </div>
-    <div class="muted" id="auth-hinweis" style="margin-top:4px">Das Token liegt im sessionStorage dieses Tabs und übersteht ein Neuladen. Kein Cookie.</div>
     <form id="token-form" class="row" style="margin-top:10px">
       <div style="flex:1 1 280px"><input id="token-input" type="password" autocomplete="off" aria-label="Reviewer-Token" placeholder="Reviewer-Token eingeben" /></div>
       <button class="btn-primary" type="submit">Verbinden</button>
@@ -601,7 +602,7 @@ def _baue_live_html(nonce: str = "") -> str:
   <div id="banner" class="banner" role="status" aria-live="polite"></div>
 
   <section id="live-area" style="display:none">
-    <div id="notaus-karte" class="card">
+    <div id="notaus-karte" class="card" style="display:none">
       <div class="row between"><strong id="notaus-titel">Not-Aus</strong><span id="notaus-pill" class="pill pill-idle">Aus</span></div>
       <div class="muted" id="notaus-text" style="margin:4px 0 10px"></div>
       <form id="notaus-form" class="row">
@@ -614,8 +615,7 @@ def _baue_live_html(nonce: str = "") -> str:
         <button id="notaus-nein" class="btn-ghost" type="button">Abbrechen</button>
       </div>
     </div>
-    <h2>Ungeklärt (<span class="num" id="unklar-anzahl">0</span>)</h2>
-    <p id="unklar-leer" class="muted" style="margin:0">Kein Vorgang mit offenem Ausgang.</p>
+    <h2 id="unklar-kopf" style="display:none">Ungeklärt (<span class="num" id="unklar-anzahl">0</span>)</h2>
     <div id="unklar-list"></div>
     <h2>Offene Vorschläge (<span class="num" id="open-count">0</span>)</h2>
     <div id="proposals-list"></div>
@@ -642,6 +642,7 @@ def _baue_live_html(nonce: str = "") -> str:
     </div>
   </section>
   <footer>Freigabe-Cockpit</footer>
+  <p class="muted" id="auth-hinweis" style="margin-top:24px">Das Token liegt im sessionStorage dieses Tabs und übersteht ein Neuladen. Kein Cookie.</p>
 </main>
 
 <script nonce="__NONCE__">
@@ -659,6 +660,7 @@ def _baue_live_html(nonce: str = "") -> str:
   const bekannteEntscheidungen = new Set();
   let ersterLauf = true;
   let notAus = false, notAusLaeuft = false;
+  let notAusOffen = false;
   let ohneKlickZahl = 50, neinZahl = 50;
 
   const $ = (id) => document.getElementById(id);
@@ -890,8 +892,20 @@ def _baue_live_html(nonce: str = "") -> str:
     $("notaus-btn").disabled = offen;
   }
 
+  // Die Karte ist zu, bis jemand oben auf „Not-Aus“ tippt. Gilt der Not-Aus, ist sie immer offen.
+  function oeffneNotAus(auf) {
+    notAusOffen = auf;
+    const zeigen = notAus || auf;
+    $("notaus-karte").style.display = zeigen ? "" : "none";
+    $("notaus-oeffnen").setAttribute("aria-expanded", String(zeigen));
+    $("notaus-oeffnen").style.display = token && !notAus ? "" : "none";  // gilt er, sagt es die rote Karte
+    if (!zeigen) frageNotAus(false);
+  }
+
   function zeigeNotAus(n) {
+    if (notAus && !n.aktiv) notAusOffen = false;
     notAus = Boolean(n.aktiv);
+    oeffneNotAus(notAusOffen);
     $("notaus-karte").classList.toggle("alarm", notAus);
     $("notaus-titel").textContent = notAus ? "Not-Aus gilt" : "Not-Aus";
     $("notaus-pill").textContent = notAus ? "An" : "Aus";
@@ -909,11 +923,12 @@ def _baue_live_html(nonce: str = "") -> str:
     });
   }
 
-  // Vorgänge mit unklarem Ausgang: erst im Ziel nachlesen, nach der Frist klärt ein Mensch mit Begründung
+  // Vorgänge mit unklarem Ausgang: erst im Ziel nachlesen, nach der Frist klärt ein Mensch mit Begründung.
+  // Das Gate stellt erst beim Nachlesen auf „Mensch klärt“ um. Die Uhrzeit dafür ist auf die volle Minute aufgerundet.
   function renderUnklar(items) {
     const list = $("unklar-list");
     $("unklar-anzahl").textContent = String(items.length);
-    $("unklar-leer").style.display = items.length ? "none" : "";
+    $("unklar-kopf").style.display = items.length ? "" : "none";
     const schluessel = (u) => `${u.proposal_id}:${u.status}`;
     const soll = new Set(items.map(schluessel));
     Array.from(list.children).forEach((el) => { if (!soll.has(el.dataset.key)) el.remove(); });
@@ -926,7 +941,7 @@ def _baue_live_html(nonce: str = "") -> str:
         card.dataset.key = schluessel(u);
         card.dataset.unklarId = u.proposal_id;
         const felder = (u.karte || []).map((f) => `<dt>${esc(f.label)}</dt><dd>${esc(f.wert)}</dd>`).join("");
-        card.innerHTML = `<div class="row between"><div><strong>${esc(u.mandant_id)}</strong>${marke(u.mandant_id)} <span class="muted">${laeuftNoch ? "Es läuft noch" : "Ausgang unklar bei"}</span> <span class="mono">${esc(u.tool_name)}</span></div><span class="pill ${laeuftNoch ? "pill-warn puls" : "pill-err"}">${mensch ? "Mensch klärt" : laeuftNoch ? "Läuft noch" : "Ausgang unklar"}</span></div>
+        card.innerHTML = `<div class="row between"><div><strong>${esc(u.mandant_id)}</strong>${marke(u.mandant_id)} ${laeuftNoch ? "" : '<span class="muted">Ausgang unklar bei</span> '}<span class="mono">${esc(u.tool_name)}</span></div><span class="pill ${laeuftNoch ? "pill-warn puls" : "pill-err"}">${mensch ? "Mensch klärt" : laeuftNoch ? "Läuft noch" : "Ausgang unklar"}</span></div>
           <dl class="felder">${felder}</dl>
           <div class="muted ziel"></div>
           ${mensch ? `<label class="muted" for="klaeren-${esc(u.proposal_id)}" style="display:block;margin-top:12px">Begründung (Pflicht)</label>
@@ -941,8 +956,8 @@ def _baue_live_html(nonce: str = "") -> str:
       card.querySelector(".ziel").textContent = `Im Ziel vorher: ${wert(u.budget_vorher, u.zustand_vorher)}. Jetzt: ${wert(u.budget_jetzt, u.zustand_jetzt)}. `
         + (u.status === "ESCALATED_MANUAL" ? "Das Nachlesen blieb unklar. Sieh im Ziel nach und trag ein, was gilt."
           : u.status === "EXECUTING" ? "Der Aufruf ist unterwegs, das Ziel hat noch nicht geantwortet. Bitte nicht neu vorschlagen."
-          : (Date.now() < u.entscheidbar_ab * 1000 ? `Der Aufruf kann noch ankommen. „Nicht ausgeführt“ sagt das Nachlesen erst ab ${formatZeit(u.entscheidbar_ab)} Uhr. ` : "")
-          + `Das Gate schickt nichts noch einmal. Bleibt das Nachlesen bis ${formatZeit(u.mensch_ab)} Uhr unklar, klärst du es von Hand.`);
+          : (Date.now() < u.entscheidbar_ab * 1000 ? `Der Aufruf kann noch ankommen, deshalb gibt es bis ${formatZeit(u.entscheidbar_ab)} Uhr kein „nicht ausgeführt“. ` : "")
+          + `Das Gate schickt nichts noch einmal. Ist das Nachlesen auch um ${formatZeit(Math.ceil((u.mensch_ab + 1) / 60) * 60)} Uhr noch unklar, klärst du es von Hand.`);
     });
   }
 
@@ -1209,6 +1224,9 @@ def _baue_live_html(nonce: str = "") -> str:
     const aktiv = Boolean(token);
     $("live-area").style.display = aktiv ? "block" : "none";
     $("token-form").style.display = aktiv ? "none" : "flex";
+    $("auth-card").className = aktiv ? "" : "card";
+    if (!aktiv) notAus = notAusOffen = false;
+    oeffneNotAus(notAusOffen);
     $("logout-btn").style.display = aktiv ? "inline-block" : "none";
     $("auth-titel").textContent = aktiv ? "Verbunden als Reviewer" : "Reviewer-Token";
     if (!aktiv) {
@@ -1248,7 +1266,11 @@ def _baue_live_html(nonce: str = "") -> str:
     frageNotAus(true);
     $("notaus-ja").focus();
   });
-  $("notaus-nein").addEventListener("click", () => { frageNotAus(false); $("notaus-btn").focus(); });
+  $("notaus-nein").addEventListener("click", () => { oeffneNotAus(false); $("notaus-oeffnen").focus(); });
+  $("notaus-oeffnen").addEventListener("click", () => {
+    oeffneNotAus(!notAusOffen);
+    if (notAusOffen) $("notaus-grund").focus();
+  });
   $("notaus-ja").addEventListener("click", () => {
     if (!notAusLaeuft && !inzwischenUmgeschaltet($("notaus-grund"), notAus)) schalteNotAus(true);
   });
