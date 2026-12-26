@@ -178,7 +178,7 @@ def pruefe_stichprobe() -> None:
         check("Übersicht, Liste und Protokoll sind für ihn zu, abhaken kann er nicht, und die Absage verrät nichts",
               zu == [403] * 3 and ab == [403] * 2 and gezogener == anderer and len(g.liste_stichproben()) == 1, f"{zu} {ab}")
         sieh_nach(g, pids[3], T0 + 400)
-        nachher = {re.sub(r"\d{10}", "ZEIT", als_agent(f"/v1/proposals/{p}/status")[1]).replace(p, "ID").replace(f"http-{i}", "SEITE") for i, p in enumerate(pids)}
+        nachher = {re.sub(r"\d{10}", "ZEIT", als_agent(f"/v1/proposals/{p}/status")[1].replace(p, "ID")).replace(f"http-{i}", "SEITE") for i, p in enumerate(pids)}
         check("Auch nach „Stimmt“ sieht der Agent keinen Unterschied", len(nachher) == 1, str(nachher))
     finally:
         server.shutdown()

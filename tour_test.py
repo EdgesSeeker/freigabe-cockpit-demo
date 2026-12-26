@@ -76,12 +76,14 @@ const UEBER = { ja: ['Vierzig Mal am Tag fragt dich ein KI-Agent: Darf ich?', 'B
 UEBER.nein = [UEBER.ja[0], 'Gut aufgepasst. Und beim vierzigsten Mal?', 'Die meisten winken durch.', UEBER.ja[3], UEBER.ja[4]];
 const HAUPT = ['Freigeben', 'Weiter', 'Weiter', 'Weiter', 'Selbst ausprobieren'];
 // Von da, wo die Geschichte gerade steht, bis in die Tour. Ein Schritt nimmt 400 ms lang keinen zweiten Klick an.
-const zurTour = async (p, { doppelt = false } = {}) => {
+const zurTour = async (p, { doppelt = false, halt = false } = {}) => {
   let tor4 = 0; // wie weit das Tor offen steht, wenn Schritt 4 kommt
   for (let n = Number(await p.getAttribute('#start', 'data-schritt')); n < 6; n++) {
     await p.waitForTimeout(430); const k = n === 1 ? '#fall-ja' : '#schritt-weiter';
     if (n === 4) tor4 = await p.evaluate(() => T.tor().offen);
-    if (doppelt && n === 5) await p.dblclick(k); else await p.click(k);
+    // Klick und Anhalten in einem Zug: auf einem langsamen Rechner stünde die erste Karte sonst schon, bevor der Test anhält
+    if (halt && n === 5) await p.evaluate(async (k) => { document.querySelector(k).click(); T.spur(); for (let i = 0; i < 300 && !(window.H || []).length; i++) { T.halt(); await new Promise(requestAnimationFrame); } }, k);
+    else if (doppelt && n === 5) await p.dblclick(k); else await p.click(k);
   }
   return tor4;
 };
@@ -140,7 +142,7 @@ const HELFER = () => {
     // Schreibt jedes gezeichnete Bild mit, bis ende() gerufen wird
     spur() {
       const s = (window.S = []), sieh = () => { if (window.S !== s) return; const m = T.messe(), k = T.el('start-knopf'), z = T.el('start-zeile'), r = T.rot(), g = z.firstElementChild;
-        s.push({ ...m, t: performance.now(), opak: T.opak(), an: document.getAnimations().filter((a) => !(a instanceof CSSTransition) && a.playState === 'running').length, zeilen: T.zeilen(), schild: T.el('schild').textContent, satz: z.textContent, knopf: k.textContent, bereit: !k.hasAttribute('aria-disabled'), titel: T.titel(), rot: r.licht || r.marke, feld: z.classList.contains('feld'), grund_ganz: Boolean(g) && g.getAnimations().length === 0, felder: T.felder() });
+        s.push({ ...m, uebergang: ['tuer', 'fahrt'].some((i) => T.el(i).getAnimations().some((a) => a instanceof CSSTransition)), t: performance.now(), opak: T.opak(), an: document.getAnimations().filter((a) => !(a instanceof CSSTransition) && a.playState === 'running').length, zeilen: T.zeilen(), schild: T.el('schild').textContent, satz: z.textContent, knopf: k.textContent, bereit: !k.hasAttribute('aria-disabled'), titel: T.titel(), rot: r.licht || r.marke, feld: z.classList.contains('feld'), grund_ganz: Boolean(g) && g.getAnimations().length === 0, felder: T.felder() });
         requestAnimationFrame(sieh); }; sieh();
     },
     ende() { const s = window.S; window.S = null; return s; },
@@ -305,7 +307,7 @@ const HELFER = () => {
       await p.reload(); await p.waitForTimeout(100); for (let n = 1; n < 5; n++) { await p.waitForTimeout(430); await p.click(n === 1 ? '#fall-ja' : '#schritt-weiter'); } await p.waitForTimeout(430);
       const bis = await p.evaluate(async () => { const t0 = performance.now(); T.el('schritt-weiter').click(); while (T.el('start-knopf').hasAttribute('aria-disabled') && performance.now() - t0 < 5000) await new Promise(requestAnimationFrame); return performance.now() - t0; });
       pruefe('nach „Selbst ausprobieren“ ist der erste Knopf in unter 1,5 Sekunden da, aber nicht sofort', bis < 1500 && bis > 600, String(bis));
-      await p.reload(); await p.waitForTimeout(100); await zurTour(p); await p.evaluate(() => { T.spur(); T.halt(); });
+      await p.reload(); await p.waitForTimeout(100); await zurTour(p, { halt: true });
       const passt = await p.evaluate((texte) => texte.filter((t) => !T.schild(t)), [...new Set([...SCHILDER, FEHLER[0], 'Freigabe'])]);
       pruefe('Schild passt mit jedem Text auf den Balken', !passt.length, 'passt nicht: ' + passt);
       await blassTippen('bevor die erste Karte steht'); await p.evaluate(() => T.weiter());
@@ -348,8 +350,8 @@ const HELFER = () => {
       await bild('Grund steht da', BEGRUENDET);
       pruefe('der Grund steht wie in einem Feld', await p.evaluate(() => { const c = getComputedStyle(T.el('start-zeile'), '::before'); return T.el('start-zeile').classList.contains('feld') && parseFloat(c.borderTopWidth) >= 1; }), '');
       await p.evaluate(() => T.spur()); await fahrt('Budget');
-      // Zum Schluss Stufe 1. Ab hier klickt niemand mehr, jedes Bild wird mitgeschrieben.
-      await p.waitForFunction(() => T.el('schild').textContent === 'Läuft allein' && !T.el('tuer').getAnimations().length && T.el('start-zeile').getAnimations().length); await blassTippen('bevor die kleinen Karten kommen'); await p.evaluate(() => T.weiter());
+      // Zum Schluss Stufe 1. Ab hier klickt niemand mehr, jedes Bild wird mitgeschrieben. Gewartet wird auf die Pause selbst, ein CSS-Übergang an der Zeile zählt nicht.
+      await p.waitForFunction(() => T.el('schild').textContent === 'Läuft allein' && !T.el('tuer').getAnimations().length && T.el('start-zeile').getAnimations().some((a) => !(a instanceof CSSTransition))); await blassTippen('bevor die kleinen Karten kommen'); await p.evaluate(() => T.weiter());
       const fertig = await bereit(SCHLUSS[2]).then(() => true, () => false); await p.waitForTimeout(300);
       const klein = await p.evaluate(() => T.ende()); alles.push(...klein);
       const lauf = klein.filter((x) => x.schild === 'Läuft allein'), namen = [...new Set(lauf.map((x) => x.titel).filter((x) => x && x !== GRUNDLOS[3]))];
@@ -357,7 +359,7 @@ const HELFER = () => {
       const stetig = ruhig || KLEINES.every((n) => { const w = lauf.filter((x) => x.titel === n); return w.length > 10 && w.every((x, i) => !i || x.links >= w[i - 1].links - 0.01); });
       const felder = [...new Set(lauf.flatMap((x) => x.felder.split(',')))].filter(Boolean), faehrt = lauf.filter((x) => KLEINES.includes(x.titel));
       const mitKnopf = luecken(klein).concat(faehrt.filter((x) => x.bereit || x.opak > 0));
-      const erstTor = !ruhig || faehrt.every((x) => x.offen > 0.9); // ohne Bewegung steht erst das offene Tor da, dann die Karte
+      const erstTor = !ruhig || (faehrt.every((x) => x.offen > 0.9) && !klein.some((x) => x.uebergang)); // ohne Bewegung steht erst das offene Tor da, dann die Karte. Ein Übergang am Tor hinge ein Bild nach
       pruefe('ohne jeden Klick fahren die drei kleinen Karten durch, ohne Knopf', fertig && JSON.stringify(namen) === JSON.stringify(KLEINES) && durch.length === 3 && stetig && erstTor && faehrt.every((x) => x.am_vorderen !== 'karte' && (x.am_vorderen !== 'pfosten' || x.offen > 0.9)) && !mitKnopf.length && felder.every((f) => ['transform', 'opacity', 'backgroundColor', 'color'].includes(f)), JSON.stringify([fertig, namen, durch, stetig, erstTor, felder, mitKnopf.length, faehrt.filter((x) => x.am_vorderen === 'karte' || (x.am_vorderen === 'pfosten' && x.offen <= 0.9)).slice(0, 2).map((x) => [x.satz, x.titel, x.bereit, x.am_vorderen, x.offen, x.links, x.rechts])]));
       pruefe('solange die kleinen Karten fahren, steht da, warum sie das dürfen', faehrt.length > 30 && faehrt.every((x) => x.satz === KLEIN_SATZ), JSON.stringify([faehrt.length, [...new Set(faehrt.map((x) => x.satz))]]));
       if (name === '390') { // so lange ist jede kleine Karte ganz zu sehen, links vom vorderen Pfosten
@@ -587,8 +589,8 @@ const HELFER = () => {
   };
 
   // ---------- Lage: der Hauptknopf in jedem Schritt an derselben Stelle, der Fuß unter dem ersten Bildschirm ----------
-  const lage = (pruefe) => Promise.all([[390, 664], [375, 667], [360, 740], [430, 932], [1440, 900], [1280, 720], [1024, 768], [900, 700], [1366, 625], [320, 568], [844, 390]].map(async ([width, height]) => {
-    const kurz = height < 600, rechner = width >= 900 && !kurz, ctx = await b.newContext({ viewport: { width, height }, isMobile: width < 900, hasTouch: width < 900 }), p = await ctx.newPage(); p.setDefaultTimeout(20000); await p.addInitScript(HELFER);
+  const lage = (pruefe) => Promise.all([[390, 664], [375, 667], [360, 740], [430, 932], [1440, 900], [1280, 720], [1024, 768], [900, 700], [1366, 625], [768, 1024], [320, 568], [844, 390]].map(async ([width, height]) => {
+    const kurz = height < 600, rechner = width >= 900 && !kurz, tablet = width > 640 && width < 900 && height >= 860, ctx = await b.newContext({ viewport: { width, height }, isMobile: width < 900, hasTouch: width < 900 }), p = await ctx.newPage(); p.setDefaultTimeout(20000); await p.addInitScript(HELFER);
     const schlecht = [], oben = new Set();
     for (const wahl of ['ja', 'nein']) {
       await p.goto(url); await p.waitForTimeout(300);
@@ -606,7 +608,7 @@ const HELFER = () => {
             zu_tief: t.filter((e) => q(e).bottom > k.top - 8 && q(e).left < k.right && q(e).right > k.left).map((e) => e.textContent.slice(0, 30)), zu_breit: t.filter((e) => q(e).right > innerWidth - 8).map((e) => e.textContent.slice(0, 30)) };
         });
         oben.add(r.oben); const soll = (ok, w) => { if (!ok) schlecht.push(wahl + n + ' ' + w); };
-        soll(kurz || (rechner ? r.unten <= height - 16 : r.unten === height - 16), 'Knopf bei ' + r.unten);
+        soll(kurz || (rechner || tablet ? r.unten <= height - 16 : r.unten === height - 16), 'Knopf bei ' + r.unten);
         // Am Rechner: links Text und Knopf, rechts das Bild, beides mittig, größer als am Handy
         const w = r.rechner; if (rechner) soll(w.titel >= 36 && w.titel <= 40 && w.text === 18 && w.mitte === 0 && w.breit >= 850 && w.daneben && Math.abs(w.hoehe) <= 8 && w.rechts === 0, 'nicht zweispaltig und mittig ' + JSON.stringify(w)); soll(r.fuss >= 0, 'Fuß im ersten Bildschirm ' + r.fuss); soll(!r.zu_tief.length && !r.zu_breit.length && !r.quer, 'abgeschnitten ' + r.zu_tief + ' ' + r.zu_breit); soll(Math.abs(r.bild) <= 2, 'Punktbild endet ' + r.bild + ' vor der Kante');
       }
@@ -630,7 +632,7 @@ const HELFER = () => {
 })().catch((e) => { console.log(JSON.stringify({ abbruch: String(e) })); process.exit(0); });
 """
 
-ERWARTET = 5 * (29 + 8 + 12 + 12 + 20) + 1 + 9 + 11  # je Größe: Schritte, stur getippt, neu starten, andere Wege, die Geschichte. Dazu bei 390 die Lesezeit, einmal das Laden und die Lage auf elf Bildschirmen.
+ERWARTET = 5 * (29 + 8 + 12 + 12 + 20) + 1 + 9 + 12  # je Größe: Schritte, stur getippt, neu starten, andere Wege, die Geschichte. Dazu bei 390 die Lesezeit, einmal das Laden und die Lage auf zwölf Bildschirmen.
 
 # Gegenprobe: (Name, Gruppe, Stelle in index.html, kaputte Fassung, Prüfung, die rot werden muss)
 KAPUTT = [
@@ -645,7 +647,8 @@ KAPUTT = [
     ('Ohne Bewegung gibt ein Doppelklick gleich etwas frei', 'schritte', 'kommt(ZEITEN), warte(950)]', 'kommt(ZEITEN)]', 'in unter 1,5 Sekunden'),
     ("Ein Klick auf den inaktiven Knopf startet einen zweiten Ablauf", "schritte", "knopf.onclick = () => { if (weiter) weiter(); };", "knopf.onclick = () => { if (weiter) weiter(); else spiele(); };", "inaktiven Knopf"),
     ('Die kleinen Karten warten auf einen Klick', 'schritte', 'await warte(900);\n        if (ruhig', 'await warte(900); await klick("Weiter");\n        if (ruhig', 'ohne jeden Klick fahren die drei kleinen Karten'),
-    ('Ohne Bewegung steht die kleine Karte einen Moment vor dem geschlossenen Tor', 'schritte', 'if (ruhig.matches) await oeffne(); else oeffne();', 'oeffne();', 'fahren die drei kleinen Karten durch'),
+    ('Ohne Bewegung steht die kleine Karte einen Moment vor dem geschlossenen Tor', 'schritte', 'if (ruhig.matches) await oeffne(); else oeffne();', 'if (ruhig.matches) warte(300).then(oeffne); else oeffne();', 'fahren die drei kleinen Karten durch'),
+    ('Ohne Bewegung hängt das Tor ein Bild hinter der Karte', 'schritte', '.tuer, .fahrt { transition: none !important; }', '', 'fahren die drei kleinen Karten durch'),
     ("Eine kleine Karte fehlt", "schritte", '"Defekter Link", "Tippfehler", "Alter Bildtext"', '"Defekter Link", "Tippfehler"', "die drei kleinen Karten"),
     ('Die Bühne fährt ohne Klick weiter', 'schritte', 'await klick("Freigeben");', 'await Promise.race([klick("Freigeben"), warte(3000)]);', 'bleibt die Bühne bei Freigeben'),
     ('Zurücksetzen lässt den alten Ablauf weiterlaufen', 'raus', 'lauf++; weiter = null;', 'weiter = null;', 'nichts fährt von selbst'),

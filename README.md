@@ -6,9 +6,9 @@
 
 KI-Agenten liefern schneller, als ein Mensch prüfen kann. Wer alles freigibt, stempelt am Ende nur noch. Mein Gate sortiert deshalb vor: Interne Routine läuft nach einem Probelauf allein, alles mit Außenwirkung wartet auf ein Ja, und ohne Ja führt der Agent nichts aus.
 
-Ein Beispiel aus der Demo. Der Agent will das Tagesbudget einer Werbekampagne von 80 auf 140 Euro erhöhen. Das Gate hält den Vorschlag an. Ich sehe die Karte, schreibe einen Grund und gebe frei. Erst dann wird die Änderung einmal ausgeführt.
+Ein Beispiel aus der Demo. Der Agent will ein Werbebudget von 120 auf 140 Euro am Tag erhöhen. Das Gate liest selbst nach, eingestellt sind 80 Euro, nicht 120. Der Vorschlag geht zurück an den Agenten, bevor ich ihn sehe. Mit den richtigen Zahlen kommt er wieder. Ich sehe die Karte, schreibe einen Grund und gebe frei. Erst dann wird die Änderung einmal ausgeführt.
 
-Was so ein Fehler ohne Gate kostet, als Rechenbeispiel: Ein Agent stellt das Budget aus Versehen auf 140 statt 80 Euro. Das sind 60 Euro zu viel am Tag. Fällt es erst beim Wochenbericht auf, nach sieben Tagen, sind das 420 Euro. Beide Zahlen sind Annahmen, gemessen habe ich das nicht. Mit dem Gate kostet es mich einen Klick, wenn ich beim Lesen aufpasse.
+Was so ein Fehler ohne Gate kostet, als Rechenbeispiel: Ich lese 20 Euro mehr am Tag, in Wahrheit sind es 60. Fällt das erst beim Wochenbericht auf, nach sieben Tagen, sind das 420 Euro. Beide Zahlen sind Annahmen, gemessen habe ich das nicht. Das Gate schickt so einen Vorschlag nur zurück, wenn der Agent den alten Wert in fester Form mitschickt. Sonst kommt die Karte zu mir. Sie zeigt den echten alten Wert aus dem Zielsystem, aber aufpassen muss ich dann selbst.
 
 ![Der Ablauf in fünf Schritten: Der Agent schlägt vor, das Gate stuft ein, ich gebe frei, Google Ads wird einmal aufgerufen, erledigt](docs/ablauf-kurz.png)
 

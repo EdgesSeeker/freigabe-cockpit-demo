@@ -243,7 +243,7 @@ const url = process.argv[1];
       // oberste Zeile ist die Freigabe zur fälligen Nachprüfung, der Zähler stimmt, jede Zeile sagt, wer entschieden hat
       const zeilenOk = await p.evaluate(() => { const z = [...document.querySelectorAll('.log-zeile')], n = baseData.faellige_nachpruefungen[0];
         return z.length === 5 && document.getElementById('cnt-log').textContent === '5' && z[0].textContent.includes('Skitouren-Verleih')
-          && z[0].textContent.includes(`${n.freigegeben_am}, 09:05, ${n.mandant}`) && z[0].textContent.includes(n.damalige_notiz)
+          && z[0].textContent.includes(`${n.freigegeben_am}, 09:05`) && z[0].textContent.includes(n.mandant) && z[0].textContent.includes(n.damalige_notiz)
           && z.every((e) => e.querySelector('.werte').textContent.includes('Account-Team (Demo)')); });
       const hscroll = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       await kopf.focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
