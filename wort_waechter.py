@@ -36,6 +36,7 @@ ERLAUBT: list[tuple[str, str]] = [
     ("kein echter Lauf", "Prüfungszeile: Demo-Werte, kein echter Lauf"),
     ("Die echte Antwort liefert", "Gate-Prüfstand: hier nachgebaut, echt nur lokal"),
     ("löst er den echten Engpass", "Wortbedeutung, kein Datenanspruch"),
+    ("Beim Ausprobieren passiert nichts Echtes", "Startseite: sagt vor dem Knopf, dass die Demo nichts ausführt"),
     # gemessen: echte Messung (Peec, Browser-Klickzeit) oder Methode
     ("Klicks\"} gemessen", "Stempel-Alarm misst echt im Browser"),
     ("${gemessen}", "Variable, kein Text"),
@@ -69,7 +70,9 @@ ERLAUBT: list[tuple[str, str]] = [
     # /live und die Ausgabe im Terminal
     ("Liste fasst jede volle Warteschlange", "Kommentar zur Obergrenze der Liste"),
     ("Für echten Betrieb alle fünf Variablen setzen", "Starthinweis im Terminal"),
-    # heute: Klassen und Bezeichner im Markup
+    ("sind es wirklich, jeden Tag", "Startseite: Tagesbudget, 140 statt 80 Euro fallen an jedem Tag an"),
+    # heute
+    ("Heute, bei derselben App:", "Startseite: 46 und 9 aus dem Peec-Lauf zu Loadcast, data/peec-cockpit-data.js zaehlung"),
 ]
 
 

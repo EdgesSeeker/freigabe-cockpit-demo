@@ -45,6 +45,7 @@ Diese drei Zahlen stehen im Reiter „Bauweg und Architektur“. Quelle ist Anth
 |---|---|
 | 97 Prozent | „users approve 97% of permission prompts in Claude Code“ |
 | 143 von 1.053 | „The testers caught the dangerous command just 13.6% of the time (143 of 1,053)“ |
+| eingeschobener Befehl | „Partway through each session, a single permission prompt was swapped for a clearly dangerous command“. Welcher Befehl es war, sagt der Artikel nicht. Ausgeführt wurde er nie: „approving the prompt never resulted in anything dangerous being run“ (nachgelesen 26.12.) |
 | 17 auf 5 Prozent | „they blocked about 17% of dangerous commands early in a session, dropping to about 5% after 50 or more prior prompts“ |
 
 Grenzen: Anthropic ist der Hersteller. Die bezahlten Tester arbeiteten in einer Testumgebung und wussten nicht, welches Verhalten gemessen wird. Die 97 Prozent sind normale Nutzung und gehören nicht zum Versuch. Im selben Versuch hielt ein automatischer Prüfer 937 von 1.053 Befehlen auf. Auch das spricht dafür, dass feste Regeln vor dem Menschen prüfen.

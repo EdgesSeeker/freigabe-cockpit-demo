@@ -526,37 +526,51 @@ Diese Runde ersetzt die Beschreibung der Berichte in der Runde davor. Regeln, Sc
 - Bauweg: Alltagswort zuerst, Fachwort in der Antwort. Testreihen, Belege und Werkzeuge stehen zugeklappt am Ende.
 - Die lokale Live-Ansicht (`gate_server.py`) markiert die erfundenen Mandanten mit Demo.
 
-## Runde 25.12.: Die Startseite ist die Tour
+## Runde 26.12.: Die Startseite erzählt eine Geschichte, dann kommt die Tour
 
-Nachtrag am Abend: Das Warum steht als Satz direkt unter der Überschrift, vor dem Startknopf: KI-Agenten machen Fehler, wer alles prüft, winkt irgendwann durch, darum kommt nur Wichtiges zu dir. Ein Block mit drei Zeilen unter der Bühne ist wieder weg, denn der letzte Knopf der Tour führt in die offenen Freigaben, und wer ihn tippt, liest darunter nichts mehr. Unter der Bühne bleibt klein die Quelle (143 von 1.053 Testern, Wortlaut in docs/RECHERCHE.md). Die Zeile, die durch die Tour führt, hat dieselbe Größe wie der Satz oben (`--s-satz`, 18 Pixel). Die ausführlichen Studienzahlen stehen im Reiter Bauweg und Architektur.
+Wer die Startseite zum ersten Mal sah, verstand das Problem nicht. Jetzt erlebt er es: Er tippt selbst Freigeben oder Ablehnen und erfährt erst danach, was nicht stimmte. Es ist immer nur ein Schritt da (`data-bei` in `#start`), alles zu Lesende steht über dem Knopf, der weiterführt.
 
-Diese Runde ersetzt die Beschreibungen der Tour und der Startseite in den Runden davor. Regeln, Daten und Schranken sind unverändert.
+| Schritt | Überschrift | Was da steht | Knopf |
+|---|---|---|---|
+| 1 Fall | Vierzig Mal am Tag fragt dich ein KI-Agent: Darf ich? | Karte: Werbebudget erhöhen, von 120 € auf 140 € am Tag | Ablehnen, Freigeben |
+| 2 Auflösung | Bisher waren es aber nur 80 €. Wer ablehnt: Gut aufgepasst. Und beim vierzigsten Mal? | +20 € schreibt der Agent, +60 € sind es wirklich, 1.800 Euro im Monat (60 mal 30) | Weiter |
+| 3 Problem | Damit bist du nicht allein. Wer ablehnt: Die meisten winken durch. | 1.053 Punkte, 143 dunkel, Link zum Test von Anthropic | Weiter |
+| 4 Idee | Also schaut mein Freigabe-Cockpit nach, bevor es dich fragt. | derselbe Fall am Tor, „Fehler gefunden“, „Zurück an den Agenten, nicht zu dir.“, was im Cockpit landet und wann es fragt | Weiter |
+| 5 Beweis | Ich habe selbst schon durchgewunken. | eigener Fall an der Bezahlseite, 46 Vorschläge werden 9 Fragen, der Rest: 23 macht der Betreiber selbst, 10 sind Entwürfe, die intern bleiben, 4 waren schon erledigt (`zaehlung` in den Peec-Daten) | Selbst ausprobieren, startet die Tour |
 
-- Botschaft: Der Agent schlägt vor. Du gibst frei. Kleines ohne Klick, Kundensichtbares mit einem Klick, Geld mit Grund und Klick.
-- Die Startseite ist eine Bühne mit einem Tor, darunter eine Zeile. Der Startknopf ist ein Kreis auf dem geschlossenen Tor (`start-los`), tippen kann man auf die ganze Bühne. Er startet nur die Tour und gibt nichts frei, danach ist er weg. Er wartet nicht auf die Daten. Die Tour läuft in genau diesem Bild, es öffnet sich kein zweites.
-- Das Schild auf dem Balken sagt, wie es steht, die Zeile warum, der Knopf unter der Zeile, was du tust. Den Knopf gibt es nur, wenn du gebraucht wirst. Sonst ist er weg und der Platz schließt sich, der Fuß rückt weich nach. Bühne, Zeile und Knopf liegen in jedem Schritt auf denselben Pixeln. Jeder Knopf tut, was draufsteht.
+- Derselbe Fall lief am 26.12. einmal gegen das laufende Gate (`gate_server.py`, HTTP): Agent sagt 120, eingestellt 80, neu 140 ergibt 409 `behauptung_widerlegt` und keine Karte. Sagt er 80, kommt die Karte, ohne Grund 400 `note_required`, mit Grund frei. `test_peec.py` liest die Zahlen aus der Seite und fragt das Gate bei jedem Lauf.
+- Weggefallen auf der Startseite: der Satz „KI-Agenten machen Fehler ...“ (die Schritte 1 bis 4 erzählen ihn), die Quelle unter der Bühne (steht in Schritt 3), der Startkreis auf dem Tor, das Schild „Tour starten“ und „So läuft das, in einer halben Minute.“ (die Tour startet mit „Selbst ausprobieren“). Der letzte Knopf der Tour hieß auch „Selbst ausprobieren“, er heißt jetzt „Zu den offenen Freigaben“.
+- Der Hauptknopf sitzt in allen fünf Schritten und in der Tour auf derselben Höhe, am Handy 16 px über dem unteren Rand des ersten Bildschirms. Der Inhalt verteilt sich darüber, der Fuß beginnt erst darunter. Vorher sprang der Knopf zwischen den Schritten um bis zu 274 px, und der Fuß („Werbebudget und Tour sind erfunden“) verriet die Auflösung schon unter Schritt 1. Auf sehr kurzen Schirmen (320 mal 568, 844 quer) rutscht der Knopf nach unten, abgeschnitten ist nichts.
+- Rechner ab 900 px Breite (und 481 px Höhe): links Überschrift, Text und Knopf, rechts das Bild (Karte, Zahlen, Punkte, Tor, 46 zu 9). Alles sitzt in einem Rahmen von 500 px Höhe, mittig auf der Seite. Weil die Höhe fest ist, steht der Knopf in Geschichte und Tour an derselben Stelle. Die Größen sind dieselben Tokens, in `#start` höher gesetzt: Überschrift 36 bis 38 px, Text 18 px. In Schritt 2 ist +60 € die größte Zahl. Die Tour nutzt dieselbe Aufteilung, an der Szene ist nichts geändert, sie rechnet in Hundertsteln ihrer Breite. Texte und Teile sind dieselben wie am Handy.
+- Der Rest aus Schritt 5 steht mit Zahlen da, weil „lief allein“ nach ungeprüft klang. Geprüft an den Daten: alle 23 sind `handoff` und offen, alle 10 sind `cms.save_draft`, alle 4 meldet Peec als erledigt oder angenommen.
+- Ein Schritt nimmt 400 ms lang keinen zweiten Klick an, darum überspringt ein Doppeltipp nichts. „Zurück“ geht einen Schritt zurück, „Demo zurücksetzen“ auf Schritt 1. Ein anderer Reiter bricht die Tour ab, danach steht Schritt 5 da. Der Fokus liegt nach jedem Schritt auf der neuen Überschrift.
+
+## Runde 25.12.: Die Tour
+
+Diese Runde ersetzt die Beschreibungen der Tour in den Runden davor. Regeln, Daten und Schranken sind unverändert. Der Weg in die Tour steht seit 26.12. oben.
+
+- Botschaft: Der Agent schlägt vor. Du gibst frei. Kundensichtbares mit einem Klick, Geld mit Grund und Klick, Kleines ohne Klick.
+- Seit 26.12. fängt sie mit dem Klick an und hört mit den Kleinigkeiten auf. Vorher sah man nach „Selbst ausprobieren“ zwölf Sekunden zu. Der abgewiesene Fehler steht nur noch in Schritt 4 der Geschichte.
+- Die Tour ist eine Bühne mit einem Tor, darunter eine Zeile. Sie wartet nicht auf die Daten und läuft in genau diesem Bild, es öffnet sich kein zweites.
+- Das Schild auf dem Balken sagt, wie es steht, die Zeile warum, der Knopf unter der Zeile, was du tust. Den Knopf gibt es nur, wenn du gebraucht wirst. Sein Platz unten bleibt frei, damit nichts springt. Bühne, Zeile und Knopf liegen in jedem Schritt auf denselben Pixeln. Jeder Knopf tut, was draufsteht.
 
 | Schild | Zeile | Knopf | Was das Tor tut |
 |---|---|---|---|
-| Tour starten | So läuft das, in einer halben Minute. | der Kreis auf dem Tor | zu, keine Karte |
-| Läuft allein | Kleinigkeiten macht der KI-Agent allein. | keiner | geht auf, „Defekter Link“, „Tippfehler“, „Alter Bildtext“ fahren durch |
-| Läuft allein | Drei erledigt, ohne dich. | keiner | schließt |
-| Wartet auf dich | Das sehen Kunden. Also fragt er dich. | Freigeben | schließt, „Öffnungszeiten“ wartet davor, nach dem Klick auf und durch, Schild „Freigegeben“ |
-| Wird geprüft | Der Agent will mehr Geld für Werbung. | keiner | bleibt zu |
-| Fehler gefunden | Er sagt 40 Euro. Im Konto stehen 80. | keiner | bleibt zu, Schild, Licht und „bisher 40 €“ sind rot |
-| Wird geprüft | Zurück an den Agenten. | keiner | bleibt zu, die Karte fährt zurück |
-| Wird geprüft | Der Agent hat nachgebessert. | keiner | bleibt zu, die Karte kommt mit „bisher 80 €“ wieder |
+| Wartet auf dich | Das sehen Kunden. Also fragt er dich. | Freigeben | ist zu, „Öffnungszeiten“ wartet davor, nach dem Klick auf und durch, Schild „Freigegeben“ |
+| Wird geprüft | Der Agent hat nachgebessert. | keiner | bleibt zu, das Budget kommt mit „bisher 80 €, stimmt“ |
 | Wartet auf dich | Geld geht nur mit einem Grund raus. | Grund eintragen | bleibt zu |
 | Wartet auf dich | „Budget war oft schon um 15 Uhr leer.“ wird in ein Feld geschrieben | Mit Begründung freigeben | nach dem Klick auf und durch |
-| Freigabe | Ohne dein Ja geht nichts Wichtiges raus. | Selbst ausprobieren | führt zu den Offenen Freigaben |
+| Läuft allein | Von dir erlaubt, nach 20 Mal ohne Fehler. | keiner | geht auf, „Defekter Link“, „Tippfehler“, „Alter Bildtext“ fahren durch |
+| Läuft allein | Drei erledigt, ohne dich. | Zu den offenen Freigaben | schließt, der Knopf führt zu den Offenen Freigaben |
 
-- Der Knopf, den es gerade nicht gibt, ist durchsichtig und nimmt nichts an (`aria-disabled`, der Fokus bleibt). Ein Reiterwechsel und „Demo zurücksetzen“ führen auf den Anfang mit dem Startknopf. Escape hat keine Wirkung.
-- Tempo: jede kleine Karte ist bei 390 mindestens eine Sekunde ganz zu lesen, bevor sie hinter dem Pfosten verschwindet. Wer je Knopf gut eine Sekunde braucht, ist nach rund 32 Sekunden durch.
+- „Von dir erlaubt, nach 20 Mal ohne Fehler“ sagt, was der Kern verlangt: die letzten 20 verschiedenen Fälle ohne Abweichung (`PROBELAUF_FAELLE`), nur bei Werkzeugen der Stufe 1, und dann schaltet ein Mensch mit Grund ein (`stelle_automatik`, vorher 409 `nicht_reif`). `test_peec.py` fragt beides ab.
+- Der Knopf, den es gerade nicht gibt, ist durchsichtig und nimmt nichts an (`aria-disabled`, der Fokus bleibt). Escape hat keine Wirkung.
+- Tempo: jede kleine Karte ist bei 390 mindestens eine Sekunde ganz zu lesen, bevor sie hinter dem Pfosten verschwindet. Der erste Knopf ist nach rund einer Sekunde da. Wer je Knopf gut eine Sekunde braucht, ist nach rund 23 Sekunden durch (gemessen mit gebremster CPU).
 - Was die Karten sagen, kommt aus den Demo-Karten `geo-faq-bergwerk` (Öffnungszeiten) und `ads-budget-alpenblick` (Tagesbudget 80 auf 140 EUR, oft schon um 15 Uhr aufgebraucht). Die Tour nennt keinen Mandanten, keine Stufe und schreibt nichts in Stand oder Protokoll. Dass das Gate die falsche Zahl abweist (`behauptung_widerlegt`) und Stufe 3 nur mit Grund annimmt, fragt `test_peec.py` das Gate selbst.
 - Das Tor ist SVG in Ebenen, schräg von vorn: hinterer Pfosten, Rolltor und Karte, vorderer Pfosten mit Balken. Die Karte fährt davor herein und dahinter weiter. Beim Öffnen steigt das Tor und kippt dabei, offen liegt seine Unterkante parallel zum Balken und ragt nur als schmaler Streifen heraus. Kein WebGL, keine Bibliothek, kein Standbild. Auf der Bühne bewegt sich nur transform. Mit reduzierter Bewegung steht je Fahrt ein Bild mit der Karte hinter dem Tor.
 - Laden: Startseite und Tour stehen in `index.html`. Die Zahlen an den Reitern erscheinen, wenn sie stimmen. „Die Seite konnte nicht vollständig laden“ erscheint nur, wenn eine Datendatei wirklich fehlt. Ein früher Tipp auf einen Reiter wird gemerkt, das Nachladen setzt die Tour nicht zurück.
 - Weggefallen sind das Tour-Fenster, „Von vorn“, „Ablehnen“ und das Prozentschild, die Schritte zu Peec, zum abgelehnten Teil, zum zweiten Versuch und zur Protokoll-Kette. Die Inhalte stehen in ihren Reitern, ob die Kette eine Änderung bemerkt, prüft `eval_check.py`.
-- `tour_test.py` spielt das bei 390, 1440, 390 ohne Bewegung, 320 und 844 quer. Fest geprüft: vor dem Start fährt nichts, danach kommen ohne weiteren Klick die drei kleinen Karten durch und die Bühne bleibt bei „Freigeben“, das Budget geht nie ohne Grund raus, der weggeblendete Knopf bewirkt nichts, neu starten erzeugt keinen zweiten Ablauf, stur alle 700 ms auf dieselbe Stelle tippen kommt durch, die Tour läuft vor den Daten, nach jedem „Freigeben“ geht das Tor auf und die Karte fährt durch, die Unterkante des offenen Tors (Neigung höchstens 0,02 neben dem Balken), das Schild mit jedem Text auf dem Balken, die Pixel in jedem gezeichneten Bild. `tour_test.py --gegenprobe` baut gebrochene Kopien, jede muss an der passenden Prüfung auffallen.
+- `tour_test.py` spielt das bei 390, 1440, 390 ohne Bewegung, 320 und 844 quer. Fest geprüft: die Geschichte in beiden Antworten mit nachgerechneten Zahlen, der Hauptknopf auf einer Höhe und der Fuß unter dem ersten Bildschirm (elf Größen), „Freigeben“ steht in unter 1,5 Sekunden da, das Budget geht nie ohne Grund raus, am Ende kommen die drei kleinen Karten ohne Klick durch, der weggeblendete Knopf bewirkt nichts, neu starten erzeugt keinen zweiten Ablauf, stur alle 700 ms auf dieselbe Stelle tippen kommt durch, die Tour läuft vor den Daten, nach jedem „Freigeben“ geht das Tor auf und die Karte fährt durch, die Unterkante des offenen Tors (Neigung höchstens 0,02 neben dem Balken), das Schild mit jedem Text auf dem Balken, die Pixel in jedem gezeichneten Bild. `tour_test.py --gegenprobe` baut gebrochene Kopien, jede muss an der passenden Prüfung auffallen.
 
 ## Plan in kleinen Commits
 
