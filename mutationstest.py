@@ -345,7 +345,7 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("T09", "Ein laufender Aufruf gilt als abgebrochen", "gate_core.py", "if pid in self._laeuft or conn.execute(", "if conn.execute("),
     ("T10", "Ein abgebrochener Aufruf hängt bis zum Neustart", "gate_core.py",
      "        self.hole_verwaiste(jetzt_ts=now)\n        return self._gleiche_ab", "        return self._gleiche_ab"),
-    ("T11", "Ein abgebrochener Aufruf fehlt in der Liste Ungeklärt", "gate_server.py", "                gate.hole_verwaiste()", "                pass"),
+    ("T11", "Ein abgebrochener Aufruf steht nicht in der Liste Ungeklärt", "gate_server.py", "                gate.hole_verwaiste()", "                pass"),
     ("T12", "Lese-Abgleich schließt sofort auf nicht ausgeführt", "gate_core.py",
      'elif befund == "unveraendert" and now < (ab :=', 'elif befund == "unveraendert" and 0 > (ab :='),
     ("T13", "Mindestwartezeit gilt eine Sekunde zu lang", "gate_core.py",
