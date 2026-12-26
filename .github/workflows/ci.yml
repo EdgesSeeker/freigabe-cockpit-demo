@@ -91,7 +91,7 @@ jobs:
       - name: Messung des Fließtext-Prüfers (Aufzeichnung ohne Netz, rot bei übersehener falscher Aussage)
         run: python pruefsatz/messen.py
 
-      - name: README, CI und Aufzeichnungen nennen dieselben Zahlen
+      - name: README, TECHNIK.md, CI und Aufzeichnungen nennen dieselben Zahlen
         run: python testlauf.py --zahlen
 
       - name: Peec-Anbindung (Replay, nur lesende Werkzeuge, ohne die zwei Browser-Prüfungen)

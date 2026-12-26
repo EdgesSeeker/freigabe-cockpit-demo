@@ -1,7 +1,7 @@
 """Führt alle Testreihen je als eigenen Prozess aus und schreibt Ergebnis und Exit-Code nach data/testlauf-data.js.
 
 Aufruf: python testlauf.py
-        python testlauf.py --zahlen  (führt nichts aus, vergleicht nur, ob README, CI und beide Aufzeichnungen dieselben Zahlen nennen)
+        python testlauf.py --zahlen  (führt nichts aus, vergleicht nur, ob README, TECHNIK.md, CI und beide Aufzeichnungen dieselben Zahlen nennen)
 Die Architektur-Ansicht zeigt nur, was in dieser Datei steht. Keine Zahl wird von Hand eingetragen.
 Exit 0 nur, wenn alle Reihen mit Exit 0 enden.
 """
@@ -38,15 +38,15 @@ def pruefe_zahlen() -> list[str]:
     def lies(pfad: str) -> str:
         return (HIER / pfad).read_text(encoding="utf-8")
     fehler = []
-    readme, ci = lies("README.md"), lies(".github/workflows/ci.yml")
+    readme, technik, ci = lies("README.md"), lies("docs/TECHNIK.md"), lies(".github/workflows/ci.yml")
     lauf, mut = daten.lies("testlauf"), daten.lies("mutationstest")
     zeilen = {l["befehl"].split()[-1]: l["ergebnis_zeile"] for l in lauf["laeufe"]}
     eval_gesamt = next((l["gesamt"] for l in lauf["laeufe"] if l["befehl"].endswith("eval_check.py")), None)
     summe = sum(l["gesamt"] or 0 for l in lauf["laeufe"])  # die eine Zahl, die überall steht
     for name, ok in (
-        (f"README nennt {len(REIHEN)} Python-Testreihen", f"führt die {len(REIHEN)} Python-Testreihen aus" in readme),
-        (f"README nennt {summe} Prüfungen zusammen", f"zusammen {summe} Prüfungen" in readme),
-        (f"README nennt {eval_gesamt} Fälle für eval_check.py", f"prüft {eval_gesamt} Fälle" in readme),
+        (f"TECHNIK.md nennt {len(REIHEN)} Python-Testreihen", f"führt die {len(REIHEN)} Python-Testreihen aus" in technik),
+        (f"TECHNIK.md nennt {summe} Prüfungen zusammen", f"zusammen {summe} Prüfungen" in technik),
+        (f"README und TECHNIK.md nennen {eval_gesamt} Fälle für eval_check.py", all(f"prüft {eval_gesamt} Fälle" in t for t in (readme, technik))),
         ("ANGRIFFE.md ordnet jeden Angriff genau einmal ein", not ordnung_der_angriffe(lies("ANGRIFFE.md"))),
         ("mutationstest.py kennt dieselben Reihen", mutationstest.REIHEN == REIHEN),
         ("ci.yml führt jede Reihe aus", all(f"python {d}" in ci for d in REIHEN)),

@@ -1,6 +1,6 @@
 # Der Prüfsatz, erklärt
 
-Zum Lernen und zum Selbermachen. Alle Zahlen stehen im README, der Code dazu in `fliesstext_pruefer.py` und `pruefsatz/`.
+Zum Lernen und zum Selbermachen. Alle Zahlen stehen in [TECHNIK.md](TECHNIK.md), der Code dazu in `fliesstext_pruefer.py` und `pruefsatz/`.
 
 ## Der Weg einer Begründung
 

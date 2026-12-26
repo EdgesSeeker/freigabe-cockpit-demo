@@ -211,9 +211,9 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 
 **Das passierte vorher.** Das Gate startete ohne gesetzte Tokens still mit den Demo-Tokens. Die README empfahl den MCP-Weg, grenzte aber nicht ab, wo der Schutz endet.
 
-**Das fängt der Test.** `test_pruefer.py` (C) startet `gate_server.py` ohne `GATE_*`-Variablen und erwartet einen Abbruch, mit `GATE_DEMO=1` einen Start. Dazu prüft er, dass die README die Voraussetzung nennt.
+**Das fängt der Test.** `test_pruefer.py` (C) startet `gate_server.py` ohne `GATE_*`-Variablen und erwartet einen Abbruch, mit `GATE_DEMO=1` einen Start. Dazu prüft er, dass docs/TECHNIK.md die Voraussetzung nennt.
 
-**Das macht der Fix.** Ohne alle fünf Variablen startet das Gate nur mit `GATE_DEMO=1`. Die README nennt die Voraussetzung: Agent nur über den MCP-Proxy, eigener Benutzer oder Container.
+**Das macht der Fix.** Ohne alle fünf Variablen startet das Gate nur mit `GATE_DEMO=1`. docs/TECHNIK.md nennt die Voraussetzung: Agent nur über den MCP-Proxy, eigener Benutzer oder Container.
 
 **Was offen bleibt.** Gegen einen Agenten mit Shell unter demselben Benutzer schützt der Code nicht. Das regelt nur der Betrieb.
 

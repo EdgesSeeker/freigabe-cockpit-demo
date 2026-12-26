@@ -51,7 +51,7 @@ Heute wird nach dem Klick sofort ausgeführt. Bei Aktionen, die niemand zurückh
 Geplant ist ein kleines Werkzeug, das alte Fälle im Schattenbetrieb noch einmal durchspielt. Das gibt es noch nicht.
 
 ## 7. Fünf Technik-Fragen für den Produktivbetrieb
-Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen? Kein Agent schätzt sein eigenes Risiko herunter. In `rules.py` ordnet eine feste Tabelle auf dem Server jedes Werkzeug seiner Mindest-Risikoklasse zu, zum Beispiel setzt `google_ads.set_budget` immer `kostet_geld` auf wahr. Der Agent darf ein Risiko höchstens nach oben eskalieren. Steht ein Werkzeug nicht in der Tabelle, weist das Gate den Vorschlag mit 400 ab, es gibt dann keine Karte. Wie ein neues dazukommt, steht im README in fünf Schritten.
+Wer setzt die vier Risikofelder und was passiert bei neuen Werkzeugen? Kein Agent schätzt sein eigenes Risiko herunter. In `rules.py` ordnet eine feste Tabelle auf dem Server jedes Werkzeug seiner Mindest-Risikoklasse zu, zum Beispiel setzt `google_ads.set_budget` immer `kostet_geld` auf wahr. Der Agent darf ein Risiko höchstens nach oben eskalieren. Steht ein Werkzeug nicht in der Tabelle, weist das Gate den Vorschlag mit 400 ab, es gibt dann keine Karte. Wie ein neues dazukommt, steht in [TECHNIK.md](TECHNIK.md) in fünf Schritten.
 
 Wie verhindert das System, dass ein Agent am Cockpit vorbei direkt live ändert? Nach dem Prinzip minimaler Rechte hat der planende Agent nur Leserechte und darf Vorschläge ins Cockpit schicken. Schreibrechte auf Google Ads, CMS oder Mail-Versand liegen ausschließlich beim nachgelagerten Ausführungs-Workflow, der erst nach dem freigegebenen Übergabe-JSON startet.
 

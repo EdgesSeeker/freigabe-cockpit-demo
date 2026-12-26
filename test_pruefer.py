@@ -128,9 +128,9 @@ def teste_c_start() -> None:
     finally:
         proz.terminate()
         proz.wait(timeout=10)
-    readme = (hier / "README.md").read_text(encoding="utf-8")
-    check("C README grenzt das Bedrohungsmodell ab (eigener Benutzer, nur MCP)",
-          "eigenen Unix-Benutzer" in readme and "nur über den MCP-Proxy" in readme, "")
+    technik = (hier / "docs" / "TECHNIK.md").read_text(encoding="utf-8")
+    check("C TECHNIK.md grenzt das Bedrohungsmodell ab (eigener Benutzer, nur MCP)",
+          "eigenen Unix-Benutzer" in technik and "nur über den MCP-Proxy" in technik, "")
 
 
 def teste_d_deckel() -> None:
