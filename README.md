@@ -8,15 +8,15 @@ Ein KI-Agent schlägt etwas vor, mein Cockpit prüft es nach. Kostet es Geld ode
 
 ## Warum
 
-KI-Agenten fragen oft. Wer jedes Mal antworten muss, sagt irgendwann einfach Ja. Mir ist das selbst passiert, in meiner eigenen App.
+KI-Agenten fragen oft. Wer jedes Mal antworten muss, sagt irgendwann einfach Ja. Mir ist das selbst passiert. Eine KI schlug mir vier Änderungen für die Bezahlseite meiner App vor, ich sagte zu allen auf einmal Ja. Am nächsten Tag stand dort ein Satz, der nicht stimmte.
 
-Im Beispiel oben will der Agent mehr Werbebudget. Er schreibt 120 auf 140 Euro am Tag, das klingt nach 20 Euro mehr. Eingestellt sind aber 80, es wären 60 Euro mehr. Das Cockpit liest selbst nach und schickt den Vorschlag zurück, bevor ich ihn sehe.
+Im Beispiel oben will der Agent mehr Werbebudget. Er schreibt 120 auf 140 Euro am Tag, das klingt nach 20 Euro mehr. Eingestellt sind aber 80. Es wären also 60 Euro mehr, im Monat 1.800. Das Cockpit liest selbst nach und schickt den Vorschlag zurück, bevor ich ihn sehe.
 
 ## Wer entscheidet was
 
 | Stufe | Beispiel | Was passiert |
 |---|---|---|
-| 1 | Interner Entwurf | Kommt ohne Klick durch, aber erst nach 20 Fällen ohne Fehler und wenn ein Mensch es einschaltet. Einer von zehn landet trotzdem als Stichprobe bei einem Menschen. |
+| 1 | Interner Entwurf | Kommt ohne Klick durch, aber erst, wenn ein Mensch 20 solche Fälle unverändert freigegeben hat und es dann einschaltet. Einer von zehn wird ausgelost und landet trotzdem bei einem Menschen. |
 | 2 | Seite veröffentlichen | Ein Mensch gibt frei. |
 | 3 | Werbebudget ändern, Bericht an einen Kunden | Ein Mensch gibt frei und schreibt einen Grund dazu. |
 
@@ -24,15 +24,15 @@ Im Beispiel oben will der Agent mehr Werbebudget. Er schreibt 120 auf 140 Euro a
 
 - Ein Nein bleibt ein Nein. Derselbe Vorschlag kommt nicht noch einmal durch, bis ein Mensch das Nein zurücknimmt.
 - Ein Ja gilt genau einmal und nur für das, was auf der Karte stand.
-- Kommt keine klare Antwort zurück, steht der Vorgang unter „Ungeklärt“. Er wird nachgelesen und nicht noch einmal gesendet.
-- Ein Not-Aus hält alle Freigaben auf einmal an.
+- Kommt keine klare Antwort zurück, steht der Vorgang unter „Ungeklärt“. Das Cockpit liest dann nur nach und sendet nicht noch einmal.
+- Mit dem Not-Aus hält ein Mensch alle Freigaben auf einmal an.
 
 ## Was es nicht kann
 
 - Es ist eine Arbeitsprobe. Die Kunden sind erfunden, das Werbekonto ist simuliert, echtes Geld hat es nie bewegt.
 - Interne Entwürfe werden heute nur vermerkt. Es gibt dafür noch kein Zielsystem, in das etwas geschrieben wird.
 - Von selbst prüft es nur drei Aussagen: ob es eine Kampagne gibt, ob es sie nicht gibt und welches Budget eingestellt ist. Ob ein Budget sinnvoll ist, muss der Mensch wissen.
-- Ohne weitere Einrichtung teilen sich alle Prüfer ein Konto, und ein Klick genügt. Eine zweite Unterschrift gibt es nicht.
+- Ohne weitere Einrichtung teilen sich alle Prüfer ein Konto. Eine zweite Unterschrift gibt es nicht, auch nicht bei Geld.
 - Eine Fehlerquote aus dem echten Betrieb habe ich nicht.
 
 Alle Grenzen stehen in [docs/TECHNIK.md](docs/TECHNIK.md#grenzen).

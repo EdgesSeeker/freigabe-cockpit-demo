@@ -196,6 +196,7 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
         ).fetchall()
         neins = _letztes_nein(conn) if rows else {}
         veraltet = {r["proposal_id"]: gate.warum_veraltet(conn, r) for r in rows}
+        erst_klaeren = {r["proposal_id"]: gate.offen_am_ziel(conn, r["mandant_id"], json.loads(r["args_json"]), r["proposal_id"]) for r in rows}
     return [
         {
             "proposal_id": r["proposal_id"],
@@ -216,6 +217,7 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
             # Ein Hinweis neben der Karte, nicht Teil des display_hash: er ändert nichts daran, was freigegeben wird
             "frueheres_nein": neins.get((r["mandant_id"], ziel_einer_aktion(json.loads(r["args_json"])))),
             "veraltet": veraltet[r["proposal_id"]],  # Grund oder None, ebenfalls nicht im display_hash
+            "erst_klaeren": erst_klaeren[r["proposal_id"]],  # ein ungeklärter Vorgang an derselben Kampagne, oder None
             "wartet_auf_stichprobe": bool(r["wartet_auf_stichprobe"]),  # nur hier, der Agent erfährt es nicht
             "ziel": (ziel_einer_aktion(json.loads(r["args_json"])) or (None, None))[1],  # None: kein Kästchen zum Sperren
             "stufe": int(r["stufe"]),
@@ -728,7 +730,7 @@ def _baue_live_html(nonce: str = "") -> str:
         <span class="pill pill-warn puls">Wartet auf dich, Stufe ${esc(p.stufe)}</span>
       </div>
       ${diffHtml ? `<div class="diff">${diffHtml}</div>` : `<dl class="felder">${felderHtml}</dl>`}
-      <ul class="pruefstand" aria-label="Prüfstand">${(p.pruefstand || []).map((a) => `<li class="ps-${esc(a.status)}"><strong>${esc(PRUEF_TEXT[a.status] || a.status)}</strong> ${esc(a.text)}</li>`).join("")}${p.wartet_auf_stichprobe ? `<li class="ps-hinweis" data-stichprobe><strong>${esc(PRUEF_TEXT.hinweis)}</strong> Der Fall wartet auf dich, weil eine Stichprobe noch nicht angesehen war.</li>` : ""}<li class="ps-hinweis" data-nein hidden></li><li class="ps-hinweis" data-veraltet hidden></li></ul>
+      <ul class="pruefstand" aria-label="Prüfstand">${(p.pruefstand || []).map((a) => `<li class="ps-${esc(a.status)}"><strong>${esc(PRUEF_TEXT[a.status] || a.status)}</strong> ${esc(a.text)}</li>`).join("")}${p.wartet_auf_stichprobe ? `<li class="ps-hinweis" data-stichprobe><strong>${esc(PRUEF_TEXT.hinweis)}</strong> Der Fall wartet auf dich, weil eine Stichprobe noch nicht angesehen war.</li>` : ""}<li class="ps-hinweis" data-nein hidden></li><li class="ps-hinweis" data-veraltet hidden></li><li class="ps-hinweis" data-klaeren hidden></li></ul>
       <div class="muted">Vorschlag <span class="mono">${esc(p.proposal_id)}</span>, Agent <span class="mono">${esc(p.agent_id)}</span>, gültig bis ${esc(formatZeit(p.proposal_expires_at))} Uhr</div>
       <label class="muted" for="notiz-${esc(p.proposal_id)}" style="display:block;margin-top:12px">${Number(p.stufe) >= 3 ? "Begründung (Pflicht bei Stufe 3)" : "Begründung (optional)"}</label>
       <textarea id="notiz-${esc(p.proposal_id)}" placeholder="Warum ist das in Ordnung?"></textarea>
@@ -847,10 +849,11 @@ def _baue_live_html(nonce: str = "") -> str:
   }
 
   function zeigeHinweise(card, p) {
-    const stand = () => Array.from(card.querySelectorAll("[data-nein], [data-veraltet]"), (el) => (el.hidden ? "" : el.textContent)).join("|");
+    const stand = () => Array.from(card.querySelectorAll("[data-nein], [data-veraltet], [data-klaeren]"), (el) => (el.hidden ? "" : el.textContent)).join("|");
     const vorher = stand();
     setzeNein(card.querySelector("[data-nein]"), p.frueheres_nein);
     setzeVeraltet(card, p);
+    setzeErstKlaeren(card, p);
     // Der Hinweis steht über den Knöpfen und schiebt sie weiter: die Karte braucht wieder eine Sekunde Ruhe
     if (stand() !== vorher && lage.has(card)) lage.get(card).seit = Date.now();
   }
@@ -864,6 +867,28 @@ def _baue_live_html(nonce: str = "") -> str:
     pill.className = "pill " + (p.veraltet ? "pill-err" : "pill-warn puls");
     const text = p.veraltet ? ` ${p.veraltet} Freigeben geht nicht mehr, der Agent muss neu vorschlagen. Die Karte verschwindet um ${formatZeit(p.proposal_expires_at)} Uhr. Ablehnen sperrt diesen Inhalt.` : "";
     if (text && el.textContent !== PRUEF_TEXT.hinweis + text) el.innerHTML = `<strong>${esc(PRUEF_TEXT.hinweis)}</strong>${esc(text)}`;
+  }
+
+  // Solange ein anderer Vorgang an dieser Kampagne ungeklärt ist, weist das Gate den Klick ab. Die Karte sagt, was jetzt zu tun ist, und führt hin.
+  function setzeErstKlaeren(card, p) {
+    const el = card.querySelector("[data-klaeren]"), id = p.veraltet ? "" : p.erst_klaeren || "";
+    card.dataset.erstKlaeren = id;
+    el.hidden = !id;
+    if (!id) return;
+    const pill = card.querySelector(".pill");
+    pill.textContent = "Erst anderen Vorgang klären";
+    pill.className = "pill pill-err";
+    if (el.dataset.fuer === id) return;
+    el.dataset.fuer = id;
+    el.innerHTML = `<strong>${esc(PRUEF_TEXT.hinweis)}</strong> Bei dieser Kampagne ist ein früherer Vorgang noch ungeklärt. Klär ihn zuerst, dann kannst du hier freigeben. Ablehnen geht schon jetzt.<br><button type="button" data-hin style="margin-top:8px">Zum ungeklärten Vorgang</button>`;
+    el.querySelector("[data-hin]").addEventListener("click", () => {
+      const ziel = document.querySelector(`[data-unklar-id="${CSS.escape(id)}"]`);
+      if (!ziel) { zeigeBanner("Der frühere Aufruf läuft gerade noch. Meist ist er in ein paar Sekunden fertig, dann geht es hier weiter.", "info"); return; }
+      ziel.scrollIntoView({ block: "center" });
+      const erstes = ziel.querySelector("textarea, button") || ziel;
+      if (erstes === ziel) ziel.tabIndex = -1;
+      erstes.focus({ preventScroll: true });
+    });
   }
 
   function setzeNein(el, n) {
@@ -1002,7 +1027,7 @@ def _baue_live_html(nonce: str = "") -> str:
     // Das Gate lehnt bei Not-Aus selbst ab (423). Die Knöpfe zeigen es nur vorher.
     document.querySelectorAll(".btn-approve").forEach((b) => {
       const karte = b.closest("[data-proposal-id]");
-      if (!beschaeftigt.has(karte?.dataset.proposalId)) b.disabled = notAus || karte?.dataset.veraltet === "ja";
+      if (!beschaeftigt.has(karte?.dataset.proposalId)) b.disabled = notAus || karte?.dataset.veraltet === "ja" || Boolean(karte?.dataset.erstKlaeren);
     });
   }
 

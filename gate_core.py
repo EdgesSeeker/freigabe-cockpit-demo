@@ -657,7 +657,7 @@ class FreigabeGate:
         return None
 
     @staticmethod
-    def _offen_am_ziel(conn: sqlite3.Connection, mandant_id: str, args: dict[str, Any], ausser_proposal_id: str) -> str | None:
+    def offen_am_ziel(conn: sqlite3.Connection, mandant_id: str, args: dict[str, Any], ausser_proposal_id: str) -> str | None:
         """Ein Vorgang an derselben Kampagne, der läuft, unklar ist oder bei einem Menschen liegt. Käme danach ein zweiter,
         könnte der erste ihn noch überschreiben, und kein Abgleich hielte die beiden auseinander (Technik-Prüfer, 26.12.)."""
         ziel = ziel_einer_aktion(args)
@@ -1925,9 +1925,9 @@ class FreigabeGate:
                         {"error": dry_check_edit["code"], "grund": dry_check_edit["grund"]},
                     )
 
-            offen = self._offen_am_ziel(conn, prop["mandant_id"], final_args, proposal_id)
+            offen = self.offen_am_ziel(conn, prop["mandant_id"], final_args, proposal_id)
             if offen is not None:
-                grund = f"Zu dieser Kampagne ist noch ein Vorgang ungeklärt ({offen}). Erst wenn er geklärt ist, geht der nächste."
+                grund = f"Zu dieser Kampagne ist noch ein Vorgang ungeklärt ({offen}). Klär ihn zuerst, er steht unter „Ungeklärt“."
                 return self._abweisen("decision.blocked_target_unknown", 409, rolle, akteur_id, {"proposal_id": proposal_id, "offen": offen, "grund": grund}, now,
                                       {"error": "ziel_unklar", "grund": grund})
 
@@ -2294,10 +2294,10 @@ class FreigabeGate:
                     now,
                     {"error": "ausfuehrung_unklar", "grund": f"Derselbe Inhalt ({offen}) hat ein unklares Ergebnis. Erst der Abgleich gibt den Weg frei."},
                 )
-            offen = self._offen_am_ziel(conn, mandant_id, args, proposal_id)
+            offen = self.offen_am_ziel(conn, mandant_id, args, proposal_id)
             if offen is not None:
                 conn.execute("ROLLBACK")
-                grund = f"Zu dieser Kampagne ist noch ein Vorgang ungeklärt ({offen}). Nichts wurde geändert, das Ticket gilt noch."
+                grund = f"Zu dieser Kampagne ist noch ein Vorgang ungeklärt ({offen}). Klär ihn zuerst, er steht unter „Ungeklärt“. Nichts wurde geändert, das Ticket gilt noch."
                 return self._abweisen("execute.blocked_target_unknown", 409, rolle, akteur_id, {"proposal_id": proposal_id, "offen": offen, "grund": grund}, now,
                                       {"error": "ziel_unklar", "grund": grund})
             # Fund 5 (24.12.): die Freigabe stützt sich auf die Aussagen des Agenten. Stimmt eine jetzt nicht mehr, wird nichts geschrieben,

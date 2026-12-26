@@ -702,6 +702,65 @@ def pruefe_zweiter_tab() -> None:
         server.server_close()
 
 
+def pruefe_erst_klaeren() -> None:
+    """26.12.: Ein Vorgang an der Kampagne ist unklar. Die Karte zum zweiten sagt, was zu tun ist, führt hin, und danach geht das Freigeben."""
+    import time
+
+    tmp = Path(tempfile.mkdtemp(prefix="browser-klaeren-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    echt = gate.ziel_schreiben
+
+    def antwort_weg(**_: object) -> dict:
+        raise TimeoutError("Antwort verloren")
+
+    try:
+        pids = []
+        for name, kampagne, budget in (("erster", "skiurlaub-tirol", 100), ("zweiter", "skiurlaub-tirol", 110), ("andere", "winter-spa-tirol", 70)):
+            pids.append(post(port, "/v1/proposals", {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "vorschlag_id": name, "idempotency_key": name,
+                                                     "args": {"campaign_id": kampagne, "daily_budget_eur": budget}}, DEMO_AGENT_TOKEN)[1]["proposal_id"])
+        gate.ziel_schreiben = antwort_weg  # type: ignore[method-assign]
+        post(port, "/v1/live/decide", {"proposal_id": pids[0], "decision": "approve", "notiz": "Budget geprüft", "display_hash": gate.anzeige_hash(pids[0])}, DEMO_REVIEWER_TOKEN)
+        gate.ziel_schreiben = echt  # type: ignore[method-assign]
+        with gate._connect() as conn:  # der Abbruch ist drei Minuten her, der Abgleich darf schließen
+            conn.execute("UPDATE dispatches SET unklar_seit = ? WHERE proposal_id = ?", (int(time.time()) - 180, pids[0]))
+        r = browser_lauf(port, f"const zweiter = '{pids[1]}', andere = '{pids[2]}', erster = '{pids[0]}';" + """
+          await seite.setViewportSize({width: 390, height: 844});
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          const karte = seite.locator(`[data-proposal-id="${zweiter}"]`), hin = karte.locator("[data-hin]");
+          await hin.waitFor({timeout: 10000});
+          ergebnis.text = await karte.locator("[data-klaeren]").innerText();
+          ergebnis.aus = [await karte.locator(".btn-approve").isDisabled(), await karte.locator(".btn-reject").isDisabled()];
+          ergebnis.andere = [await seite.locator(`[data-proposal-id="${andere}"] .btn-approve`).isDisabled(), await seite.locator(`[data-proposal-id="${andere}"] [data-klaeren]`).isVisible()];
+          ergebnis.breite = await seite.evaluate(() => document.documentElement.scrollWidth);
+          await hin.scrollIntoViewIfNeeded();
+          await hin.click();
+          await seite.waitForTimeout(400);
+          ergebnis.fokus = await seite.evaluate((id) => {
+            const el = document.activeElement, k = el.closest("[data-unklar-id]"), r = el.getBoundingClientRect();
+            return [k?.dataset.unklarId === id, el.textContent, r.top >= 0 && r.bottom <= innerHeight];
+          }, erster);
+          await seite.keyboard.press("Enter");
+          await karte.locator("[data-klaeren]").waitFor({state: "hidden", timeout: 10000});
+          await seite.waitForTimeout(1300);
+          await karte.locator("textarea").fill("Budget geprüft");
+          await karte.locator(".btn-approve").click();
+          await seite.waitForSelector("#banner:has-text('neues Budget 110 EUR')", {timeout: 10000});
+          ergebnis.fertig = true;
+        """)
+        check("Ungeklärter Vorgang an derselben Kampagne: Die Karte sagt „Klär ihn zuerst“, Freigeben ist aus, Ablehnen geht, andere Kampagnen bleiben frei",
+              "Klär ihn zuerst" in r.get("text", "") and r.get("aus") == [True, False] and r.get("andere") == [False, False] and r.get("breite") == 390, str(r))
+        check("Der Knopf auf der Karte führt zum ungeklärten Vorgang. Nach dem Nachlesen geht das Freigeben",
+              r.get("fokus") == [True, "Im Ziel nachlesen", True] and r.get("fertig") is True, str(r))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def main() -> int:
     if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode != 0:
         print("Node mit Playwright fehlt. Diese Reihe braucht Chromium.")
@@ -751,6 +810,8 @@ def main() -> int:
     pruefe_knoepfe()
     print("Zweiter Tab in /live")
     pruefe_zweiter_tab()
+    print("Erst klären, dann freigeben")
+    pruefe_erst_klaeren()
     print("Früheres Nein auf der Karte")
     pruefe_ehrliche_karte()
     print("Alltag in /live")
