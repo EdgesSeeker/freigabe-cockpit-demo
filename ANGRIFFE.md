@@ -119,7 +119,7 @@ curl -X POST http://127.0.0.1:8787/v1/execute -H "X-Api-Token: $AGENT" -H "Conte
 
 **Das fängt der Test.** A5.1 erwartet 403 und ein unverändertes Budget. A5.2 prüft, dass das Ticket unverbraucht bleibt und der Versuch im Protokoll steht. A5.3 löst dasselbe Ticket danach mit dem Reviewer-Token ein.
 
-**Das macht der Fix.** Ausführen darf nur der Reviewer-Weg. Das ist der Worker, der nach dem Klick in /live läuft. Ein Agent-Token bekommt 403, bevor das Ticket angefasst wird.
+**Das macht der Fix.** Ausführen darf nur der Worker, der nach dem Klick in /live läuft. Er hat dafür eine eigene Rolle (siehe Nachtrag). Ein Agent-Token bekommt 403, bevor das Ticket angefasst wird.
 
 **Nachtrag 21.12., eigene Rolle zum Ausführen.** Bis dahin löste der Worker das Ticket mit dem Token des Reviewers ein. Wer freigab, durfte also auch selbst ausführen. Jetzt hat der Worker ein eigenes Token mit der Rolle `executor` (`GATE_EXECUTOR_TOKEN`). Nur diese Rolle darf `/v1/execute` aufrufen. Agent und Reviewer bekommen 403, das Ticket bleibt unverbraucht. Der Executor darf weder vorschlagen noch freigeben. `test_luecken.py` (Lücke 3) prüft das, A5.3 löst das Ticket seitdem mit dem Executor-Token ein.
 
@@ -283,7 +283,7 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 
 **Das fängt der Test.** `test_angriffe.py` (A9.1 bis A9.8): elf Schreibweisen ergeben 400, die groß geschriebene Seite 403, und dieselbe Seite mit neuem Titel wartet auch bei Stufe 1 auf den Menschen. Ein normaler Pfad mit Unterordner geht weiter durch.
 
-**Das macht der Fix.** Ein Pfad hat genau eine Schreibweise, alles andere weist das Gate ab. Groß und klein zählt für die Sperre gleich. Eine Seite, zu der es ein Nein gab, läuft nie auf Stufe 1, auch nicht mit einem anderen Werkzeug. Auf Stufe 1 laufen nur Namen aus einfachen Zeichen ohne Klick, alle anderen sieht ein Mensch, auch wenn nur ein Buchstabe aus einer anderen Schrift stammt. Vertippte Risikofelder ergeben 400 statt still wegzufallen, und die Karte sagt, wenn die Kampagne pausiert ist.
+**Das macht der Fix.** Ein Pfad hat genau eine Schreibweise, alles andere weist das Gate ab. Groß und klein zählt für die Sperre gleich. Eine Seite, zu der es ein Nein gab, läuft nicht mehr auf Stufe 1, auch nicht mit einem anderen Werkzeug und auch dann nicht, wenn das Nein erst fällt, während der Vorschlag geprüft wird. Auf Stufe 1 laufen nur Namen aus einfachen Zeichen ohne Klick, alle anderen sieht ein Mensch, auch wenn nur ein Buchstabe aus einer anderen Schrift stammt. Vertippte Risikofelder ergeben 400 statt still wegzufallen, und die Karte sagt, wenn die Kampagne pausiert ist.
 
 **Was offen bleibt.** Ob zwei verschiedene Pfade im echten CMS auf dieselbe Seite zeigen, etwa durch eine Weiterleitung, weiß das Gate nicht. Zwei ähnliche, aber verschiedene Namen (`bonus-l0` und `bonus-i0`) sind für das Gate zwei Seiten. Buchstaben aus anderen Schriften stehen weiter unter Punkt 13.
 

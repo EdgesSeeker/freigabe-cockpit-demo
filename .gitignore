@@ -7,4 +7,5 @@ Thumbs.db
 data/gate_demo.sqlite
 data/audit.jsonl
 data/audit.jsonl.anker.json
+data/gate.sperre
 data/*.tmp

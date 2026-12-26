@@ -666,6 +666,42 @@ def pruefe_knoepfe() -> None:
         server.server_close()
 
 
+def pruefe_zweiter_tab() -> None:
+    """26.12.: Der erste Tab hat ausgeführt, der zweite zeigt die Karte noch. Sein Klick darf nicht „Nicht ausgeführt“ heißen."""
+    tmp = Path(tempfile.mkdtemp(prefix="browser-tab-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        for name, tool, args in (("tab-1", "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 140}),
+                                 ("tab-2", "cms.publish_page", {"slug": "winter", "titel": "Winter", "inhalt": "Text"})):
+            post(port, "/v1/proposals", {"mandant_id": "alpenblick-hotel", "tool_name": tool, "vorschlag_id": name, "idempotency_key": name, "args": args}, DEMO_AGENT_TOKEN)
+        r = browser_lauf(port, """
+          ergebnis.banner = [];
+          for (const tool of ["google_ads.set_budget", "cms.publish_page"]) {
+            await seite.goto(basis + "/live");
+            if (await seite.locator("#token-input").isVisible()) { await seite.fill("#token-input", reviewer); await seite.press("#token-input", "Enter"); }
+            const karte = seite.locator("[data-proposal-id]", {hasText: tool});
+            await karte.waitFor({timeout: 10000});
+            await karte.locator("textarea").fill("Im zweiten Tab geprüft");
+            await karte.evaluate(async (k, token) => {
+              await fetch("/v1/live/decide", {method: "POST", headers: {"Content-Type": "application/json", "X-Api-Token": token},
+                body: JSON.stringify({proposal_id: k.dataset.proposalId, decision: "approve", notiz: "Im ersten Tab geprüft", display_hash: k.dataset.displayHash})});
+              k.querySelector("[data-act=approve]").click();
+            }, reviewer);
+            await seite.waitForSelector("#banner:has-text('schon entschieden')", {timeout: 10000});
+            ergebnis.banner.push(await seite.locator("#banner").innerText());
+          }
+        """)
+        b = r.get("banner") or ["", ""]
+        check("Zweiter Tab nach der Ausführung: heißt „Ausgeführt“ oder „Nur protokolliert“, nie „Nicht ausgeführt“",
+              len(b) == 2 and b[0].startswith("Ausgeführt: ") and b[1].startswith("Nur protokolliert: "), str(r))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def main() -> int:
     if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode != 0:
         print("Node mit Playwright fehlt. Diese Reihe braucht Chromium.")
@@ -713,6 +749,8 @@ def main() -> int:
         server.server_close()
     print("Knöpfe in /live: Abgleichen, Klären, Not-Aus")
     pruefe_knoepfe()
+    print("Zweiter Tab in /live")
+    pruefe_zweiter_tab()
     print("Früheres Nein auf der Karte")
     pruefe_ehrliche_karte()
     print("Alltag in /live")

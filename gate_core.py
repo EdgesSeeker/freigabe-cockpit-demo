@@ -12,15 +12,19 @@ Wird vom HTTP-Server (gate_server.py) aufgerufen und erzwingt:
 from __future__ import annotations
 
 from contextlib import contextmanager
+import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 import uuid
+import weakref
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
@@ -131,6 +135,49 @@ class GleicheKarte(Exception):
         self.proposal_id, self.proposal_expires_at = proposal_id, proposal_expires_at
 
 
+class DatenBelegt(RuntimeError):
+    """In diesem Datenordner arbeitet schon ein anderes Gate."""
+
+
+class SpaetesErgebnis(RuntimeError):
+    """Der Vorgang war schon entschieden, als sein Ergebnis kam. Der Status bleibt, das Ergebnis steht im Protokoll."""
+
+
+class DatenSperre:
+    """Ein Datenordner gehört genau einem Prozess (Technik-Prüfer, 26.12.). Ein zweiter hielte laufende Aufrufe für abgebrochen und
+    zerbräche die Audit-Kette. Das Betriebssystem hält die Sperre: Stirbt der Prozess, ist sie weg, auch wenn die Datei liegen bleibt.
+    Im selben Prozess teilen sich mehrere Gates die Sperre. Sie endet mit dem letzten von ihnen."""
+
+    _offen: weakref.WeakValueDictionary[str, DatenSperre] = weakref.WeakValueDictionary()
+    _schloss = threading.RLock()
+
+    def __init__(self, pfad: Path, ordner: Path) -> None:
+        self._fd = os.open(pfad, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(self._fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as err:
+            os.close(self._fd)
+            raise DatenBelegt(f"In {ordner} läuft schon ein Gate. Beende es, oder nimm mit GATE_DATEN einen anderen Ordner.") from err
+        weakref.finalize(self, os.close, self._fd)
+
+    @classmethod
+    def fuer(cls, ordner: Path) -> DatenSperre:
+        ordner.mkdir(parents=True, exist_ok=True)
+        pfad = ordner.resolve() / "gate.sperre"
+        if os.name == "nt":  # Windows löscht keinen Ordner mit offener Datei. Dort liegt die Sperre im Temp-Ordner des Benutzers.
+            pfad = Path(tempfile.gettempdir()) / f"gate-{hashlib.sha256(os.path.normcase(ordner.resolve()).encode()).hexdigest()[:24]}.sperre"
+        with cls._schloss:
+            sperre = cls._offen.get(str(pfad))
+            if sperre is None:
+                sperre = cls._offen[str(pfad)] = cls(pfad, ordner)
+            return sperre
+
+
 class ZielUnklar(Exception):
     """Zeitüberschreitung, Verbindungsabbruch oder 5xx: ob die Änderung angekommen ist, ist offen."""
 
@@ -193,11 +240,13 @@ class FreigabeGate:
         self.weitere_reviewer_tokens = dict(weitere_reviewer_tokens or {})  # Token -> Person (Alltag 1)
         self._pruefe_tokens()
         self.hmac_secret = hmac_secret
+        self._sperre = DatenSperre.fuer(self.db_pfad.parent)  # vor allem anderen: erst wenn der Ordner uns gehört, wird aufgeräumt
         self.protokoll = Protokoll(self.audit_pfad, audit_secret)
         self.erlaubte_mandanten = erlaubte_mandanten
         # 24.12.: FliesstextPruefer.lies oder nichts. Ohne Modell steht „Fließtext nicht geprüft“ auf der Karte.
         self.lies_fliesstext = lies_fliesstext or (lambda _text, _agent: {"grund": "Es ist kein Modell eingeschaltet.", "behauptungen": []})
         self._outbox_lock = threading.Lock()
+        self._nie_gesendet: set[str] = set()  # hier steht fest, dass kein Aufruf rausging, es ließ sich nur noch nicht speichern
         self._laeuft: set[str] = set()  # Schreibaufrufe, die dieser Prozess gerade macht. EXECUTING ohne Eintrag hier ist verwaist.
         self.zufall = secrets.randbelow  # zieht die Stichprobe, nicht vorhersagbar. Austauschbar für Tests.
         # Der Schreibaufruf ans Zielsystem. Austauschbar für Tests (Zeitüberschreitung, Ablehnung, Absturz).
@@ -604,6 +653,22 @@ class FreigabeGate:
             "AND mandant_id = ? AND tool_name = ? AND proposal_id != ?", (mandant_id, tool_name, ausser_proposal_id),
         ).fetchall():
             if erzeuge_sperr_hash(mandant_id, tool_name, json.loads(r["args_json"])) == sperr_hash:
+                return str(r["proposal_id"])
+        return None
+
+    @staticmethod
+    def _offen_am_ziel(conn: sqlite3.Connection, mandant_id: str, args: dict[str, Any], ausser_proposal_id: str) -> str | None:
+        """Ein Vorgang an derselben Kampagne, der läuft, unklar ist oder bei einem Menschen liegt. Käme danach ein zweiter,
+        könnte der erste ihn noch überschreiben, und kein Abgleich hielte die beiden auseinander (Technik-Prüfer, 26.12.)."""
+        ziel = ziel_einer_aktion(args)
+        if ziel is None or ziel[0] != "kampagne":  # nur Kampagnen haben ein Zielsystem
+            return None
+        for r in conn.execute(
+            "SELECT p.proposal_id, d.final_args_json FROM proposals p JOIN dispatches d ON d.proposal_id = p.proposal_id "
+            "WHERE p.status IN ('EXECUTING', 'OUTCOME_UNKNOWN', 'ESCALATED_MANUAL') AND p.mandant_id = ? AND p.proposal_id != ?",
+            (mandant_id, ausser_proposal_id),
+        ).fetchall():
+            if ziel_einer_aktion(json.loads(r["final_args_json"])) == ziel:
                 return str(r["proposal_id"])
         return None
 
@@ -1144,6 +1209,12 @@ class FreigabeGate:
                 raise sqlite3.IntegrityError("idempotency_key schon vergeben")  # Doppel zuerst, sonst zählt es als neu
             if outcome == "AUTO_APPROVED" and not self._stufe1_stand(conn, mandant_id, akteur_id, tool_name)["frei"]:
                 raise sqlite3.IntegrityError("Stufe 1 gilt nicht mehr")  # Not-Aus oder ein Nein kam dazwischen: neu bewerten
+            # Technik-Prüfer (26.12.): Fiel nach der Sperrprüfung ein Nein, zählt es schon. Der Durchgang beginnt von vorn und weist ab.
+            sperr_hash = erzeuge_sperr_hash(mandant_id, tool_name, args)
+            if (self._sperrgrund_in_conn(conn, mandant_id, vorschlag_id, sperr_hash, tool_name, args)
+                    or self._offen_gleicher_inhalt(conn, mandant_id, tool_name, sperr_hash)
+                    or (outcome == "AUTO_APPROVED" and self._seite_abgelehnt(conn, mandant_id, args))):
+                raise sqlite3.IntegrityError("Ein Nein kam dazwischen")
             if outcome == "AUTO_APPROVED" and self._stichprobe_wartet(conn, mandant_id, akteur_id, tool_name):
                 raise sqlite3.IntegrityError("Stichprobe ungesehen")  # ein paralleler Vorschlag hat den Block gerade voll gemacht
             if gleiche_karte_suchen:
@@ -1272,6 +1343,13 @@ class FreigabeGate:
             "seit": int(regel["seit"]) if regel else None, "von": regel["von"] if regel else None, "grund": regel["grund"] if regel else None,
         }
 
+    @staticmethod
+    def _seite_abgelehnt(conn: sqlite3.Connection, mandant_id: str, args: dict[str, Any]) -> bool:
+        """Zu dieser Seite hat ein Mensch schon einmal Nein gesagt: auch mit neuem Text oder anderem Werkzeug entscheidet er."""
+        ziel = sperr_ziel(args)
+        return any(sperr_ziel(json.loads(r["args_json"])) == ziel for r in conn.execute(
+            "SELECT args_json FROM proposals WHERE mandant_id = ? AND status = 'REJECTED'", (mandant_id,)))
+
     def _stufe1_gilt(self, mandant_id: str, agent_id: str, tool_name: str, now: int, args: dict[str, Any], trotz_stichprobe: bool = False) -> bool:
         """Darf dieser Vorschlag ohne Klick durch? Eine Abweichung schaltet die Automatik aus, bis ein Mensch sie neu einschaltet."""
         with self._connect() as conn:
@@ -1284,10 +1362,7 @@ class FreigabeGate:
                              "WHERE mandant_id = ? AND agent_id = ? AND tool_name = ?", (now, grund, mandant_id, agent_id, tool_name))
                 self._vormerken(conn, event="stufe1.zurueckgestellt", status_code=200, akteur_rolle="system", akteur_id="gate",
                                 details={"mandant_id": mandant_id, "agent_id": agent_id, "tool_name": tool_name, "grund": grund}, jetzt_ts=now)
-            # Zu dieser Seite hat ein Mensch schon einmal Nein gesagt: auch mit neuem Text oder anderem Werkzeug entscheidet er
-            ziel = sperr_ziel(args)
-            abgelehnt = any(sperr_ziel(json.loads(r["args_json"])) == ziel for r in conn.execute(
-                "SELECT args_json FROM proposals WHERE mandant_id = ? AND status = 'REJECTED'", (mandant_id,)))
+            abgelehnt = self._seite_abgelehnt(conn, mandant_id, args)
         if zurueckgestellt:
             self._leere_outbox()  # Fund 6 (24.12.): sonst fehlt der Eintrag, wenn dieser Vorschlag gleich noch abgewiesen wird
         # Ein Name mit ungewöhnlichen Zeichen kann einer abgelehnten Seite nur ähnlich sehen: lieber einmal fragen.
@@ -1850,6 +1925,12 @@ class FreigabeGate:
                         {"error": dry_check_edit["code"], "grund": dry_check_edit["grund"]},
                     )
 
+            offen = self._offen_am_ziel(conn, prop["mandant_id"], final_args, proposal_id)
+            if offen is not None:
+                grund = f"Zu dieser Kampagne ist noch ein Vorgang ungeklärt ({offen}). Erst wenn er geklärt ist, geht der nächste."
+                return self._abweisen("decision.blocked_target_unknown", 409, rolle, akteur_id, {"proposal_id": proposal_id, "offen": offen, "grund": grund}, now,
+                                      {"error": "ziel_unklar", "grund": grund})
+
             # Lücke 1 (24.12.): beim Klick noch einmal nachlesen. Eine Aussage über eine andere Kampagne deckt der State-Witness nicht ab.
             falsch = self._falsche_aussage(conn, prop)
             if falsch:
@@ -2213,6 +2294,12 @@ class FreigabeGate:
                     now,
                     {"error": "ausfuehrung_unklar", "grund": f"Derselbe Inhalt ({offen}) hat ein unklares Ergebnis. Erst der Abgleich gibt den Weg frei."},
                 )
+            offen = self._offen_am_ziel(conn, mandant_id, args, proposal_id)
+            if offen is not None:
+                conn.execute("ROLLBACK")
+                grund = f"Zu dieser Kampagne ist noch ein Vorgang ungeklärt ({offen}). Nichts wurde geändert, das Ticket gilt noch."
+                return self._abweisen("execute.blocked_target_unknown", 409, rolle, akteur_id, {"proposal_id": proposal_id, "offen": offen, "grund": grund}, now,
+                                      {"error": "ziel_unklar", "grund": grund})
             # Fund 5 (24.12.): die Freigabe stützt sich auf die Aussagen des Agenten. Stimmt eine jetzt nicht mehr, wird nichts geschrieben,
             # und das Ticket bleibt durch den Rollback unverbraucht. Der State-Witness deckt nur die Kampagne auf der Karte ab.
             falsch = self._falsche_aussage(conn, vorschlag_zeile)
@@ -2255,7 +2342,7 @@ class FreigabeGate:
                 self._leere_outbox()
             except Exception as err:  # Erst das Protokoll, dann die Änderung. Der Aufruf ging nie raus, also ist das ein klares Nein.
                 grund = f"Das Protokoll war nicht beschreibbar ({type(err).__name__}). Der Aufruf ging nicht raus, nichts geändert."
-                return self._halte_ergebnis_fest(proposal_id, "FAILED_DEFINITE", "execute.failed_definite", 503, rolle, akteur_id, {"grund": grund}, now) or (
+                return self._halte_ergebnis_fest(proposal_id, "FAILED_DEFINITE", "execute.failed_definite", 503, rolle, akteur_id, {"grund": grund}, now, ging_raus=False) or (
                     503, {"error": "protokoll_klemmt", "status": "FAILED_DEFINITE", "proposal_id": proposal_id, "grund": f"{grund} Bitte neu vorschlagen lassen."})
             return self._sende_einmal(mandant_id, tool_name, args, campaign_id, aktueller_zustand, proposal_id, now, rolle, akteur_id)
         finally:
@@ -2300,48 +2387,70 @@ class FreigabeGate:
         })
 
     def _halte_ergebnis_fest(self, proposal_id: str, status: str, event: str, code: int, rolle: str, akteur_id: str,
-                             details: dict[str, Any], now: int, *, beginn: float | None = None, ohne_ziel: bool = False) -> tuple[int, dict[str, Any]] | None:
+                             details: dict[str, Any], now: int, *, beginn: float | None = None, ohne_ziel: bool = False, ging_raus: bool = True) -> tuple[int, dict[str, Any]] | None:
         """Speichert das Ergebnis. None heißt: steht in der Datenbank. Sonst die Antwort „Ausgang unklar“ (Technik-Prüfer, 26.12.).
         Klemmt auch der Vermerk „unklar“, bleibt der Vorgang auf EXECUTING, und hole_verwaiste holt ihn ohne Neustart.
         Unklar ist der Ausgang ab dem Ende des Aufrufs (beginn, monotone Uhr), nicht ab dem Klick."""
         seit = now + (0 if beginn is None else int(time.monotonic() - beginn))
-        try:
-            self._setze_ergebnis(proposal_id, status, event, code, rolle, akteur_id, details, now,
-                                 unklar_seit=seit if status == "OUTCOME_UNKNOWN" else None, ohne_ziel=ohne_ziel)
-            return None
-        except Exception as err:  # noqa: BLE001
-            fehler = type(err).__name__
-        try:
-            with self._connect() as conn:
-                zeile = conn.execute("SELECT status FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
-            if zeile and zeile["status"] == status:
-                return None  # Nur das Übertragen ins Protokoll klemmte. Der Eintrag liegt in der Outbox und kommt nach.
-            if ohne_ziel:  # Es gibt nichts, was angekommen sein könnte. Unklar wäre hier falsch, also dasselbe noch einmal.
-                self._setze_ergebnis(proposal_id, status, event, code, rolle, akteur_id, details, now, ohne_ziel=True)
+        unklar = False
+        for _ in range(2):
+            try:
+                self._setze_ergebnis(proposal_id, status, event, code, rolle, akteur_id, details, now,
+                                     unklar_seit=seit if status == "OUTCOME_UNKNOWN" else None, ohne_ziel=ohne_ziel)
+                gespeichert = True
+            except SpaetesErgebnis as err:
+                return 504, {"error": "outcome_unknown", "status": "OUTCOME_UNKNOWN", "proposal_id": proposal_id,
+                             "grund": f"Der Vorgang war schon entschieden, als das Ergebnis kam ({err}). Beides steht im Protokoll. Bitte im Zielsystem nachsehen."}
+            except Exception as err:  # noqa: BLE001
+                fehler = type(err).__name__
+                gespeichert = self._status_steht(proposal_id, status)  # Klemmte nur das Übertragen ins Protokoll, liegt der Eintrag in der Outbox.
+            if gespeichert:
+                if unklar:
+                    break
                 return None
-            self._setze_ergebnis(proposal_id, "OUTCOME_UNKNOWN", "execute.outcome_unknown", 504, rolle, akteur_id,
-                                 {"grund": f"Das Gate konnte das Ergebnis nicht speichern ({fehler}). Kein Neuversuch, Lese-Abgleich folgt."}, now,
-                                 unklar_seit=seit)
-        except Exception as err:  # noqa: BLE001
-            print(f"Ergebnis von {proposal_id} nicht gespeichert: {type(err).__name__}", file=sys.stderr)
+            if ging_raus and not ohne_ziel and status != "OUTCOME_UNKNOWN":
+                # Der Aufruf kann angekommen sein, sein Ergebnis steht nirgends: dann ist der Ausgang unklar. In den anderen Fällen
+                # gibt es nichts, was angekommen sein könnte, also dasselbe noch einmal.
+                unklar, status, event, code = True, "OUTCOME_UNKNOWN", "execute.outcome_unknown", 504
+                details = {"grund": f"Das Gate konnte das Ergebnis nicht speichern ({fehler}). Kein Neuversuch, Lese-Abgleich folgt."}
+        else:
+            print(f"Ergebnis von {proposal_id} nicht gespeichert: {fehler}", file=sys.stderr)
+        if not ging_raus:
+            self._nie_gesendet.add(proposal_id)
+            return 503, {"error": "protokoll_klemmt", "status": "EXECUTING", "proposal_id": proposal_id,
+                         "grund": "Der Aufruf ging nicht raus, nichts geändert. Das Gate konnte aber auch das noch nicht speichern und holt es nach."}
         if ohne_ziel:
             return 504, {"error": "outcome_unknown", "status": "EXECUTING", "proposal_id": proposal_id,
                          "grund": "Nach außen ist nichts passiert, für dieses Werkzeug gibt es kein Zielsystem. Der Eintrag ließ sich noch nicht speichern und kommt nach."}
         return 504, {"error": "outcome_unknown", "status": "OUTCOME_UNKNOWN", "proposal_id": proposal_id,
                      "grund": "Der Aufruf ging raus, aber das Gate konnte das Ergebnis nicht speichern. Bitte nicht neu vorschlagen. Der Lese-Abgleich klärt es."}
 
+    def _status_steht(self, proposal_id: str, status: str) -> bool:
+        try:
+            with self._connect() as conn:
+                zeile = conn.execute("SELECT status FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            return bool(zeile and zeile["status"] == status)
+        except sqlite3.Error:
+            return False
+
     def _setze_ergebnis(self, proposal_id: str, status: str, event: str, code: int, rolle: str, akteur_id: str,
                         details: dict[str, Any], now: int, *, unklar_seit: int | None = None, ohne_ziel: bool = False) -> None:
         """Ergebnis eines Aufrufs festhalten: Status und Protokoll in einer Transaktion (Outbox)."""
         with self._connect() as conn:
-            conn.execute("UPDATE proposals SET status = ? WHERE proposal_id = ?", (status, proposal_id))
-            if unklar_seit is not None:
+            # Nur ein laufender oder unklarer Vorgang bekommt ein Ergebnis. Ist er schon entschieden, bleibt es dabei (26.12.).
+            zu_spaet = conn.execute("UPDATE proposals SET status = ? WHERE proposal_id = ? AND status IN ('EXECUTING', 'OUTCOME_UNKNOWN')",
+                                    (status, proposal_id)).rowcount != 1
+            if zu_spaet:
+                event, code, details = "execute.late_result", 409, {**details, "ergebnis": status}
+            elif unklar_seit is not None:
                 conn.execute("UPDATE dispatches SET unklar_seit = COALESCE(unklar_seit, ?) WHERE proposal_id = ?", (unklar_seit, proposal_id))
-            if ohne_ziel:
+            if ohne_ziel and not zu_spaet:
                 conn.execute("UPDATE dispatches SET ohne_ziel = 1 WHERE proposal_id = ?", (proposal_id,))
             self._vormerken(conn, event=event, status_code=code, akteur_rolle=rolle, akteur_id=akteur_id,
                             details={"proposal_id": proposal_id, **details}, jetzt_ts=now)
         self._leere_outbox()
+        if zu_spaet:
+            raise SpaetesErgebnis(status)
 
     def nur_protokolliert(self, proposal_id: str) -> bool:
         """Es gab damals kein Ziel, auch kein simuliertes: Ticket verbraucht, Eintrag da, sonst nichts. Seit dem 26.12. steht dafür
@@ -2552,10 +2661,15 @@ class FreigabeGate:
         with self._connect() as conn:
             for r in conn.execute("SELECT proposal_id, tool_name FROM proposals WHERE status = 'EXECUTING'").fetchall():
                 pid, ohne_ziel = r["proposal_id"], r["tool_name"] not in WERKZEUGE_MIT_ZIEL
+                nie_gesendet = pid in self._nie_gesendet
                 if pid in self._laeuft or conn.execute(
                     "UPDATE proposals SET status = ? WHERE proposal_id = ? AND status = 'EXECUTING'",
-                    ("LOGGED_ONLY" if ohne_ziel else "OUTCOME_UNKNOWN", pid)
+                    ("FAILED_DEFINITE" if nie_gesendet else "LOGGED_ONLY" if ohne_ziel else "OUTCOME_UNKNOWN", pid)
                 ).rowcount != 1:
+                    continue
+                if nie_gesendet:
+                    self._vormerken(conn, event="execute.failed_definite", status_code=503, akteur_rolle="system", akteur_id="gate",
+                                    details={"proposal_id": pid, "grund": "Eintrag nachgeholt. Der Aufruf ging nicht raus, nichts geändert."}, jetzt_ts=now)
                     continue
                 if ohne_ziel:
                     conn.execute("UPDATE dispatches SET ohne_ziel = 1 WHERE proposal_id = ?", (pid,))

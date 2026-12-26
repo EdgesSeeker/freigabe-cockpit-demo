@@ -36,12 +36,14 @@ Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein
 | (fehlt) | Ticket wird eingelöst | keiner, 409 `vorschlag_fehlt` | zu einem gültigen Ticket gibt es keinen Vorschlag in der Datenbank |
 | `EXECUTING` | Ziel bestätigt | `EXECUTED` | |
 | `EXECUTING` | für das Werkzeug ist kein Zielsystem angeschlossen | `LOGGED_ONLY` | nur protokolliert, `ausgefuehrt` ist falsch. Einträge von vor dem 26.12. heißen noch `EXECUTED` und werden genauso angezeigt |
-| `EXECUTING` | Protokoll nicht beschreibbar, bevor der Aufruf rausgeht | `FAILED_DEFINITE`, 503 `protokoll_klemmt` | der Aufruf ging nie raus |
+| `EXECUTING` | Protokoll nicht beschreibbar, bevor der Aufruf rausgeht | `FAILED_DEFINITE`, 503 `protokoll_klemmt` | der Aufruf ging nie raus. Lässt sich auch das nicht speichern, holt es der nächste Blick auf `/live` nach. Startet das Gate vorher neu, gilt der Vorgang wie jeder abgebrochene |
+| `PENDING_APPROVAL`, `APPROVED` | Freigeben oder Ausführen, während ein anderer Vorgang zu derselben Kampagne läuft, unklar ist oder bei einem Menschen liegt | bleibt, 409 `ziel_unklar` | auch Pausieren wartet dann. Das Ticket bleibt unverbraucht |
 | `EXECUTING` | Ziel lehnt eindeutig ab (`ZielAbgelehnt`) | `FAILED_DEFINITE`, 409 | nichts geändert, Korrektur braucht einen neuen Vorschlag |
 | `EXECUTING` | Zeitüberschreitung, Abbruch, 5xx, unbekannter Fehler | `OUTCOME_UNKNOWN`, 504 | kein Neuversuch |
 | `EXECUTING` | Ergebnis lässt sich nicht speichern | `OUTCOME_UNKNOWN`, 504 | klemmt auch das, holt der nächste Blick auf `/live` oder der nächste Abgleich den Vorgang nach, ohne Neustart. Ohne Zielsystem gibt es nichts nachzulesen, dann wird es `LOGGED_ONLY` |
 | `EXECUTING` | Lese-Abgleich, der Aufruf läuft noch | bleibt, 409 `not_unknown` | `/live` zeigt nach 5 Sekunden „Läuft noch“ |
-| `EXECUTING` | Gate stirbt während des Aufrufs | `OUTCOME_UNKNOWN` beim nächsten Start | danach sofort Lese-Abgleich, mit derselben Mindestwartezeit |
+| `EXECUTING` | Gate stirbt während des Aufrufs | `OUTCOME_UNKNOWN` beim nächsten Start | danach sofort Lese-Abgleich, mit derselben Mindestwartezeit. Ein zweites Gate auf demselben Datenordner startet nicht, solange das erste läuft, und fasst den Vorgang deshalb nicht an |
+| jeder außer `EXECUTING` und `OUTCOME_UNKNOWN` | ein Ergebnis kommt zu spät | bleibt, 504 | das Ergebnis steht als `execute.late_result` im Protokoll |
 | `OUTCOME_UNKNOWN` | Lese-Abgleich findet die Änderung | `RECONCILED_OK` | jederzeit |
 | `OUTCOME_UNKNOWN` | Lese-Abgleich findet das Ziel unverändert, Mindestwartezeit (2 Minuten) läuft | bleibt, 202 mit `entscheidbar_ab` | der Aufruf kann noch ankommen |
 | `OUTCOME_UNKNOWN` | Lese-Abgleich findet das Ziel unverändert, Mindestwartezeit vorbei | `RECONCILED_NOT_EXECUTED` | erst jetzt darf derselbe Inhalt neu vorgeschlagen werden |
@@ -55,7 +57,7 @@ Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein
 
 ## Not-Aus (Tabelle `not_aus`)
 
-Ein Reviewer löst ihn mit Grund aus und hebt ihn mit Grund auf. Solange er gilt, ergeben Freigeben und Ausführen 423, das Ticket bleibt unverbraucht. Nach dem Aufheben gilt kein Ticket, das vor dem Auslösen oder in derselben Sekunde entstand (409 `ticket_vor_not_aus`, dann neu freigeben). Die Sekunde ist Absicht. Im Zweifel hält das Gate an.
+Ein Reviewer löst ihn mit Grund aus und hebt ihn mit Grund auf. Solange er gilt, ergeben Freigeben und Ausführen 423, das Ticket bleibt unverbraucht. Nach dem Aufheben gilt kein Ticket, das vor dem Auslösen oder in derselben Sekunde entstand (409 `ticket_vor_not_aus`, dann neu freigeben). Die Sekunde ist Absicht. Im Zweifel hält das Gate an. Verglichen werden Uhrzeiten dieses Rechners: Stellt jemand die Uhr vor dem Auslösen zurück, kann ein älteres Ticket den Not-Aus überleben, bis es abläuft.
 
 ## Freigabe und Ticket (Tabelle `approvals.status`)
 
@@ -63,7 +65,7 @@ Ein Reviewer löst ihn mit Grund aus und hebt ihn mit Grund auf. Solange er gilt
 
 ## Sperre (Tabellen `blocked_ids`, `blocked_hashes`, `blocked_targets`)
 
-Jede Ablehnung sperrt die `vorschlag_id` und den Inhalts-Hash. Geprüft wird beim Anlegen, beim Freigeben (gegen den endgültigen Inhalt) und beim Ausführen, jeweils in der Transaktion des Zustandswechsels. Sie gilt, bis ein Reviewer das Nein mit Grund zurücknimmt (`POST /v1/inhalts-sperre`).
+Jede Ablehnung sperrt die `vorschlag_id` und den Inhalts-Hash. Geprüft wird beim Anlegen, beim Freigeben (gegen den endgültigen Inhalt) und beim Ausführen, jeweils in der Transaktion, die den neuen Stand schreibt. Fällt ein Nein, während das Gate einen Vorschlag noch prüft, zählt es also schon. Sie gilt, bis ein Reviewer das Nein mit Grund zurücknimmt (`POST /v1/inhalts-sperre`).
 
 Das Zurücknehmen gibt nichts frei. Der alte Vorschlag bleibt `REJECTED`, und jede offene Karte und jede nicht ausgeführte Freigabe mit demselben Inhalt oder derselben `vorschlag_id` wird `EXPIRED`. Der Agent muss neu vorschlagen, das gibt eine neue Karte und braucht ein neues Ja. Auf Stufe 1 läuft zu diesem Ziel weiter nichts allein. Mehrere Nein zum selben Inhalt gehen zusammen weg. Ein Nein zu einem anderen Inhalt unter derselben ID hält diese ID weiter fest, und eine Sperre des ganzen Ziels bleibt.
 

@@ -60,6 +60,7 @@ from gate_core import (
     DEMO_REVIEWER_TOKEN,
     MAX_OFFENE_VORSCHLAEGE,
     UNKNOWN_FRIST_SEK,
+    DatenBelegt,
     FreigabeGate,
     anzeige_status,
 )
@@ -414,13 +415,18 @@ def worker_fuehre_ticket_aus(
         return 502, {**aus, "nie_verbunden": True} if isinstance(getattr(err, "reason", err), ConnectionRefusedError) else aus
 
 
-def lies_nach_worker_fehler(gate: FreigabeGate, proposal_id: str, code: int, antwort: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+# Hier ging der Aufruf raus oder kann noch angekommen sein. „Nicht ausgeführt“ wäre bei diesen Ständen falsch.
+SCHON_GESENDET = ("EXECUTING", "EXECUTED", "LOGGED_ONLY", "OUTCOME_UNKNOWN", "RECONCILED_OK", "ESCALATED_MANUAL")
+
+
+def lies_nach_worker_fehler(gate: FreigabeGate, proposal_id: str, code: int, antwort: dict[str, Any],
+                            stand: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
     """Hat der Worker keine brauchbare Antwort, entscheidet der Stand im Gate, was der Mensch liest. Das Gate kann weiterarbeiten.
 
     „Nicht ausgeführt“ steht hier nur, wenn es feststeht (Technik-Prüfer, 26.12.)."""
     if antwort.get("error") not in ("worker_failed", "internal_error", "execute_failed", "replay_blocked"):
         return code, antwort
-    nachher = lese_proposal_status(gate, proposal_id) or {}
+    nachher = stand or lese_proposal_status(gate, proposal_id) or {}  # wer schon gelesen hat, gibt den Stand mit, sonst widersprechen sich zwei Blicke
     if nachher.get("ausgefuehrt") or nachher.get("nur_protokolliert"):
         return 200, {"status": nachher["status"], "proposal_id": proposal_id, "nachgelesen": True,
                      "neuer_zustand": {"daily_budget_eur": (nachher.get("freigegebene_args") or {}).get("daily_budget_eur")}}
@@ -458,7 +464,9 @@ def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> Non
         else:
             text, farbe = f"Vorschlag abgewiesen: {payload.get('grund') or payload.get('error', '')}", "31"
     elif pfad == "/v1/live/decide":
-        if payload.get("ausgefuehrt") or payload.get("nur_protokolliert"):
+        if status_code != 200 and (payload.get("ausgefuehrt") or payload.get("nur_protokolliert")):
+            text, farbe = "Zweiter Klick  der Vorschlag war schon durch, nichts neu ausgelöst", "2"
+        elif payload.get("ausgefuehrt") or payload.get("nur_protokolliert"):
             neu = ((payload.get("ausfuehrung") or {}).get("neuer_zustand") or {}).get("daily_budget_eur")
             kette = "Audit-Kette gültig" if (payload.get("kette") or {}).get("gueltig") else "Audit-Kette gebrochen"
             if payload.get("nur_protokolliert"):
@@ -1284,7 +1292,7 @@ def _baue_live_html(nonce: str = "") -> str:
         zeigeBanner(daten.entscheidung.reichweite === "ziel" ? "Abgelehnt. Für dieses Ziel kommt mit diesem Werkzeug nichts mehr, bis du es aufhebst."
           : "Abgelehnt. Derselbe Vorschlag ist gesperrt, bis du das Nein zurücknimmst.", "info");
       } else {
-        const grund = daten.entscheidung?.grund || daten.ausfuehrung?.grund || daten.grund || `HTTP ${status}`;
+        const grund = daten.grund || daten.entscheidung?.grund || daten.ausfuehrung?.grund || `HTTP ${status}`;
         zeigeBanner(`${ausgang(status, daten)}: ${grund}`, false);
         // Senior-Review W6: Karte bleibt bedienbar, solange der Vorschlag noch offen gelistet ist
         buttons.forEach((b) => { b.disabled = false; });
@@ -1687,9 +1695,9 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 gate.verwerfe_abgelaufene_freigaben()
                 gefunden = lese_freigabe_ticket(gate, proposal_id) if gefunden else None
                 stand = None if gefunden else lese_proposal_status(gate, proposal_id)
-                if stand and stand["status"] in ("EXECUTING", "EXECUTED", "LOGGED_ONLY", "OUTCOME_UNKNOWN", "RECONCILED_OK", "ESCALATED_MANUAL"):
+                if stand and stand["status"] in SCHON_GESENDET:
                     # Der erste Anlauf kam doch noch dran: sagen, was daraus wurde, statt „nicht ausgeführt“ (26.12.)
-                    exec_code, exec_res = lies_nach_worker_fehler(gate, proposal_id, 409, {"error": "replay_blocked"})
+                    exec_code, exec_res = lies_nach_worker_fehler(gate, proposal_id, 409, {"error": "replay_blocked"}, stand)
                     self._sende_json(409 if exec_code == 200 else exec_code, {"grund": "Der erste Anlauf ist schon durch, dieser Klick hat nichts mehr ausgelöst.", "ausfuehrung": exec_res, "ausgefuehrt": stand["ausgefuehrt"], "nur_protokolliert": stand["nur_protokolliert"], "kette": gate.pruefe_audit_kette()})
                     return
                 if not gefunden:
@@ -1728,14 +1736,20 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 daten.pop("proposal_id")  # gehört zur Route, das Gate kennt nur die Felder der Entscheidung
                 code, decide_res = gate.entscheide_proposal(token, proposal_id, daten)
                 if code != 200 or decide_res.get("status") != "APPROVED" or not decide_res.get("ticket"):
-                    self._sende_json(
-                        code,
-                        {
-                            "entscheidung": decide_res,
-                            "ausgefuehrt": False,
-                            "kette": gate.pruefe_audit_kette(),
-                        },
-                    )
+                    antwort = {"entscheidung": decide_res, "ausgefuehrt": False, "nur_protokolliert": False, "kette": gate.pruefe_audit_kette()}
+                    stand = lese_proposal_status(gate, proposal_id) if code != 200 else None
+                    if stand and stand["status"] in (*SCHON_GESENDET, "APPROVED"):
+                        # Zweiter Klick oder zweiter Tab: Sagen, was aus dem ersten wurde, statt „nicht ausgeführt“ (26.12.)
+                        exec_code, antwort["ausfuehrung"] = lies_nach_worker_fehler(gate, proposal_id, 409, {"error": "replay_blocked"}, stand)
+                        if stand["status"] == "APPROVED":
+                            exec_code = 504
+                            antwort["ausfuehrung"] = {"error": "outcome_unknown", "status": "APPROVED", "proposal_id": proposal_id,
+                                                      "grund": "Schon freigegeben, die Ausführung steht noch aus."}
+                        code = code if exec_code == 200 else exec_code
+                        antwort |= {"grund": "Dieser Vorschlag ist schon entschieden, dieser Klick hat nichts mehr ausgelöst."
+                                             + (" Der Stand steht in der Liste." if exec_code != 200 else ""),
+                                    "ausgefuehrt": stand["ausgefuehrt"], "nur_protokolliert": stand["nur_protokolliert"]}
+                    self._sende_json(code, antwort)
                     return
                 # Fester, deterministischer Python-Worker fuehrt das versiegelte Ticket 1x ueber POST /v1/execute aus
                 server_port = int(self.server.server_address[1])
@@ -1873,7 +1887,7 @@ def main() -> None:
             weitere_reviewer_tokens=lies_personen(os.environ.get("GATE_REVIEWER_PERSONEN", "")),
             lies_fliesstext=FliesstextPruefer(claude_cli(modell)).lies if modell else None,
         )
-    except ValueError as err:  # doppelte, leere oder namenlose Tokens
+    except (ValueError, DatenBelegt) as err:  # doppelte, leere oder namenlose Tokens, oder der Ordner gehört einem anderen Gate
         print(f"Gate startet nicht: {err}", file=sys.stderr)
         sys.exit(2)
     if not all(os.environ.get(k) for k in ("GATE_AGENT_TOKEN", "GATE_REVIEWER_TOKEN", "GATE_EXECUTOR_TOKEN", "GATE_HMAC_SECRET", "GATE_AUDIT_SECRET")):

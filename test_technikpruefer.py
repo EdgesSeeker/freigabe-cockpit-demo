@@ -4,6 +4,7 @@ B1  Dauert das Schreiben länger oder klemmt danach die Datenbank, ist der Ausga
 B2  „Nicht ausgeführt“ schließt der Lese-Abgleich erst nach einer Mindestwartezeit, auch nach einem Neustart.
 B3  Ein Werkzeug ohne Zielsystem endet auf „nur protokolliert“, nicht auf „ausgeführt“.
 B4  /live zeigt jeden ungeklärten Vorgang, bis er geklärt ist. Den echten Klick prüft test_browser.py.
+F1 bis F9  Zweite Runde: zweiter Start, zweiter Klick, ein Nein mitten im Vorschlag, zwei Vorgänge auf einem Ziel.
 Dazu der Mutationstest selbst und eine halbe letzte Zeile im Protokoll.
 Die sechs eingebauten Fehler, die am öffentlichen Stand überlebten, stehen als T01 bis T06 im Mutationstest. T02 bis T06 fängt diese Reihe,
 T01 (Pause von 12 Stunden beim Ändern) fängt test_offene_punkte.py.
@@ -15,7 +16,10 @@ Läuft ohne Zusatzpakete: python test_technikpruefer.py
 from __future__ import annotations
 
 import json
+import os
+import socket
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -34,7 +38,7 @@ from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import UNKNOWN_FRIST_SEK, FreigabeGate
 
-ERWARTETE_ANZAHL = 30
+ERWARTETE_ANZAHL = 40
 MANDANT, KAMPAGNE, ANDERE = "alpenblick-hotel", "skiurlaub-tirol", "winter-spa-tirol"
 T0 = 1_800_000_000
 WARTEZEIT = getattr(gate_core, "ABGLEICH_MINDESTWARTE_SEK", 0)
@@ -194,20 +198,22 @@ def b1_speichern_klemmt_einmal() -> tuple[bool, Any]:
 
 
 def b1_speichern_klemmt_dauerhaft() -> tuple[bool, Any]:
-    """Auch der Vermerk „unklar“ geht nicht. Über HTTP, ohne Neustart, bis zum Abgleich."""
-    g = neues_gate()
-    echt = g._setze_ergebnis
-    speichern_klemmt(g, 99)
-    with server_zu(g) as port:
-        pid = budget_vorschlag(g, "fest", ts=time.time())
-        c, r = ruf(port, "/v1/live/decide", {"proposal_id": pid, **klick(g, pid)})
-        g._setze_ergebnis = echt  # type: ignore[method-assign]  # die Datenbank geht wieder
-        _, u = ruf(port, "/v1/live/overview")
-        in_liste = [z["status"] for z in u["unklar"] if z["proposal_id"] == pid]
-        c_ab, ab = ruf(port, "/v1/reconcile", {"proposal_id": pid})
-    ok = (c == 504 and r["ausfuehrung"]["error"] == "outcome_unknown" and "Nichts wurde" not in json.dumps(r, ensure_ascii=False)
-          and budget(g) == 140 and in_liste == ["OUTCOME_UNKNOWN"] and (c_ab, ab.get("status")) == (200, "RECONCILED_OK"))
-    return ok, f"{c} {r.get('ausfuehrung', r)} | Liste {in_liste} | Abgleich {c_ab} {ab}"
+    """Auch der Vermerk „unklar“ geht nicht. Über HTTP, ohne Neustart, bis zum Abgleich, mit und ohne Blick in die Liste davor."""
+    ok, aus = True, []
+    for mit_liste in (True, False):
+        g = neues_gate()
+        echt = g._setze_ergebnis
+        speichern_klemmt(g, 99)
+        with server_zu(g) as port:
+            pid = budget_vorschlag(g, "fest", ts=time.time())
+            c, r = ruf(port, "/v1/live/decide", {"proposal_id": pid, **klick(g, pid)})
+            g._setze_ergebnis = echt  # type: ignore[method-assign]  # die Datenbank geht wieder
+            in_liste = [z["status"] for z in ruf(port, "/v1/live/overview")[1]["unklar"] if z["proposal_id"] == pid] if mit_liste else ["OUTCOME_UNKNOWN"]
+            c_ab, ab = ruf(port, "/v1/reconcile", {"proposal_id": pid})
+        ok = ok and (c == 504 and r["ausfuehrung"]["error"] == "outcome_unknown" and "Nichts wurde" not in json.dumps(r, ensure_ascii=False)
+                     and budget(g) == 140 and in_liste == ["OUTCOME_UNKNOWN"] and (c_ab, ab.get("status")) == (200, "RECONCILED_OK"))
+        aus.append(f"{c} {r.get('ausfuehrung', r)} | Liste {in_liste} | Abgleich {c_ab} {ab}")
+    return ok, aus
 
 
 def b1_nur_protokoll_klemmt() -> tuple[bool, Any]:
@@ -556,6 +562,237 @@ def p_kein_versteck() -> tuple[bool, Any]:
     return aus == [(False, True)] * 2, aus
 
 
+# --- Zweite Runde (26.12.): zweiter Start, zweiter Klick, ein Nein mitten im Vorschlag ----------------------------------
+
+HIER = Path(__file__).resolve().parent
+
+
+def haengendes_ziel(g: FreigabeGate) -> tuple[threading.Event, threading.Event]:
+    """Der Schreibaufruf bleibt stehen, bis weiter gesetzt ist. Danach schreibt er wirklich."""
+    echt, drin, weiter = g.ziel_schreiben, threading.Event(), threading.Event()
+
+    def lahm(**k: Any) -> dict:
+        drin.set()
+        weiter.wait(20)
+        return echt(**k)
+    g.ziel_schreiben = lahm
+    return drin, weiter
+
+
+def f1_zweiter_start() -> tuple[bool, Any]:
+    """gate_server.py ein zweites Mal gestartet, während ein Aufruf läuft: Der laufende Vorgang bleibt unberührt."""
+    ordner = Path(tempfile.mkdtemp(prefix="technik-zwei-"))
+    g = FreigabeGate(db_pfad=ordner / "gate_demo.sqlite", audit_pfad=ordner / "audit.jsonl")
+    drin, weiter = haengendes_ziel(g)
+    d, aus = freigabe(g, "zwei", time.time()), {}
+    faden = threading.Thread(target=lambda: aus.update(r=ausfuehren(g, d, time.time())))
+    faden.start()
+    drin.wait(10)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()  # der Port ist belegt, wie beim ersten Start
+        umgebung = {**os.environ, "GATE_DEMO": "1", "GATE_PORT": str(s.getsockname()[1]), "GATE_DATEN": str(ordner)}
+        lauf = subprocess.run([sys.executable, str(HIER / "gate_server.py")], env=umgebung, capture_output=True, text=True, encoding="utf-8", timeout=30)
+    mitten = status(g, d["pid"])
+    weiter.set()
+    faden.join(20)
+    ok = (lauf.returncode, mitten, status(g, d["pid"]), aus["r"][0]) == (2, "EXECUTING", "EXECUTED", 200)
+    return ok and "läuft schon ein Gate" in lauf.stderr and "execute.outcome_unknown" not in ereignisse(g), f"{lauf.returncode} {lauf.stderr[-200:]} {mitten} {status(g, d['pid'])}"
+
+
+def f1_sperre_nach_absturz() -> tuple[bool, Any]:
+    """Stirbt ein Gate ohne aufzuräumen, bleibt die Sperrdatei liegen. Der nächste Start geht trotzdem."""
+    ordner = Path(tempfile.mkdtemp(prefix="technik-tot-"))
+    code = ("import os, sys; sys.path.insert(0, sys.argv[1]); from gate_core import FreigabeGate\n"
+            "g = FreigabeGate(sys.argv[2] + '/gate.sqlite', sys.argv[2] + '/audit.jsonl')\nos._exit(9)")
+    tot = subprocess.run([sys.executable, "-c", code, str(HIER), str(ordner)], capture_output=True, text=True, timeout=30)
+    liegt = (ordner / "gate.sperre").exists()
+    g = neues_gate(ordner)
+    return tot.returncode == 9 and liegt and budget_vorschlag(g, "danach").startswith("prop-"), f"{tot} {liegt}"
+
+
+def f1_zwei_prozesse() -> tuple[bool, Any]:
+    """Zwei Gates in zwei Prozessen auf denselben Daten zerbrachen die Audit-Kette. Das zweite kommt nicht mehr hinein."""
+    ordner = Path(tempfile.mkdtemp(prefix="technik-kette-"))
+    g = neues_gate(ordner)
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); from gate_core import FreigabeGate, DEMO_REVIEWER_TOKEN as R\n"
+            "try:\n    g = FreigabeGate(sys.argv[2] + '/gate.sqlite', sys.argv[2] + '/audit.jsonl')\n"
+            "except Exception as e:\n    print(type(e).__name__); sys.exit(3)\n"
+            "for _ in range(40):\n    g.loese_not_aus(R, 'Probe Probe'); g.hebe_not_aus_auf(R, 'Probe Probe')")
+    proz = subprocess.Popen([sys.executable, "-c", code, str(HIER), str(ordner)], stdout=subprocess.PIPE, text=True)
+    for _ in range(40):
+        g.loese_not_aus(REVIEWER, "Probe Probe")
+        g.hebe_not_aus_auf(REVIEWER, "Probe Probe")
+    aus = proz.communicate(timeout=60)[0].strip()
+    k = g.pruefe_audit_kette()
+    return (proz.returncode, aus, k["gueltig"]) == (3, "DatenBelegt", True), f"{proz.returncode} {aus} {k}"
+
+
+def f1_spaetes_ergebnis() -> tuple[bool, Any]:
+    """Der Vorgang ist schon entschieden, wenn das Ergebnis kommt: Der Status bleibt, das Ergebnis steht im Protokoll."""
+    g = neues_gate()
+    drin, weiter = haengendes_ziel(g)
+    d, aus = freigabe(g, "spaet"), {}
+    faden = threading.Thread(target=lambda: aus.update(r=ausfuehren(g, d)))
+    faden.start()
+    drin.wait(10)
+    with g._connect() as conn:
+        conn.execute("UPDATE proposals SET status = 'RECONCILED_NOT_EXECUTED' WHERE proposal_id = ?", (d["pid"],))
+    weiter.set()
+    faden.join(20)
+    code, r = aus["r"]
+    ev = [e for e in g.lese_audit_log() if e["event"] == "execute.late_result"]
+    return (code, r.get("error"), status(g, d["pid"]), len(ev)) == (504, "outcome_unknown", "RECONCILED_NOT_EXECUTED", 1) and ev[0]["ergebnis"] == "EXECUTED", f"{aus} {status(g, d['pid'])} {ev}"
+
+
+def f2_zweiter_klick() -> tuple[bool, Any]:
+    """Zweiter Tab: Was der erste Klick ausgelöst hat, steht in der Antwort. Auch solange er noch läuft."""
+    aus = []
+    for tool, args in (("google_ads.set_budget", {"campaign_id": KAMPAGNE, "daily_budget_eur": 140}), OHNE_ZIEL[0]):
+        g = neues_gate()
+        with server_zu(g) as port:
+            pid = vorschlag(g, "doppelt", args, tool, time.time())
+            body = {"proposal_id": pid, **klick(g, pid)}
+            ruf(port, "/v1/live/decide", body)
+            c, r = ruf(port, "/v1/live/decide", body)
+            c2, r2 = ruf(port, "/v1/live/decide", {**body, "decision": "reject"})
+            aus += [(c, r["ausgefuehrt"], r.get("nur_protokolliert")), (c2, r2["ausgefuehrt"], r2.get("nur_protokolliert"))]
+    g = neues_gate()
+    drin, weiter = haengendes_ziel(g)
+    with server_zu(g) as port:
+        pid = budget_vorschlag(g, "laeuft", ts=time.time())
+        body = {"proposal_id": pid, **klick(g, pid)}
+        faden = threading.Thread(target=lambda: ruf(port, "/v1/live/decide", body))
+        faden.start()
+        drin.wait(10)
+        c, r = ruf(port, "/v1/live/decide", body)
+        weiter.set()
+        faden.join(20)
+        aus.append((c, r["ausgefuehrt"], (r.get("ausfuehrung") or {}).get("error")))
+    g = neues_gate()
+    with server_zu(g) as port:  # freigegeben, der Worker ist noch nicht dran
+        d = freigabe(g, "wartet", time.time())
+        c, r = ruf(port, "/v1/live/decide", {"proposal_id": d["pid"], **klick(g, d["pid"])})
+        aus.append((c, r["ausgefuehrt"], (r.get("ausfuehrung") or {}).get("error")))
+    g = neues_gate()
+    with server_zu(g) as port:  # Gegenprobe: abgelehnt ist wirklich nicht ausgeführt
+        pid = budget_vorschlag(g, "nein", ts=time.time())
+        g.entscheide_proposal(REVIEWER, pid, {"decision": "reject", "notiz": "nein danke"})
+        c, r = ruf(port, "/v1/live/decide", {"proposal_id": pid, **klick(g, pid)})
+        aus.append((c, r["ausgefuehrt"], (r.get("ausfuehrung") or {}).get("error")))
+    soll = [(409, True, False)] * 2 + [(409, False, True)] * 2 + [(504, False, "outcome_unknown")] * 2 + [(409, False, None)]
+    return aus == soll, aus
+
+
+def f2_fertig_zwischen_zwei_blicken() -> tuple[bool, Any]:
+    """Der erste Aufruf wird fertig, während der zweite Klick beantwortet wird. Die Antwort darf sich nicht selbst widersprechen."""
+    g = neues_gate()
+    drin, weiter = haengendes_ziel(g)
+    echt = gate_server.lese_proposal_status
+    with server_zu(g) as port:
+        pid = budget_vorschlag(g, "blick", ts=time.time())
+        body = {"proposal_id": pid, **klick(g, pid)}
+        faden = threading.Thread(target=lambda: ruf(port, "/v1/live/decide", body))
+        faden.start()
+        drin.wait(10)
+
+        def liest(*a: Any, **k: Any) -> Any:
+            stand = echt(*a, **k)
+            weiter.set()
+            faden.join(20)
+            return stand
+        gate_server.lese_proposal_status = liest
+        try:
+            c, r = ruf(port, "/v1/live/decide", body)
+        finally:
+            gate_server.lese_proposal_status = echt
+    passt = r["ausgefuehrt"] is True or r["ausfuehrung"].get("error") == "outcome_unknown"
+    return status(g, pid) == "EXECUTED" and passt, f"{c} {r}"
+
+
+def nein_dazwischen(g: FreigabeGate, pid: str, reichweite: str) -> None:
+    """Das Nein fällt, nachdem die Sperren geprüft sind und bevor der neue Vorschlag gespeichert ist."""
+    echt = g._trockenlauf
+
+    def dazwischen(*a: Any) -> dict:
+        g._trockenlauf = echt  # type: ignore[method-assign]
+        assert g.entscheide_proposal(REVIEWER, pid, {"decision": "reject", "notiz": "auf keinen Fall", "reichweite": reichweite}, jetzt_ts=T0 + 900)[0] == 200
+        return echt(*a)
+    g._trockenlauf = dazwischen  # type: ignore[method-assign]
+
+
+def f4_nein_mitten_im_vorschlag() -> tuple[bool, Any]:
+    aus = []
+    for reichweite, budget in (("inhalt", 140), ("ziel", 150)):
+        g = neues_gate()
+        nein_dazwischen(g, budget_vorschlag(g, "erster"), reichweite)
+        c, r = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": "zweiter", "idempotency_key": "zweiter",
+                                           "args": {"campaign_id": KAMPAGNE, "daily_budget_eur": budget}}, jetzt_ts=T0 + 900)
+        aus.append((c, r.get("code")))
+    return aus == [(403, "dauerhaft_gesperrt"), (403, "ziel_gesperrt")], aus
+
+
+def f4_nein_auf_stufe_1() -> tuple[bool, Any]:
+    """Der Agent darf Entwürfe allein. Während sein nächster Entwurf geprüft wird, sagt ein Mensch Nein zur Seite eines anderen Agenten."""
+    import test_probelauf as probe
+    aus = []
+    for text, reichweite in (("Text X", "inhalt"), ("anderer Text", "inhalt"), ("anderer Text", "ziel")):
+        g = probe.neues_gate(weitere_agent_tokens={"agent-zwei-token-1234567890": "agent-zwei"})
+        probe.bewaehre(g, T0)
+        fremd = g.erstelle_proposal("agent-zwei-token-1234567890", {"mandant_id": MANDANT, "tool_name": "cms.save_draft", "vorschlag_id": "fremd",
+                                    "args": {"page": "entwurf/boese", "inhalt": "Text X"}}, jetzt_ts=T0 + 890)[1]["proposal_id"]
+        nein_dazwischen(g, fremd, reichweite)
+        c, r = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "cms.save_draft", "vorschlag_id": "eigen",
+                                           "args": {"page": "entwurf/boese", "inhalt": text}}, jetzt_ts=T0 + 900)
+        aus.append((c, r.get("code") or r.get("outcome")))
+    return aus == [(403, "dauerhaft_gesperrt"), (202, "PENDING_APPROVAL"), (403, "ziel_gesperrt")], aus
+
+
+def f6_ziel_noch_unklar() -> tuple[bool, Any]:
+    """Budget 100 ist unklar. Budget 110 für dieselbe Kampagne geht erst nach dem Abgleich, eine andere Kampagne sofort."""
+    g = neues_gate()
+    vorher = freigabe(g, "b-vorher", budget=110)  # freigegeben, bevor A unklar wird
+    b = budget_vorschlag(g, "b-karte", 120)
+    a = freigabe(g, "a", budget=100)
+    echt = g.ziel_schreiben
+
+    def haengt(**_: Any) -> dict:
+        raise TimeoutError
+    g.ziel_schreiben = haengt
+    ausfuehren(g, a)
+    g.ziel_schreiben = echt
+    c1, r1 = ausfuehren(g, vorher)
+    c2, r2 = g.entscheide_proposal(REVIEWER, b, klick(g, b), jetzt_ts=T0)
+    andere = ausfuehren(g, freigabe(g, "andere", budget=70, kampagne=ANDERE))[0]
+    spaeter = T0 + WARTEZEIT + 5
+    klar = g.gleiche_ab(REVIEWER, a["pid"], jetzt_ts=spaeter)[1]["status"]
+    c3, r3 = g.entscheide_proposal(REVIEWER, b, klick(g, b), jetzt_ts=spaeter)
+    aus = [(c1, r1.get("error")), (c2, r2.get("error")), andere, klar, c3]
+    ok = aus == [(409, "ziel_unklar"), (409, "ziel_unklar"), 200, "RECONCILED_NOT_EXECUTED", 200]
+    return ok and "noch ein Vorgang ungeklärt" in r2["grund"], f"{aus} {r1} {r2} {r3.get('grund')}"
+
+
+def f9_vor_dem_aufruf_klemmt_alles() -> tuple[bool, Any]:
+    """Protokoll und Speichern klemmen, bevor der Aufruf rausgeht. Dann darf nirgends stehen, er sei rausgegangen."""
+    aus = []
+    for wie_oft in (0, 1, 99):  # nur das Protokoll klemmt, das Speichern klemmt einmal, das Speichern klemmt ganz
+        g = neues_gate()
+        d, echt, leere = freigabe(g, "voll"), g._setze_ergebnis, g._leere_outbox
+
+        def klemmt(*_: Any, **__: Any) -> None:
+            raise OSError("voll")
+        g._leere_outbox = klemmt  # type: ignore[method-assign]
+        speichern_klemmt(g, wie_oft)
+        c, r = ausfuehren(g, d)
+        steht = status(g, d["pid"])
+        g._leere_outbox, g._setze_ergebnis = leere, echt  # type: ignore[method-assign]
+        g.hole_verwaiste()  # der nächste Blick auf /live
+        aus.append((c, r["error"], r["status"], steht, status(g, d["pid"]), "ging raus" in r["grund"], "noch nicht speichern" in r["grund"],
+                    g.lese_ziel_zustand(MANDANT, KAMPAGNE)["daily_budget_eur"]))
+    gut = (503, "protokoll_klemmt", "FAILED_DEFINITE", "FAILED_DEFINITE", "FAILED_DEFINITE", False, False, 80)
+    return aus == [gut, gut, (503, "protokoll_klemmt", "EXECUTING", "EXECUTING", "FAILED_DEFINITE", False, True, 80)], aus
+
+
 def main() -> int:
     print("Funde des Technik-Prüfers: unklar ist unklar, protokolliert ist nicht ausgeführt")
     for name, fall in (
@@ -589,6 +826,16 @@ def main() -> int:
         ("Protokoll: Abbruch mitten in einem Umlaut, zweimal", p_halbes_zeichen),
         ("Protokoll: Fehlt nur der Zeilenumbruch, ist das keine Lücke", p_nur_umbruch_fehlt),
         ("Protokoll: Ein ersetzter Eintrag wird nicht zur harmlosen Lücke", p_kein_versteck),
+        ("F1 Ein zweiter Start von gate_server.py bricht ab und lässt den laufenden Aufruf in Ruhe", f1_zweiter_start),
+        ("F1 Eine liegengebliebene Sperrdatei nach einem Absturz hält den Start nicht auf", f1_sperre_nach_absturz),
+        ("F1 Ein zweiter Prozess auf denselben Daten kommt nicht hinein, die Audit-Kette bleibt gültig", f1_zwei_prozesse),
+        ("F1 Ein spätes Ergebnis überschreibt keinen abgeschlossenen Vorgang, steht aber im Protokoll", f1_spaetes_ergebnis),
+        ("F2 Zweiter Klick auf denselben Vorschlag: sagt, was daraus wurde, statt „nicht ausgeführt“", f2_zweiter_klick),
+        ("F2 Der erste Klick wird fertig, während der zweite beantwortet wird: nie „nicht ausgeführt“", f2_fertig_zwischen_zwei_blicken),
+        ("F4 Ein Nein während des Vorschlagens gilt schon: keine neue Karte", f4_nein_mitten_im_vorschlag),
+        ("F4 Ein Nein während des Vorschlagens gilt auch auf Stufe 1", f4_nein_auf_stufe_1),
+        ("F6 Solange ein Vorgang zu einer Kampagne unklar ist, geht kein zweiter auf dieselbe Kampagne", f6_ziel_noch_unklar),
+        ("F9 Klemmt vor dem Aufruf alles, steht nirgends, der Aufruf sei rausgegangen", f9_vor_dem_aufruf_klemmt_alles),
     ):
         pruefe(name, fall)
     bestanden = sum(1 for _, ok in ergebnisse if ok)
