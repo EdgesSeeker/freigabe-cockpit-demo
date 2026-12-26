@@ -127,7 +127,7 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("F06", "Stufe 3 ohne konkreten Inhalt freigebbar", "rules.py",
      "    if stufe < 3 or tool_name not in GENAUE_AENDERUNG_WERKZEUGE:", "    if True:"),
     ("F07", "Ticket von vor dem Not-Aus bleibt gültig", "gate_core.py",
-     'freigegeben_am <= int(zuletzt[0])', 'freigegeben_am < 0'),
+     "AND status = 'APPROVED' AND vor_not_aus = 1", "AND status = 'APPROVED' AND vor_not_aus = 2"),
     ("F08", "Proxy prüft proposal_id nur am Anfang", "mcp_gate_proxy.py",
      "PROPOSAL_ID_PATTERN.fullmatch(proposal_id)", "PROPOSAL_ID_PATTERN.match(proposal_id)"),
     ("F09", "Verbotsliste ohne gemeinsame Normalisierung", "peec_regeln.py",
@@ -389,6 +389,12 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("T33", "Der Aufruf ging nie raus und heißt trotzdem unklar", "gate_core.py", "if ging_raus and not ohne_ziel and status !=", "if not ohne_ziel and status !="),
     ("T35", "Ein nie gesendeter Aufruf wird später als unklar nachgetragen", "gate_core.py", "nie_gesendet = pid in self._nie_gesendet", "nie_gesendet = False"),
     ("T36", "Zwei Blicke auf den Stand widersprechen sich in einer Antwort", "gate_server.py", "nachher = stand or lese_proposal_status", "nachher = lese_proposal_status"),
+    ("T37", "Der Not-Aus entwertet offene Tickets nicht", "gate_core.py",
+     "            if aktiv:  # Jedes offene Ticket", "            if False:  # Jedes offene Ticket"),
+    ("T38", "Alte Datenbank: Tickets von vor dem Not-Aus gelten nach dem Umstieg wieder", "gate_core.py",
+     "AND EXISTS (SELECT 1 FROM not_aus)", "AND 0"),
+    ("T39", "Ein laufender Aufruf heißt ungeklärt", "gate_core.py", '"laeuft": r["status"] == "EXECUTING" and', '"laeuft": False and'),
+    ("T40", "Ein abgebrochener Aufruf heißt „läuft noch“", "gate_core.py", ' and r["proposal_id"] in self._laeuft', ""),
     ("T34", "Der Aufruf ging nie raus, die Meldung sagt das Gegenteil", "gate_core.py", "        if not ging_raus:\n", "        if False:\n"),
 ]
 

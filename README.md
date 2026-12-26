@@ -10,7 +10,7 @@ Ein KI-Agent schlägt etwas vor, mein Cockpit prüft es nach. Kostet es Geld ode
 
 KI-Agenten fragen oft. Wer jedes Mal antworten muss, sagt irgendwann einfach Ja. Mir ist das selbst passiert. Eine KI schlug mir vier Änderungen für die Bezahlseite meiner App vor, ich sagte zu allen auf einmal Ja. Am nächsten Tag stand dort ein Satz, der nicht stimmte.
 
-Im Beispiel oben will der Agent mehr Werbebudget. Er schreibt 120 auf 140 Euro am Tag, das klingt nach 20 Euro mehr. Eingestellt sind aber 80. Es wären also 60 Euro mehr, im Monat 1.800. Das Cockpit liest selbst nach und schickt den Vorschlag zurück, bevor ich ihn sehe.
+Im Beispiel oben will der Agent mehr Werbebudget. Er schreibt 120 auf 140 Euro am Tag, das klingt nach 20 Euro mehr. Eingestellt sind aber 80. Es wären also 60 Euro mehr, im Monat 1.800. Das Cockpit liest selbst nach. Schickt der Agent den alten Wert in einem eigenen Feld mit, geht der Vorschlag zurück, bevor ich ihn sehe. Steht er nur im Text, sehe ich auf der Karte trotzdem den echten Wert.
 
 ## Wer entscheidet was
 

@@ -753,9 +753,35 @@ def pruefe_erst_klaeren() -> None:
           ergebnis.fertig = true;
         """)
         check("Ungeklärter Vorgang an derselben Kampagne: Die Karte sagt „Klär ihn zuerst“, Freigeben ist aus, Ablehnen geht, andere Kampagnen bleiben frei",
-              "Klär ihn zuerst" in r.get("text", "") and r.get("aus") == [True, False] and r.get("andere") == [False, False] and r.get("breite") == 390, str(r))
+              "Klär ihn zuerst" in r.get("text", "") and "muss der Agent neu vorschlagen" in r["text"] and r.get("aus") == [True, False] and r.get("andere") == [False, False] and r.get("breite") == 390, str(r))
         check("Der Knopf auf der Karte führt zum ungeklärten Vorgang. Nach dem Nachlesen geht das Freigeben",
               r.get("fokus") == [True, "Im Ziel nachlesen", True] and r.get("fertig") is True, str(r))
+        # Der andere Aufruf läuft nur gerade: Da gibt es nichts zu klären, die Karte sagt warten
+        vierter = post(port, "/v1/proposals", {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "vorschlag_id": "vierter", "idempotency_key": "vierter",
+                                               "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 65}}, DEMO_AGENT_TOKEN)[1]["proposal_id"]
+        weiter = threading.Event()
+
+        def langsam(**k: object) -> dict:
+            weiter.wait(60)
+            return echt(**k)
+        gate.ziel_schreiben = langsam  # type: ignore[method-assign]
+        body = {"proposal_id": pids[2], "decision": "approve", "notiz": "Budget geprüft", "display_hash": gate.anzeige_hash(pids[2])}
+        faden = threading.Thread(target=lambda: post(port, "/v1/live/decide", body, DEMO_REVIEWER_TOKEN))
+        faden.start()
+        r = browser_lauf(port, f"const vierter = '{vierter}';" + """
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          const karte = seite.locator(`[data-proposal-id="${vierter}"]`);
+          await karte.locator("[data-klaeren]").waitFor({timeout: 10000});
+          ergebnis.text = await karte.locator("[data-klaeren]").innerText();
+          ergebnis.pille = await karte.locator(".pill").first().innerText();
+          ergebnis.aus = [await karte.locator(".btn-approve").isDisabled(), await karte.locator("[data-hin]").count()];
+        """)
+        weiter.set()
+        faden.join(30)
+        check("Läuft der andere Aufruf nur gerade, sagt die Karte „Bitte warten“ statt „Klär ihn“",
+              "Bitte warten" in r.get("text", "") and "Klär" not in r["text"] and r.get("pille") == "Anderer Aufruf läuft noch" and r.get("aus") == [True, 0], str(r))
     finally:
         server.shutdown()
         server.server_close()

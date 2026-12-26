@@ -57,7 +57,7 @@ Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein
 
 ## Not-Aus (Tabelle `not_aus`)
 
-Ein Reviewer löst ihn mit Grund aus und hebt ihn mit Grund auf. Solange er gilt, ergeben Freigeben und Ausführen 423, das Ticket bleibt unverbraucht. Nach dem Aufheben gilt kein Ticket, das vor dem Auslösen oder in derselben Sekunde entstand (409 `ticket_vor_not_aus`, dann neu freigeben). Die Sekunde ist Absicht. Im Zweifel hält das Gate an. Verglichen werden Uhrzeiten dieses Rechners: Stellt jemand die Uhr vor dem Auslösen zurück, kann ein älteres Ticket den Not-Aus überleben, bis es abläuft.
+Ein Reviewer löst ihn mit Grund aus und hebt ihn mit Grund auf. Solange er gilt, ergeben Freigeben und Ausführen 423, das Ticket bleibt unverbraucht. Beim Auslösen entwertet das Gate in derselben Transaktion jedes offene Ticket. Es gilt auch nach dem Aufheben nicht mehr (409 `ticket_vor_not_aus`, dann neu freigeben).
 
 ## Freigabe und Ticket (Tabelle `approvals.status`)
 

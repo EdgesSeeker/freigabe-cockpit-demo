@@ -19,7 +19,7 @@ from gate_core import FreigabeGate
 from gate_server import liste_offene_proposals
 from mcp_gate_proxy import TOOLS, propose_action
 
-ERWARTETE_ANZAHL = 27
+ERWARTETE_ANZAHL = 28
 T0 = 2_000_000_000
 MANDANT = "alpenblick-hotel"
 ergebnisse: list[tuple[str, bool]] = []
@@ -71,6 +71,15 @@ def main() -> int:
                     ("„gibt es nicht“ in anderer Schreibweise", sagt("gibt_es_nicht", " SkiUrlaub-Tirol "))):
         c, d = vorschlag(g, f"f-{name}".encode("ascii", "ignore").decode(), [b])
         check(f"Widerlegt: {name}, 409", c == 409 and d.get("code") == "behauptung_widerlegt", f"{c} {d}")
+    # Das Beispiel aus der README: „von 120 auf 140“, eingestellt sind 80
+    beispiel = {"args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 140}, "begruendung": "Tagesbudget von 120 auf 140 EUR."}
+    g_bsp = neues_gate()
+    c_feld, d_feld = vorschlag(g_bsp, "im-feld", [sagt("budget_ist", "skiurlaub-tirol", wert=120)], **beispiel)
+    c_text, d_text = vorschlag(g_bsp, "im-text", **beispiel)
+    zahlen = karte(g_bsp, d_text.get("proposal_id", "")).get("trockenlauf_anzeige", {})
+    check("README-Beispiel: Der falsche alte Wert im eigenen Feld geht zurück, nur im Text kommt die Karte und zeigt den echten Wert",
+          (c_feld, d_feld.get("code"), c_text) == (409, "behauptung_widerlegt", 202) and (zahlen.get("alt_budget_eur"), zahlen.get("neu_budget_eur")) == (80, 140),
+          f"{c_feld} {d_feld} {c_text} {zahlen}")
     check("Widerlegt: keine Karte beim Menschen", liste_offene_proposals(g, jetzt_ts=T0) == [])
     check("Widerlegt: steht im Protokoll", [e["event"] for e in g.lese_audit_log()].count("proposal.denied_claim") == 4)
     c, d = vorschlag(g, "eine-falsch", [sagt("gibt_es", "skiurlaub-tirol"), sagt("gibt_es_nicht", "winter-spa-tirol")])

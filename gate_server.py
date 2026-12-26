@@ -217,7 +217,7 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
             # Ein Hinweis neben der Karte, nicht Teil des display_hash: er ändert nichts daran, was freigegeben wird
             "frueheres_nein": neins.get((r["mandant_id"], ziel_einer_aktion(json.loads(r["args_json"])))),
             "veraltet": veraltet[r["proposal_id"]],  # Grund oder None, ebenfalls nicht im display_hash
-            "erst_klaeren": erst_klaeren[r["proposal_id"]],  # ein ungeklärter Vorgang an derselben Kampagne, oder None
+            "erst_klaeren": erst_klaeren[r["proposal_id"]],  # ein laufender oder ungeklärter Vorgang an derselben Kampagne, oder None
             "wartet_auf_stichprobe": bool(r["wartet_auf_stichprobe"]),  # nur hier, der Agent erfährt es nicht
             "ziel": (ziel_einer_aktion(json.loads(r["args_json"])) or (None, None))[1],  # None: kein Kästchen zum Sperren
             "stufe": int(r["stufe"]),
@@ -869,25 +869,27 @@ def _baue_live_html(nonce: str = "") -> str:
     if (text && el.textContent !== PRUEF_TEXT.hinweis + text) el.innerHTML = `<strong>${esc(PRUEF_TEXT.hinweis)}</strong>${esc(text)}`;
   }
 
-  // Solange ein anderer Vorgang an dieser Kampagne ungeklärt ist, weist das Gate den Klick ab. Die Karte sagt, was jetzt zu tun ist, und führt hin.
+  // Solange ein anderer Vorgang an dieser Kampagne läuft oder ungeklärt ist, weist das Gate den Klick ab. Die Karte sagt, was jetzt zu tun ist.
   function setzeErstKlaeren(card, p) {
-    const el = card.querySelector("[data-klaeren]"), id = p.veraltet ? "" : p.erst_klaeren || "";
+    const el = card.querySelector("[data-klaeren]"), offen = p.veraltet ? null : p.erst_klaeren, id = offen?.proposal_id || "";
     card.dataset.erstKlaeren = id;
     el.hidden = !id;
     if (!id) return;
     const pill = card.querySelector(".pill");
-    pill.textContent = "Erst anderen Vorgang klären";
-    pill.className = "pill pill-err";
-    if (el.dataset.fuer === id) return;
-    el.dataset.fuer = id;
-    el.innerHTML = `<strong>${esc(PRUEF_TEXT.hinweis)}</strong> Bei dieser Kampagne ist ein früherer Vorgang noch ungeklärt. Klär ihn zuerst, dann kannst du hier freigeben. Ablehnen geht schon jetzt.<br><button type="button" data-hin style="margin-top:8px">Zum ungeklärten Vorgang</button>`;
+    pill.textContent = offen.laeuft ? "Anderer Aufruf läuft noch" : "Erst anderen Vorgang klären";
+    pill.className = "pill " + (offen.laeuft ? "pill-warn" : "pill-err");
+    const fuer = `${id}:${offen.laeuft}`;
+    if (el.dataset.fuer === fuer) return;
+    el.dataset.fuer = fuer;
+    if (offen.laeuft) {
+      el.innerHTML = `<strong>${esc(PRUEF_TEXT.hinweis)}</strong> Bei dieser Kampagne läuft noch ein anderer Aufruf. Bitte warten. Klappt er, muss der Agent neu vorschlagen. Ablehnen geht schon jetzt.`;
+      return;
+    }
+    el.innerHTML = `<strong>${esc(PRUEF_TEXT.hinweis)}</strong> Bei dieser Kampagne ist ein früherer Vorgang noch ungeklärt. Klär ihn zuerst. Wurde er nicht ausgeführt, kannst du danach hier freigeben. Wurde er ausgeführt, muss der Agent neu vorschlagen. Ablehnen geht schon jetzt.<br><button type="button" data-hin style="margin-top:8px">Zum ungeklärten Vorgang</button>`;
     el.querySelector("[data-hin]").addEventListener("click", () => {
       const ziel = document.querySelector(`[data-unklar-id="${CSS.escape(id)}"]`);
-      if (!ziel) { zeigeBanner("Der frühere Aufruf läuft gerade noch. Meist ist er in ein paar Sekunden fertig, dann geht es hier weiter.", "info"); return; }
-      ziel.scrollIntoView({ block: "center" });
-      const erstes = ziel.querySelector("textarea, button") || ziel;
-      if (erstes === ziel) ziel.tabIndex = -1;
-      erstes.focus({ preventScroll: true });
+      ziel?.scrollIntoView({ block: "center" });
+      ziel?.querySelector("textarea, button")?.focus({ preventScroll: true });
     });
   }
 

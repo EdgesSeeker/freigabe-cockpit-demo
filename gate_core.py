@@ -310,7 +310,8 @@ class FreigabeGate:
                     ticket_json TEXT,
                     decided_by TEXT NOT NULL,
                     decided_at INTEGER NOT NULL,
-                    consumed_at INTEGER
+                    consumed_at INTEGER,
+                    vor_not_aus INTEGER NOT NULL DEFAULT 0
                 );
 
                 CREATE TABLE IF NOT EXISTS blocked_ids (
@@ -345,8 +346,7 @@ class FreigabeGate:
                     aktiv INTEGER NOT NULL,
                     grund TEXT NOT NULL,
                     seit INTEGER NOT NULL,
-                    von TEXT NOT NULL,
-                    zuletzt_ausgeloest INTEGER
+                    von TEXT NOT NULL
                 );
 
                 -- 24.12.: ein Nein, das auf Wunsch des Menschen für das ganze Ziel gilt, je Werkzeug, bis er es aufhebt
@@ -428,10 +428,10 @@ class FreigabeGate:
                     """,
                     (s_key, s_mandant, json.dumps(s_state), int(time.time())),
                 )
-            # Alte Datenbanken ohne zuletzt_ausgeloest (Fremdprüfer 21.12.) bekommen die Spalte nachgereicht
-            if "zuletzt_ausgeloest" not in {r[1] for r in conn.execute("PRAGMA table_info(not_aus)")}:
-                conn.execute("ALTER TABLE not_aus ADD COLUMN zuletzt_ausgeloest INTEGER")
-                conn.execute("UPDATE not_aus SET zuletzt_ausgeloest = seit WHERE aktiv = 1")
+            # Alte Datenbanken ohne den Stempel (vor dem 26.12.): Gab es je einen Not-Aus, gilt im Zweifel kein offenes Ticket mehr
+            if "vor_not_aus" not in {r[1] for r in conn.execute("PRAGMA table_info(approvals)")}:
+                conn.execute("ALTER TABLE approvals ADD COLUMN vor_not_aus INTEGER NOT NULL DEFAULT 0")
+                conn.execute("UPDATE approvals SET vor_not_aus = 1 WHERE status = 'APPROVED' AND EXISTS (SELECT 1 FROM not_aus)")
             # 25.12.: auto_nr zählt allein gelaufene Fälle je Bereich. Fälle von früher haben keine Nummer, der erste Block beginnt danach.
             da = {r[1] for r in conn.execute("PRAGMA table_info(proposals)")}
             for spalte in ("auto_nr", "stichprobe", "gesehen_am", "wartet_auf_stichprobe"):
@@ -656,21 +656,26 @@ class FreigabeGate:
                 return str(r["proposal_id"])
         return None
 
-    @staticmethod
-    def offen_am_ziel(conn: sqlite3.Connection, mandant_id: str, args: dict[str, Any], ausser_proposal_id: str) -> str | None:
+    def offen_am_ziel(self, conn: sqlite3.Connection, mandant_id: str, args: dict[str, Any], ausser_proposal_id: str) -> dict[str, Any] | None:
         """Ein Vorgang an derselben Kampagne, der läuft, unklar ist oder bei einem Menschen liegt. Käme danach ein zweiter,
         könnte der erste ihn noch überschreiben, und kein Abgleich hielte die beiden auseinander (Technik-Prüfer, 26.12.)."""
         ziel = ziel_einer_aktion(args)
         if ziel is None or ziel[0] != "kampagne":  # nur Kampagnen haben ein Zielsystem
             return None
         for r in conn.execute(
-            "SELECT p.proposal_id, d.final_args_json FROM proposals p JOIN dispatches d ON d.proposal_id = p.proposal_id "
+            "SELECT p.proposal_id, p.status, d.final_args_json FROM proposals p JOIN dispatches d ON d.proposal_id = p.proposal_id "
             "WHERE p.status IN ('EXECUTING', 'OUTCOME_UNKNOWN', 'ESCALATED_MANUAL') AND p.mandant_id = ? AND p.proposal_id != ?",
             (mandant_id, ausser_proposal_id),
         ).fetchall():
             if ziel_einer_aktion(json.loads(r["final_args_json"])) == ziel:
-                return str(r["proposal_id"])
+                return {"proposal_id": str(r["proposal_id"]), "laeuft": r["status"] == "EXECUTING" and r["proposal_id"] in self._laeuft}
         return None
+
+    @staticmethod
+    def _warum_warten(offen: dict[str, Any]) -> str:
+        if offen["laeuft"]:
+            return f"Bei dieser Kampagne läuft noch ein anderer Aufruf ({offen['proposal_id']}). Bitte warten."
+        return f"Zu dieser Kampagne ist noch ein Vorgang ungeklärt ({offen['proposal_id']}). Klär ihn zuerst, er steht unter „Ungeklärt“."
 
     @staticmethod
     def _ziel_gesperrt(conn: sqlite3.Connection, mandant_id: str, tool_name: str, args: dict[str, Any]) -> bool:
@@ -1588,11 +1593,12 @@ class FreigabeGate:
             )
         with self._connect() as conn:
             conn.execute(
-                "INSERT INTO not_aus (id, aktiv, grund, seit, von, zuletzt_ausgeloest) VALUES (1, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(id) DO UPDATE SET aktiv = excluded.aktiv, grund = excluded.grund, seit = excluded.seit, von = excluded.von, "
-                "zuletzt_ausgeloest = COALESCE(excluded.zuletzt_ausgeloest, not_aus.zuletzt_ausgeloest)",
-                (1 if aktiv else 0, grund, now, akteur_id, now if aktiv else None),
+                "INSERT INTO not_aus (id, aktiv, grund, seit, von) VALUES (1, ?, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET aktiv = excluded.aktiv, grund = excluded.grund, seit = excluded.seit, von = excluded.von",
+                (1 if aktiv else 0, grund, now, akteur_id),
             )
+            if aktiv:  # Jedes offene Ticket ist ab jetzt entwertet, auch nach dem Aufheben. Ein Stempel, keine Uhrzeit (Technik-Prüfer, 26.12.)
+                conn.execute("UPDATE approvals SET vor_not_aus = 1 WHERE status = 'APPROVED'")
             stand = self._not_aus_in_conn(conn)
             self._vormerken(
                 conn, event="not_aus.ausgeloest" if aktiv else "not_aus.aufgehoben",
@@ -1927,8 +1933,8 @@ class FreigabeGate:
 
             offen = self.offen_am_ziel(conn, prop["mandant_id"], final_args, proposal_id)
             if offen is not None:
-                grund = f"Zu dieser Kampagne ist noch ein Vorgang ungeklärt ({offen}). Klär ihn zuerst, er steht unter „Ungeklärt“."
-                return self._abweisen("decision.blocked_target_unknown", 409, rolle, akteur_id, {"proposal_id": proposal_id, "offen": offen, "grund": grund}, now,
+                grund = self._warum_warten(offen)
+                return self._abweisen("decision.blocked_target_unknown", 409, rolle, akteur_id, {"proposal_id": proposal_id, "offen": offen["proposal_id"], "grund": grund}, now,
                                       {"error": "ziel_unklar", "grund": grund})
 
             # Lücke 1 (24.12.): beim Klick noch einmal nachlesen. Eine Aussage über eine andere Kampagne deckt der State-Witness nicht ab.
@@ -2154,15 +2160,12 @@ class FreigabeGate:
                 conn.execute("ROLLBACK")
                 return self._not_aus_abweisung("execute.not_aus_aktiv", rolle, akteur_id, {"mandant_id": mandant_id}, now, stand)
             # Fremdprüfer 21.12.: ein Ticket von vor dem letzten Not-Aus gilt nicht mehr, auch nach dem Aufheben
-            zuletzt = conn.execute("SELECT zuletzt_ausgeloest FROM not_aus WHERE id = 1").fetchone()
-            freigegeben_am = ticket.get("approved_at") if isinstance(ticket, dict) else None
-            if not isinstance(freigegeben_am, int):
-                freigegeben_am = 0  # kein Zeitpunkt zählt als „vor dem Not-Aus“
-            if zuletzt and zuletzt[0] is not None and isinstance(ticket, dict) and freigegeben_am <= int(zuletzt[0]):
+            if isinstance(ticket, dict) and conn.execute("SELECT 1 FROM approvals WHERE proposal_id = ? AND status = 'APPROVED' AND vor_not_aus = 1",
+                                                         (str(ticket.get("proposal_id")),)).fetchone():
                 conn.execute("ROLLBACK")
                 return self._abweisen(
                     "execute.ticket_vor_not_aus", 409, rolle, akteur_id,
-                    {"mandant_id": mandant_id, "not_aus_ausgeloest": int(zuletzt[0])}, now,
+                    {"mandant_id": mandant_id, "proposal_id": str(ticket.get("proposal_id"))}, now,
                     {"error": "ticket_vor_not_aus", "grund": "Das Ticket stammt von vor dem letzten Not-Aus. Bitte neu freigeben."},
                 )
             aktueller_zustand = self._lese_ziel_zustand_in_conn(conn, mandant_id, campaign_id)
@@ -2297,8 +2300,8 @@ class FreigabeGate:
             offen = self.offen_am_ziel(conn, mandant_id, args, proposal_id)
             if offen is not None:
                 conn.execute("ROLLBACK")
-                grund = f"Zu dieser Kampagne ist noch ein Vorgang ungeklärt ({offen}). Klär ihn zuerst, er steht unter „Ungeklärt“. Nichts wurde geändert, das Ticket gilt noch."
-                return self._abweisen("execute.blocked_target_unknown", 409, rolle, akteur_id, {"proposal_id": proposal_id, "offen": offen, "grund": grund}, now,
+                grund = f"{self._warum_warten(offen)} Nichts wurde geändert, das Ticket gilt noch."
+                return self._abweisen("execute.blocked_target_unknown", 409, rolle, akteur_id, {"proposal_id": proposal_id, "offen": offen["proposal_id"], "grund": grund}, now,
                                       {"error": "ziel_unklar", "grund": grund})
             # Fund 5 (24.12.): die Freigabe stützt sich auf die Aussagen des Agenten. Stimmt eine jetzt nicht mehr, wird nichts geschrieben,
             # und das Ticket bleibt durch den Rollback unverbraucht. Der State-Witness deckt nur die Kampagne auf der Karte ab.

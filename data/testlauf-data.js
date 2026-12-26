@@ -1,6 +1,6 @@
 // Automatisch erzeugt von testlauf.py, nicht von Hand ändern
 window.TESTLAUF_DATA = {
- "zeit": "2026-12-26T15:34Z",
+ "zeit": "2026-12-26T16:02Z",
  "laeufe": [
   {"befehl": "python eval_check.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis: 49/49 Prüffälle bestanden.", "bestanden": 49, "gesamt": 49},
   {"befehl": "python demo_connector.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (HTTP-Gate + Connector): 14/14 Szenarien bestanden.", "bestanden": 14, "gesamt": 14},
@@ -17,12 +17,12 @@ window.TESTLAUF_DATA = {
   {"befehl": "python test_not_aus.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Not-Aus): 16/16 Prüfungen bestanden.", "bestanden": 16, "gesamt": 16},
   {"befehl": "python test_fremdpruefer.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Fremdprüfer): 54/54 Prüfungen bestanden.", "bestanden": 54, "gesamt": 54},
   {"befehl": "python test_offene_punkte.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Offene Punkte): 49/49 Prüfungen bestanden.", "bestanden": 49, "gesamt": 49},
-  {"befehl": "python test_behauptungen.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Behauptungen): 27/27 Prüfungen bestanden.", "bestanden": 27, "gesamt": 27},
+  {"befehl": "python test_behauptungen.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Behauptungen): 28/28 Prüfungen bestanden.", "bestanden": 28, "gesamt": 28},
   {"befehl": "python test_live_knoepfe.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Live-Knöpfe): 24/24 Prüfungen bestanden.", "bestanden": 24, "gesamt": 24},
   {"befehl": "python test_probelauf.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Probelauf): 71/71 Prüfungen bestanden.", "bestanden": 71, "gesamt": 71},
   {"befehl": "python test_eingaenge.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Eingänge): 44/44 Prüfungen bestanden.", "bestanden": 44, "gesamt": 44},
   {"befehl": "python test_fliesstext.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Fließtext-Prüfer): 64/64 Prüfungen bestanden.", "bestanden": 64, "gesamt": 64},
-  {"befehl": "python test_technikpruefer.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Technik-Prüfer): 40/40 Prüfungen bestanden.", "bestanden": 40, "gesamt": 40},
+  {"befehl": "python test_technikpruefer.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Technik-Prüfer): 45/45 Prüfungen bestanden.", "bestanden": 45, "gesamt": 45},
   {"befehl": "python test_zufall.py", "exit_code": 0, "ergebnis_zeile": "Ergebnis (Zufallsfolgen): 3/3 Prüfungen bestanden.", "bestanden": 3, "gesamt": 3}
  ]
 };

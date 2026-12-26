@@ -38,7 +38,7 @@ from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import UNKNOWN_FRIST_SEK, FreigabeGate
 
-ERWARTETE_ANZAHL = 40
+ERWARTETE_ANZAHL = 45
 MANDANT, KAMPAGNE, ANDERE = "alpenblick-hotel", "skiurlaub-tirol", "winter-spa-tirol"
 T0 = 1_800_000_000
 WARTEZEIT = getattr(gate_core, "ABGLEICH_MINDESTWARTE_SEK", 0)
@@ -772,6 +772,100 @@ def f6_ziel_noch_unklar() -> tuple[bool, Any]:
     return ok and "noch ein Vorgang ungeklärt" in r2["grund"], f"{aus} {r1} {r2} {r3.get('grund')}"
 
 
+def f6_laeuft_noch() -> tuple[bool, Any]:
+    """Läuft der andere Aufruf nur gerade, gibt es nichts zu klären. Dann heißt es warten, auf der Karte und beim Klick."""
+    g = neues_gate()
+    b = budget_vorschlag(g, "b", 120, ts=time.time())
+    drin, weiter = haengendes_ziel(g)
+    a = freigabe(g, "a", time.time(), budget=100)
+    faden = threading.Thread(target=lambda: ausfuehren(g, a, time.time()))
+    faden.start()
+    drin.wait(10)
+    karte = next(k for k in gate_server.liste_offene_proposals(g) if k["proposal_id"] == b)["erst_klaeren"]
+    c, r = g.entscheide_proposal(REVIEWER, b, klick(g, b))
+    weiter.set()
+    faden.join(20)
+    ok = karte == {"proposal_id": a["pid"], "laeuft": True} and (c, r["error"]) == (409, "ziel_unklar")
+    # Gegenprobe: Der Aufruf ist vorbei, nur das Ergebnis ließ sich nicht speichern. Warten hilft dann nicht, klären schon
+    g = neues_gate()
+    b = budget_vorschlag(g, "b", 120)
+    antwort_verloren(g)
+    speichern_klemmt(g, 99)
+    ausfuehren(g, freigabe(g, "a", budget=100))
+    c2, r2 = g.entscheide_proposal(REVIEWER, b, klick(g, b), jetzt_ts=T0)
+    ok = ok and (c2, r2["error"]) == (409, "ziel_unklar") and "Klär ihn zuerst" in r2["grund"]
+    return ok and "läuft noch" in r["grund"] and "Klär" not in r["grund"], f"{karte} {c} {r} {c2} {r2}"
+
+
+# --- F8: Der Not-Aus entwertet Tickets ohne Uhr ----------------------------------------------------------------------
+
+def an_und_aus(g: FreigabeGate, ts: float = T0) -> None:
+    assert g.loese_not_aus(REVIEWER, "Verdacht auf Fehlläufe", jetzt_ts=ts)[0] == 200
+    assert g.hebe_not_aus_auf(REVIEWER, "Ursache geklärt", jetzt_ts=ts)[0] == 200
+
+
+def f8_uhr_zurueck() -> tuple[bool, Any]:
+    """Die Uhr springt vor dem Auslösen 200 Sekunden zurück. Das ältere Ticket gilt trotzdem nicht mehr, ein neues in derselben Sekunde schon."""
+    g = neues_gate()
+    alt = freigabe(g, "alt", T0)
+    an_und_aus(g, T0 - 200)
+    c1, r1 = ausfuehren(g, alt, T0 - 199)
+    neu = freigabe(g, "neu", T0 - 200, budget=70, kampagne=ANDERE)
+    c2, _ = ausfuehren(g, neu, T0 - 200)
+    return (c1, r1.get("error"), c2, budget(g)) == (409, "ticket_vor_not_aus", 200, 80), f"{c1} {r1} {c2}"
+
+
+def f8_zweimal() -> tuple[bool, Any]:
+    """Zwei Not-Aus hintereinander, auch doppelt ausgelöst: Beide Tickets bleiben ungültig, das dritte gilt."""
+    g = neues_gate()
+    eins = freigabe(g, "eins", budget=100)
+    an_und_aus(g)
+    zwei = freigabe(g, "zwei", budget=70, kampagne=ANDERE)
+    g.loese_not_aus(REVIEWER, "Verdacht auf Fehlläufe", jetzt_ts=T0)
+    an_und_aus(g)
+    drei = freigabe(g, "drei", budget=110)
+    aus = [ausfuehren(g, d)[0] for d in (eins, zwei, drei)]
+    return aus == [409, 409, 200], aus
+
+
+def f8_freigabe_mittendrin() -> tuple[bool, Any]:
+    """Der Not-Aus kommt, während eine Freigabe gerade gespeichert wird. Er wartet auf sie und entwertet ihr Ticket."""
+    g = neues_gate()
+    echt, faeden = gate_core.signiere_ticket, []
+
+    def dabei(**k: Any) -> dict:
+        faeden.append(threading.Thread(target=lambda: g.loese_not_aus(REVIEWER, "Verdacht auf Fehlläufe", jetzt_ts=T0 - 5)))
+        faeden[0].start()
+        time.sleep(0.3)
+        return echt(**k)
+    gate_core.signiere_ticket = dabei
+    try:
+        d = freigabe(g, "mitten")
+    finally:
+        gate_core.signiere_ticket = echt
+    faeden[0].join(20)
+    aktiv = g.not_aus_status()["aktiv"]
+    g.hebe_not_aus_auf(REVIEWER, "Ursache geklärt", jetzt_ts=T0)
+    c, r = ausfuehren(g, d)
+    return aktiv and (c, r.get("error")) == (409, "ticket_vor_not_aus"), f"{aktiv} {c} {r}"
+
+
+def f8_alte_datenbank() -> tuple[bool, Any]:
+    """Eine Datenbank von vor dem 26.12. hat den Stempel nicht. Gab es dort je einen Not-Aus, gilt kein offenes Ticket mehr, sonst alle."""
+    aus = []
+    for mit_not_aus in (True, False):
+        ordner = Path(tempfile.mkdtemp(prefix="technik-alt-"))
+        g = neues_gate(ordner)
+        d = freigabe(g, "alt")
+        if mit_not_aus:
+            an_und_aus(g, T0 - 200)
+        with g._connect() as conn:
+            if "vor_not_aus" in {r[1] for r in conn.execute("PRAGMA table_info(approvals)")}:
+                conn.execute("ALTER TABLE approvals DROP COLUMN vor_not_aus")
+        aus.append(ausfuehren(neues_gate(ordner), d)[0])
+    return aus == [409, 200], aus
+
+
 def f9_vor_dem_aufruf_klemmt_alles() -> tuple[bool, Any]:
     """Protokoll und Speichern klemmen, bevor der Aufruf rausgeht. Dann darf nirgends stehen, er sei rausgegangen."""
     aus = []
@@ -835,6 +929,11 @@ def main() -> int:
         ("F4 Ein Nein während des Vorschlagens gilt schon: keine neue Karte", f4_nein_mitten_im_vorschlag),
         ("F4 Ein Nein während des Vorschlagens gilt auch auf Stufe 1", f4_nein_auf_stufe_1),
         ("F6 Solange ein Vorgang zu einer Kampagne unklar ist, geht kein zweiter auf dieselbe Kampagne", f6_ziel_noch_unklar),
+        ("F6 Läuft der andere Aufruf nur gerade, heißt es warten statt klären", f6_laeuft_noch),
+        ("F8 Uhr zurückgestellt: Der Not-Aus entwertet das ältere Ticket trotzdem", f8_uhr_zurueck),
+        ("F8 Zweimal Not-Aus hintereinander: Kein altes Ticket lebt wieder auf", f8_zweimal),
+        ("F8 Eine Freigabe, die während des Auslösens durchgeht, ist auch entwertet", f8_freigabe_mittendrin),
+        ("F8 Alte Datenbank ohne den Stempel", f8_alte_datenbank),
         ("F9 Klemmt vor dem Aufruf alles, steht nirgends, der Aufruf sei rausgegangen", f9_vor_dem_aufruf_klemmt_alles),
     ):
         pruefe(name, fall)
