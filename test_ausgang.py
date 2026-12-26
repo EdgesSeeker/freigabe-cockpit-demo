@@ -13,6 +13,7 @@ from __future__ import annotations
 import sqlite3
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import gate_core
@@ -141,7 +142,7 @@ def main() -> int:
     zaehler(g, "timeout_vor_schreiben")
     ausfuehren(g, d)
     pid = d["ticket"]["proposal_id"]
-    c_r, r = g.gleiche_ab(REVIEWER, pid)
+    c_r, r = g.gleiche_ab(REVIEWER, pid, jetzt_ts=time.time() + gate_core.ABGLEICH_MINDESTWARTE_SEK)
     g.ziel_schreiben = g._schreibe_simuliertes_ziel
     d_neu = freigabe(g, "t2b", 130)
     c_neu, _ = ausfuehren(g, d_neu) if d_neu.get("ticket") else (0, {})
@@ -165,7 +166,6 @@ def main() -> int:
     ausfuehren(g, d)
     pid = d["ticket"]["proposal_id"]
     c_frueh, r_frueh = g.gleiche_ab(REVIEWER, pid)
-    import time
     c_spaet, r_spaet = g.gleiche_ab(REVIEWER, pid, jetzt_ts=time.time() + gate_core.UNKNOWN_FRIST_SEK + 60)
     check("Unklarer Abgleich bleibt OUTCOME_UNKNOWN, nach der Frist ESCALATED_MANUAL",
           c_frueh == 202 and r_frueh.get("status") == "OUTCOME_UNKNOWN" and c_spaet == 200 and r_spaet.get("status") == "ESCALATED_MANUAL",

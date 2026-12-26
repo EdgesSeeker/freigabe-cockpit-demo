@@ -155,6 +155,8 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Liest den aktuellen Status eines eingereichten Vorschlags beim Freigabe-Gate "
             "(PENDING_APPROVAL, APPROVED, EXECUTED, REJECTED oder EXPIRED) samt Zielwert. "
+            "LOGGED_ONLY heißt: freigegeben und protokolliert, aber nirgends ausgeführt. "
+            "OUTCOME_UNKNOWN heißt: Ausgang offen, nicht noch einmal vorschlagen. "
             "Liefert nie Freigabe-Tickets oder Reviewer-Daten."
         ),
         "inputSchema": {

@@ -2,6 +2,7 @@
 
 Jede Zeile trägt den Hash der Zeile davor und eine Signatur mit eigenem Schlüssel (HMAC). So fällt eine geänderte oder
 gelöschte Zeile auf. Ein Anker in einer zweiten Datei zählt mit, damit auch ein abgeschnittenes Ende auffällt.
+Bricht das Schreiben mitten in einer Zeile ab, bleibt das Bruchstück stehen, und der nächste Eintrag nennt es als Lücke.
 Wer in Schleife abgewiesen wird, füllt das Protokoll nicht: Der Rest wird gezählt und mit der nächsten Zeile genannt.
 Was hineinkommt und wann, entscheidet gate_core.py.
 """
@@ -26,6 +27,7 @@ DEMO_AUDIT_SECRET = "demo-audit-kette-schluessel-21"
 _GEDROSSELT = frozenset({"execute.forbidden_role", "execute.reconcile_forbidden", "execute.reconcile_unauthorized",
                          "execute.resolve_forbidden", "execute.resolve_unauthorized", "http.internal_error"})
 ABWEISUNGEN_PRO_MINUTE = 10
+LUECKE = "protokoll.luecke"  # Eintrag direkt nach einer Zeile, die beim Schreiben abbrach
 LOG_TEXT_MAX = 500  # längere Texte einer Abweisung kommen gekürzt ins Protokoll
 
 
@@ -35,39 +37,61 @@ def _berechne_audit_entry_hash(eintrag_ohne_hash: dict[str, Any], schluessel: st
     return hmac.new(schluessel.encode("utf-8"), audit_json(eintrag_ohne_hash).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-def pruefe_audit_kette(audit_pfad: str | Path, schluessel: str = DEMO_AUDIT_SECRET) -> dict[str, Any]:
-    """Prüft die HMAC-Kette von audit.jsonl auf nachträgliche Aenderungen oder Löschungen."""
-    pfad = Path(audit_pfad)
-    if not pfad.exists():
-        return {"gueltig": True, "eintraege": 0, "fehler": None}
+def _zeilen(pfad: Path) -> list[bytes]:
+    """Alle nicht leeren Zeilen als Bytes. Getrennt nur am Umbruch, den schreibe setzt: Ein Bruchstück kann mitten in einem Zeichen enden."""
+    return [z for z in pfad.read_bytes().split(b"\n") if z.strip()] if pfad.exists() else []
 
-    zeilen = [z for z in pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
+
+def _objekt(zeile: bytes) -> dict[str, Any] | None:
+    """Der Eintrag einer Zeile. None: Bruchstück."""
+    try:
+        obj = json.loads(zeile.decode("utf-8"))
+    except (ValueError, RecursionError):  # auch UnicodeDecodeError
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def _fingerabdruck(zeile: bytes) -> str:
+    return hashlib.sha256(zeile).hexdigest()
+
+
+def pruefe_audit_kette(audit_pfad: str | Path, schluessel: str = DEMO_AUDIT_SECRET, *, ohne_ende: bool = False) -> dict[str, Any]:
+    """Prüft die HMAC-Kette von audit.jsonl auf nachträgliche Aenderungen oder Löschungen.
+
+    Eine unlesbare Zeile ist nur dann keine Fälschung, wenn der Eintrag direkt danach sie mit Fingerabdruck als Lücke nennt.
+    „eintraege“ zählt die lesbaren Zeilen, „luecken“ die unlesbaren."""
     erwarteter_prev = "GENESIS"
-    for idx, zeile in enumerate(zeilen, start=1):
-        try:
-            obj = json.loads(zeile)
-        except json.JSONDecodeError as err:
-            return {"gueltig": False, "eintraege": idx - 1, "fehler": f"Zeile {idx}: ungültiges JSON ({err})."}
-        if not isinstance(obj, dict):
-            return {"gueltig": False, "eintraege": idx - 1, "fehler": f"Zeile {idx}: kein JSON-Objekt."}
+    eintraege = luecken = 0
+    offen: list[str] = []  # Fingerabdrücke unlesbarer Zeilen seit dem letzten Eintrag
+    erste_offene = 0
+
+    def nein(fehler: str) -> dict[str, Any]:
+        return {"gueltig": False, "eintraege": eintraege, "luecken": luecken, "fehler": fehler}
+
+    for idx, zeile in enumerate(_zeilen(Path(audit_pfad)), start=1):
+        obj = _objekt(zeile)
+        if obj is None:
+            erste_offene = erste_offene if offen else idx
+            offen.append(_fingerabdruck(zeile))
+            continue
+        genannt = obj.get("bruchstuecke") if obj.get("event") == LUECKE else []
+        if genannt != offen:
+            return nein(f"Zeile {erste_offene}: unlesbar, und der nächste Eintrag nennt sie nicht als Lücke." if offen
+                        else f"Zeile {idx}: nennt eine Lücke, die nicht da ist.")
         if obj.get("prev_hash") != erwarteter_prev:
-            return {
-                "gueltig": False,
-                "eintraege": idx - 1,
-                "fehler": f"Zeile {idx}: prev_hash stimmt nicht (Kette unterbrochen oder Zeile gelöscht).",
-            }
+            return nein(f"Zeile {idx}: prev_hash stimmt nicht (Kette unterbrochen oder Zeile gelöscht).")
         gespeicherter_hash = obj.get("entry_hash")
         ohne_hash = {k: v for k, v in obj.items() if k != "entry_hash"}
         berechnet = _berechne_audit_entry_hash(ohne_hash, schluessel)
-        if not isinstance(gespeicherter_hash, str) or not hmac.compare_digest(gespeicherter_hash, berechnet):
-            return {
-                "gueltig": False,
-                "eintraege": idx - 1,
-                "fehler": f"Zeile {idx}: entry_hash stimmt nicht (Eintrag manipuliert).",
-            }
+        if not isinstance(gespeicherter_hash, str) or not hmac.compare_digest(gespeicherter_hash.encode("utf-8"), berechnet.encode("utf-8")):
+            return nein(f"Zeile {idx}: entry_hash stimmt nicht (Eintrag manipuliert).")
         erwarteter_prev = gespeicherter_hash
-
-    return {"gueltig": True, "eintraege": len(zeilen), "fehler": None, "letzter_hash": erwarteter_prev}
+        luecken += len(offen)
+        offen = []
+        eintraege += 1
+    if offen and not ohne_ende:
+        return nein(f"Zeile {erste_offene}: unlesbar, das Schreiben brach mitten in der Zeile ab. Der nächste Eintrag hält die Lücke fest.")
+    return {"gueltig": True, "eintraege": eintraege, "luecken": luecken, "fehler": None, "letzter_hash": erwarteter_prev}
 
 
 class Protokoll:
@@ -131,40 +155,52 @@ class Protokoll:
             if self._stand is not None and self._ketten_kennung() != self._datei_kennung:
                 self._stand = None
             if self._stand is None:
-                # Passt das Log nicht zum Anker, bleibt der Anker stehen. Sonst machte die nächste Zeile ein gekürztes Log wieder gültig.
-                self._anker_fortschreiben = bool(self._pruefe_voll()["gueltig"])
-                if self._anker_fortschreiben and not self._anker_pfad.exists():
-                    self._schreibe_anker("GENESIS", 0)
-                prev_hash, anzahl = "GENESIS", 0
-                if self.pfad.exists():
-                    zeilen = [z for z in self.pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
-                    anzahl = len(zeilen)
-                    if zeilen:
-                        try:
-                            prev_hash = str(json.loads(zeilen[-1]).get("entry_hash", "GENESIS"))
-                        except json.JSONDecodeError:
-                            prev_hash = "BROKEN"
-                self._stand = (prev_hash, anzahl)
-            prev_hash, anzahl_vorher = self._stand
-
-            eintrag = {
+                self._lies_stand()
+            self._haenge_an({
                 "ts": int(time.time() if jetzt_ts is None else jetzt_ts),
                 "event": event,
                 "status_code": status_code,
                 "akteur_rolle": akteur_rolle,
                 "akteur_id": akteur_id,
                 **details,
-                "prev_hash": prev_hash,
-            }
-            eintrag["entry_hash"] = _berechne_audit_entry_hash(eintrag, self._schluessel)
-            with self.pfad.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
-                f.flush()
-                os.fsync(f.fileno())
-            self._stand = (eintrag["entry_hash"], anzahl_vorher + 1)
-            if self._anker_fortschreiben:
-                self._schreibe_anker(eintrag["entry_hash"], anzahl_vorher + 1)
-            self._datei_kennung = self._ketten_kennung()
+            })
+
+    def _haenge_an(self, kern: dict[str, Any]) -> None:
+        """Eine Zeile mit Kette und Signatur anhängen, danach den Anker nachziehen. Der Aufrufer hält _schloss."""
+        assert self._stand is not None
+        prev_hash, anzahl_vorher = self._stand
+        eintrag = {**kern, "prev_hash": prev_hash}
+        eintrag["entry_hash"] = _berechne_audit_entry_hash(eintrag, self._schluessel)
+        self._stand = None  # bricht das Schreiben ab, liest der nächste Eintrag das Dateiende neu und findet das Bruchstück
+        with self.pfad.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        self._stand = (eintrag["entry_hash"], anzahl_vorher + 1)
+        if self._anker_fortschreiben:
+            self._schreibe_anker(eintrag["entry_hash"], anzahl_vorher + 1)
+        self._datei_kennung = self._ketten_kennung()
+
+    def _lies_stand(self) -> None:
+        """Letzten Hash und Anzahl aus der Datei holen. Endet sie mit einem Bruchstück, kommt es als Lücke ins Protokoll (Technik-Prüfer, 26.12.)."""
+        zeilen = _zeilen(self.pfad)
+        ganze = len(zeilen)
+        while ganze and _objekt(zeilen[ganze - 1]) is None:
+            ganze -= 1
+        # Passt das Log nicht zum Anker, bleibt der Anker stehen. Sonst machte die nächste Zeile ein gekürztes Log wieder gültig.
+        # Ein Bruchstück am Ende zählt dafür nicht: Was davor steht, muss zum Anker passen.
+        self._anker_fortschreiben = bool(self._pruefe_voll(ohne_ende=True)["gueltig"])
+        if self._anker_fortschreiben and not self._anker_pfad.exists():
+            self._schreibe_anker("GENESIS", 0)
+        prev_hash = str((_objekt(zeilen[ganze - 1]) or {}).get("entry_hash", "GENESIS")) if ganze else "GENESIS"
+        self._stand = (prev_hash, sum(_objekt(z) is not None for z in zeilen))
+        if zeilen and not self.pfad.read_bytes().endswith(b"\n"):
+            with self.pfad.open("ab") as f:  # der neue Eintrag beginnt auf einer eigenen Zeile
+                f.write(b"\n")
+        if zeilen[ganze:]:
+            self._haenge_an({"ts": int(time.time()), "event": LUECKE, "status_code": 500, "akteur_rolle": "system", "akteur_id": "gate",
+                             "bruchstuecke": [_fingerabdruck(z) for z in zeilen[ganze:]], "zeile": ganze + 1,
+                             "grund": "Das Schreiben brach mitten in einer Zeile ab. Was dort stehen sollte, ist nicht mehr lesbar."})
 
     @staticmethod
     def _log_wert(wert: Any) -> Any:
@@ -208,9 +244,9 @@ class Protokoll:
             return None
         return (a.st_size, a.st_mtime_ns, a.st_ino, b.st_size, b.st_mtime_ns, b.st_ino)
 
-    def _pruefe_voll(self) -> dict[str, Any]:
-        """Volle Prüfung von Kette und Anker. Der Aufrufer hält _schloss."""
-        ergebnis = pruefe_audit_kette(self.pfad, self._schluessel)
+    def _pruefe_voll(self, *, ohne_ende: bool = False) -> dict[str, Any]:
+        """Volle Prüfung von Kette und Anker. Der Aufrufer hält _schloss. ohne_ende: Bruchstücke am Dateiende zählen nicht mit."""
+        ergebnis = pruefe_audit_kette(self.pfad, self._schluessel, ohne_ende=ohne_ende)
         if not ergebnis["gueltig"]:
             return ergebnis
         if not self._anker_pfad.exists():
@@ -228,11 +264,8 @@ class Protokoll:
         if not anker_echt:
             return {"gueltig": False, "eintraege": ergebnis.get("eintraege", 0),
                     "fehler": "Anker-Signatur passt nicht zum Audit-Schlüssel. Anker wurde ohne Schlüssel geändert."}
-        zeilen = []
-        if self.pfad.exists():
-            zeilen = [z for z in self.pfad.read_text(encoding="utf-8").splitlines() if z.strip()]
-        hashes = [json.loads(z).get("entry_hash") for z in zeilen]
-        hashes = ["GENESIS", *hashes]
+        zeilen = [obj for obj in map(_objekt, _zeilen(self.pfad)) if obj is not None]
+        hashes = ["GENESIS", *(obj.get("entry_hash") for obj in zeilen)]
         if len(zeilen) == anker_anzahl and hashes[-1] == anker_hash:
             return ergebnis
         if len(zeilen) == anker_anzahl + 1 and hashes[-2] == anker_hash:
@@ -247,10 +280,9 @@ class Protokoll:
     def lese(self) -> list[dict[str, Any]]:
         """Liest alle bisherigen Audit-Zeilen aus audit.jsonl."""
         with self._schloss:
-            if not self.pfad.exists():
-                return []
-            zeilen = self.pfad.read_text(encoding="utf-8").splitlines()
-            return [json.loads(z) for z in zeilen if z.strip()]
+            return [_objekt(z) or {"ts": None, "event": "protokoll.unlesbar", "status_code": 500, "akteur_rolle": "system", "akteur_id": "gate",
+                                   "grund": f"Zeile {nr} ist nicht lesbar.", "roh": self._log_wert(z.decode("utf-8", errors="replace"))}
+                    for nr, z in enumerate(_zeilen(self.pfad), start=1)]
 
     def letzte_outbox_id(self) -> int | None:
         """outbox_id des letzten Log-Eintrags. Nur der letzte kann nach einem Absturz doppelt sein (schreiben vor löschen)."""
@@ -259,11 +291,10 @@ class Protokoll:
         with self.pfad.open("rb") as f:
             f.seek(0, os.SEEK_END)
             f.seek(max(0, f.tell() - 65536))
-            zeilen = [z for z in f.read().decode("utf-8", errors="replace").splitlines() if z.strip()]
-        if not zeilen:
-            return None
-        try:
-            wert = json.loads(zeilen[-1]).get("outbox_id")
-        except json.JSONDecodeError:
-            return None
-        return int(wert) if isinstance(wert, int) else None
+            zeilen = f.read().split(b"\n")
+        for zeile in reversed(zeilen):
+            obj = _objekt(zeile)
+            if obj is not None and obj.get("event") != LUECKE:  # ein Bruchstück und seine Lücke zählen nicht als Eintrag
+                wert = obj.get("outbox_id")
+                return int(wert) if isinstance(wert, int) else None
+        return None

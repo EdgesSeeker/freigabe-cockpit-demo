@@ -16,6 +16,7 @@ import hmac
 import json
 import re
 import sqlite3
+import sys
 import threading
 import time
 import uuid
@@ -67,6 +68,9 @@ MAX_TTL_SEKUNDEN = 86_400
 # OUTCOME_UNKNOWN (17.12.): so lange darf ein Vorgang ohne klares Ergebnis stehen. Danach geht er an einen Menschen.
 # 15 Minuten, weil ein Lese-Abgleich bei Google Ads Sekunden braucht und ein Budget, dessen Stand niemand kennt, nicht stundenlang offen sein soll.
 UNKNOWN_FRIST_SEK = 900
+# Technik-Prüfer (26.12.): so lange nach einem unklaren Aufruf schließt der Lese-Abgleich nicht auf „nicht ausgeführt“.
+# 2 Minuten, weil ein Aufruf ohne Antwort noch unterwegs sein kann: doppelt so lange, wie der Worker selbst wartet (60 Sekunden).
+ABGLEICH_MINDESTWARTE_SEK = 120
 _PROPOSAL_ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
 # Fund E (21.12.): vorschlag_id und idempotency_key nur druckbares ASCII, höchstens 200 Zeichen
 _KENNUNG_ANFRAGE = re.compile(r"[\x20-\x7e]{1,200}")
@@ -75,7 +79,7 @@ PROPOSAL_FELDER = frozenset({"mandant_id", "tool_name", "args", "vorschlag_id", 
                              "proposal_ttl_seconds", "behauptungen", "begruendung"})
 ENTSCHEID_FELDER = frozenset({"decision", "notiz", "display_hash", "edited_args", "reichweite", "ticket_ttl_seconds"})
 # Freigaben, aus denen (noch) keine Abweichung folgt: läuft noch, nie ausgeführt oder angekommen. Alles andere ist eine.
-_OHNE_ABWEICHUNG = frozenset({"APPROVED", "EXPIRED", "EXECUTING", "EXECUTED", "RECONCILED_OK"})
+_OHNE_ABWEICHUNG = frozenset({"APPROVED", "EXPIRED", "EXECUTING", "EXECUTED", "LOGGED_ONLY", "RECONCILED_OK"})
 PROBELAUF_FAELLE = 20  # Lücke 3 (24.12.): so viele fehlerfreie Fälle mit verschiedenem Inhalt, bevor ein Mensch Stufe 1 einschalten darf
 
 
@@ -191,6 +195,7 @@ class FreigabeGate:
         # 24.12.: FliesstextPruefer.lies oder nichts. Ohne Modell steht „Fließtext nicht geprüft“ auf der Karte.
         self.lies_fliesstext = lies_fliesstext or (lambda _text, _agent: {"grund": "Es ist kein Modell eingeschaltet.", "behauptungen": []})
         self._outbox_lock = threading.Lock()
+        self._laeuft: set[str] = set()  # Schreibaufrufe, die dieser Prozess gerade macht. EXECUTING ohne Eintrag hier ist verwaist.
         # Der Schreibaufruf ans Zielsystem. Austauschbar für Tests (Zeitüberschreitung, Ablehnung, Absturz).
         self.ziel_schreiben = self._schreibe_simuliertes_ziel
         self._init_db()
@@ -1206,7 +1211,7 @@ class FreigabeGate:
             befunde += [r["status"]] if r["status"] not in _OHNE_ABWEICHUNG else []
             abweichung = bool(befunde)
             abweichungen += [f"{r['proposal_id']}:{b}" for b in befunde]
-            if gesamt >= PROBELAUF_FAELLE or not (abweichung or r["status"] in ("EXECUTED", "RECONCILED_OK")):
+            if gesamt >= PROBELAUF_FAELLE or not (abweichung or r["status"] in ("EXECUTED", "LOGGED_ONLY", "RECONCILED_OK")):
                 continue
             if not abweichung:
                 inhalt = erzeuge_sperr_hash(mandant_id, tool_name, json.loads(r["final_args_json"]))
@@ -2132,14 +2137,33 @@ class FreigabeGate:
                 details={"proposal_id": proposal_id, "tool_name": tool_name, "payload_hash": erzeuge_payload_hash(mandant_id, tool_name, args)},
                 jetzt_ts=now,
             )
-            conn.execute("COMMIT")
+            self._laeuft.add(proposal_id)  # vor dem COMMIT, sonst gilt der Vorgang einen Moment lang als verwaist
+            try:
+                conn.execute("COMMIT")
+            except Exception:
+                self._laeuft.discard(proposal_id)
+                raise
         except Exception:
             if conn.in_transaction:  # Senior-Review k1: ROLLBACK ohne Transaktion verdeckt sonst den echten Fehler
                 conn.execute("ROLLBACK")
             raise
         finally:
             conn.close()
-        self._leere_outbox()
+        try:
+            try:
+                self._leere_outbox()
+            except Exception as err:  # Erst das Protokoll, dann die Änderung. Der Aufruf ging nie raus, also ist das ein klares Nein.
+                grund = f"Das Protokoll war nicht beschreibbar ({type(err).__name__}). Der Aufruf ging nicht raus, nichts geändert."
+                return self._halte_ergebnis_fest(proposal_id, "FAILED_DEFINITE", "execute.failed_definite", 503, rolle, akteur_id, {"grund": grund}, now) or (
+                    503, {"error": "protokoll_klemmt", "status": "FAILED_DEFINITE", "proposal_id": proposal_id, "grund": f"{grund} Bitte neu vorschlagen lassen."})
+            return self._sende_einmal(mandant_id, tool_name, args, campaign_id, aktueller_zustand, proposal_id, now, rolle, akteur_id)
+        finally:
+            self._laeuft.discard(proposal_id)
+
+    def _sende_einmal(self, mandant_id: str, tool_name: str, args: dict[str, Any], campaign_id: str, aktueller_zustand: dict[str, Any],
+                      proposal_id: str, now: int, rolle: str, akteur_id: str) -> tuple[int, dict[str, Any]]:
+        """Der Schreibaufruf und sein Ergebnis. Ab hier ist das Ticket verbraucht, der Vorgang steht auf EXECUTING."""
+        beginn = time.monotonic()
 
         # Genau ein Schreibaufruf. Kein stiller Neuversuch, egal was passiert.
         try:
@@ -2148,29 +2172,62 @@ class FreigabeGate:
                 zustand_vorher=aktueller_zustand, proposal_id=proposal_id, jetzt_ts=now,
             )
         except ZielAbgelehnt as err:
-            self._setze_ergebnis(proposal_id, "FAILED_DEFINITE", "execute.failed_definite", 409, rolle, akteur_id,
-                                 {"grund": f"Zielsystem hat abgelehnt, nichts geändert: {err}"}, now)
-            return 409, {"error": "target_rejected", "status": "FAILED_DEFINITE", "proposal_id": proposal_id,
-                         "grund": f"Zielsystem hat abgelehnt, nichts geändert: {err}. Korrektur braucht einen neuen Vorschlag."}
+            return self._halte_ergebnis_fest(proposal_id, "FAILED_DEFINITE", "execute.failed_definite", 409, rolle, akteur_id,
+                                             {"grund": f"Zielsystem hat abgelehnt, nichts geändert: {err}"}, now, beginn=beginn) or (
+                409, {"error": "target_rejected", "status": "FAILED_DEFINITE", "proposal_id": proposal_id,
+                      "grund": f"Zielsystem hat abgelehnt, nichts geändert: {err}. Korrektur braucht einen neuen Vorschlag."})
         except Exception as err:  # Zeitüberschreitung, Abbruch, 5xx, alles Unbekannte: fail-closed als OUTCOME_UNKNOWN
-            self._setze_ergebnis(proposal_id, "OUTCOME_UNKNOWN", "execute.outcome_unknown", 504, rolle, akteur_id,
-                                 {"grund": f"Ergebnis unbekannt ({type(err).__name__}). Kein Neuversuch, Lese-Abgleich folgt."}, now,
-                                 unklar_seit=now)
-            return 504, {"error": "outcome_unknown", "status": "OUTCOME_UNKNOWN", "proposal_id": proposal_id,
-                         "grund": "Ob die Änderung angekommen ist, ist offen. Es gibt keinen Neuversuch. Der Lese-Abgleich klärt es."}
+            return self._halte_ergebnis_fest(proposal_id, "OUTCOME_UNKNOWN", "execute.outcome_unknown", 504, rolle, akteur_id,
+                                             {"grund": f"Ergebnis unbekannt ({type(err).__name__}). Kein Neuversuch, Lese-Abgleich folgt."}, now,
+                                             beginn=beginn) or (
+                504, {"error": "outcome_unknown", "status": "OUTCOME_UNKNOWN", "proposal_id": proposal_id,
+                      "grund": "Ob die Änderung angekommen ist, ist offen. Es gibt keinen Neuversuch. Der Lese-Abgleich klärt es."})
 
-        self._setze_ergebnis(proposal_id, "EXECUTED", "execute.succeeded", 200, rolle, akteur_id, {
+        # Technik-Prüfer (26.12.): Ohne Zielsystem ist nichts ausgeführt, nur das Ticket verbraucht und der Eintrag geschrieben.
+        ohne_ziel = neuer_zustand.get("simuliert") is False
+        status, event = ("LOGGED_ONLY", "execute.logged_only") if ohne_ziel else ("EXECUTED", "execute.succeeded")
+        return self._halte_ergebnis_fest(proposal_id, status, event, 200, rolle, akteur_id, {
             "mandant_id": mandant_id,
             "tool_name": tool_name,
             "payload_hash": erzeuge_payload_hash(mandant_id, tool_name, args),
             "neuer_zustand": neuer_zustand,
-        }, now, ohne_ziel=neuer_zustand.get("simuliert") is False)
-        return 200, {
-            "status": "EXECUTED",
+        }, now, beginn=beginn, ohne_ziel=ohne_ziel) or (200, {
+            "status": status,
             "proposal_id": proposal_id,
             "neuer_zustand": neuer_zustand,
             "ticket_verbraucht": True,
-        }
+        })
+
+    def _halte_ergebnis_fest(self, proposal_id: str, status: str, event: str, code: int, rolle: str, akteur_id: str,
+                             details: dict[str, Any], now: int, *, beginn: float | None = None, ohne_ziel: bool = False) -> tuple[int, dict[str, Any]] | None:
+        """Speichert das Ergebnis. None heißt: steht in der Datenbank. Sonst die Antwort „Ausgang unklar“ (Technik-Prüfer, 26.12.).
+        Klemmt auch der Vermerk „unklar“, bleibt der Vorgang auf EXECUTING, und hole_verwaiste holt ihn ohne Neustart.
+        Unklar ist der Ausgang ab dem Ende des Aufrufs (beginn, monotone Uhr), nicht ab dem Klick."""
+        seit = now + (0 if beginn is None else int(time.monotonic() - beginn))
+        try:
+            self._setze_ergebnis(proposal_id, status, event, code, rolle, akteur_id, details, now,
+                                 unklar_seit=seit if status == "OUTCOME_UNKNOWN" else None, ohne_ziel=ohne_ziel)
+            return None
+        except Exception as err:  # noqa: BLE001
+            fehler = type(err).__name__
+        try:
+            with self._connect() as conn:
+                zeile = conn.execute("SELECT status FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            if zeile and zeile["status"] == status:
+                return None  # Nur das Übertragen ins Protokoll klemmte. Der Eintrag liegt in der Outbox und kommt nach.
+            if ohne_ziel:  # Es gibt nichts, was angekommen sein könnte. Unklar wäre hier falsch, also dasselbe noch einmal.
+                self._setze_ergebnis(proposal_id, status, event, code, rolle, akteur_id, details, now, ohne_ziel=True)
+                return None
+            self._setze_ergebnis(proposal_id, "OUTCOME_UNKNOWN", "execute.outcome_unknown", 504, rolle, akteur_id,
+                                 {"grund": f"Das Gate konnte das Ergebnis nicht speichern ({fehler}). Kein Neuversuch, Lese-Abgleich folgt."}, now,
+                                 unklar_seit=seit)
+        except Exception as err:  # noqa: BLE001
+            print(f"Ergebnis von {proposal_id} nicht gespeichert: {type(err).__name__}", file=sys.stderr)
+        if ohne_ziel:
+            return 504, {"error": "outcome_unknown", "status": "EXECUTING", "proposal_id": proposal_id,
+                         "grund": "Nach außen ist nichts passiert, für dieses Werkzeug gibt es kein Zielsystem. Der Eintrag ließ sich noch nicht speichern und kommt nach."}
+        return 504, {"error": "outcome_unknown", "status": "OUTCOME_UNKNOWN", "proposal_id": proposal_id,
+                     "grund": "Der Aufruf ging raus, aber das Gate konnte das Ergebnis nicht speichern. Bitte nicht neu vorschlagen. Der Lese-Abgleich klärt es."}
 
     def _setze_ergebnis(self, proposal_id: str, status: str, event: str, code: int, rolle: str, akteur_id: str,
                         details: dict[str, Any], now: int, *, unklar_seit: int | None = None, ohne_ziel: bool = False) -> None:
@@ -2186,8 +2243,8 @@ class FreigabeGate:
         self._leere_outbox()
 
     def nur_protokolliert(self, proposal_id: str) -> bool:
-        """Es gab damals kein Ziel, auch kein simuliertes. EXECUTED heißt dann nur: Ticket verbraucht, Eintrag da.
-        Gespeichert beim Ausführen. Wird später ein Ziel angeschlossen, bleibt der alte Eintrag, was er war."""
+        """Es gab damals kein Ziel, auch kein simuliertes: Ticket verbraucht, Eintrag da, sonst nichts. Seit dem 26.12. steht dafür
+        LOGGED_ONLY, ältere Einträge stehen als EXECUTED mit diesem Merker in der Datenbank. Gespeichert beim Ausführen. Wird später ein Ziel angeschlossen, bleibt der alte Eintrag, was er war."""
         with self._connect() as conn:
             return conn.execute("SELECT 1 FROM dispatches WHERE proposal_id = ? AND ohne_ziel = 1", (proposal_id,)).fetchone() is not None
 
@@ -2246,6 +2303,7 @@ class FreigabeGate:
                 now,
                 {"error": "forbidden", "grund": "Abgleich nur mit Reviewer-Token."},
             )
+        self.hole_verwaiste(jetzt_ts=now)
         return self._gleiche_ab(proposal_id, akteur, now)
 
     def _nicht_unklar(self, proposal_id: str, akteur: tuple[str, str], now: int, grund: str) -> tuple[int, dict[str, Any]]:
@@ -2276,6 +2334,8 @@ class FreigabeGate:
         with self._connect() as conn:
             prop = conn.execute("SELECT * FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
             d = conn.execute("SELECT * FROM dispatches WHERE proposal_id = ?", (proposal_id,)).fetchone()
+            if prop and prop["status"] == "EXECUTING":
+                return self._nicht_unklar(proposal_id, akteur, now, "Der Aufruf läuft noch. Erst wenn er endet oder abbricht, gibt es etwas abzugleichen.")
             if not prop or not d or prop["status"] != "OUTCOME_UNKNOWN":
                 return self._nicht_unklar(proposal_id, akteur, now, "Nur ein Vorgang in OUTCOME_UNKNOWN wird abgeglichen.")
             args = json.loads(d["final_args_json"])
@@ -2284,6 +2344,11 @@ class FreigabeGate:
         befund = self._lies_abgleich(prop["tool_name"], args, vorher, jetzt)
         if befund == "angekommen":
             status, event, grund = "RECONCILED_OK", "execute.reconciled_ok", "Lese-Abgleich: die Änderung ist im Ziel."
+        elif befund == "unveraendert" and now < (ab := int(d["unklar_seit"] or d["gesendet_at"]) + ABGLEICH_MINDESTWARTE_SEK):
+            # Technik-Prüfer (26.12.): Der Aufruf kann noch unterwegs sein. „Noch nicht da“ ist nicht „nicht ausgeführt“.
+            return 202, {"status": "OUTCOME_UNKNOWN", "proposal_id": proposal_id, "entscheidbar_ab": ab,
+                         "grund": "Das Ziel ist noch unverändert, der Aufruf kann aber noch ankommen. "
+                                  f"Entscheidbar ab {time.strftime('%H:%M:%S', time.localtime(ab))} Uhr."}
         elif befund == "unveraendert":
             status, event, grund = ("RECONCILED_NOT_EXECUTED", "execute.reconciled_not_executed",
                                     "Lese-Abgleich: das Ziel ist unverändert. Ein neuer Vorschlag mit neuem Ticket ist erlaubt.")
@@ -2378,18 +2443,34 @@ class FreigabeGate:
         self._leere_outbox()
         return 200, {"status": ziel_status, "proposal_id": proposal_id, "grund": "Von Hand geklärt und protokolliert."}
 
+    def hole_verwaiste(self, *, jetzt_ts: float | None = None,
+                       grund: str = "Der Aufruf ist abgebrochen, das Ergebnis wurde nicht gespeichert. Kein Neuversuch, Lese-Abgleich folgt.") -> None:
+        """EXECUTING, aber in diesem Prozess läuft kein Aufruf dazu: Das Ergebnis ist unbekannt (Technik-Prüfer, 26.12.).
+        Ohne Zielsystem ist es bekannt: Es konnte nichts ankommen, also nur protokolliert."""
+        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        with self._connect() as conn:
+            for r in conn.execute("SELECT proposal_id, tool_name FROM proposals WHERE status = 'EXECUTING'").fetchall():
+                pid, ohne_ziel = r["proposal_id"], r["tool_name"] not in WERKZEUGE_MIT_ZIEL
+                if pid in self._laeuft or conn.execute(
+                    "UPDATE proposals SET status = ? WHERE proposal_id = ? AND status = 'EXECUTING'",
+                    ("LOGGED_ONLY" if ohne_ziel else "OUTCOME_UNKNOWN", pid)
+                ).rowcount != 1:
+                    continue
+                if ohne_ziel:
+                    conn.execute("UPDATE dispatches SET ohne_ziel = 1 WHERE proposal_id = ?", (pid,))
+                    self._vormerken(conn, event="execute.logged_only", status_code=200, akteur_rolle="system", akteur_id="gate",
+                                    details={"proposal_id": pid, "grund": "Eintrag nachgeholt. Für dieses Werkzeug gibt es kein Zielsystem."}, jetzt_ts=now)
+                    continue
+                conn.execute("UPDATE dispatches SET unklar_seit = COALESCE(unklar_seit, ?) WHERE proposal_id = ?", (now, pid))
+                self._vormerken(conn, event="execute.outcome_unknown", status_code=504, akteur_rolle="system", akteur_id="gate",
+                                details={"proposal_id": pid, "grund": grund}, jetzt_ts=now)
+        self._leere_outbox()
+
     def _raeume_nach_neustart(self) -> None:
         """Lief beim Absturz ein Aufruf (EXECUTING), ist sein Ergebnis unbekannt. Danach je Vorgang ein Lese-Abgleich."""
         now = int(time.time())
+        self.hole_verwaiste(jetzt_ts=now, grund="Neustart während des Aufrufs. Kein Neuversuch, Lese-Abgleich folgt.")
         with self._connect() as conn:
-            laufend = [r["proposal_id"] for r in conn.execute("SELECT proposal_id FROM proposals WHERE status = 'EXECUTING'").fetchall()]
-            for pid in laufend:
-                conn.execute("UPDATE proposals SET status = 'OUTCOME_UNKNOWN' WHERE proposal_id = ? AND status = 'EXECUTING'", (pid,))
-                conn.execute("UPDATE dispatches SET unklar_seit = COALESCE(unklar_seit, ?) WHERE proposal_id = ?", (now, pid))
-                self._vormerken(conn, event="execute.outcome_unknown", status_code=504, akteur_rolle="system", akteur_id="gate",
-                                details={"proposal_id": pid, "grund": "Neustart während des Aufrufs. Kein Neuversuch, Lese-Abgleich folgt."},
-                                jetzt_ts=now)
             offen = [r["proposal_id"] for r in conn.execute("SELECT proposal_id FROM proposals WHERE status = 'OUTCOME_UNKNOWN'").fetchall()]
-        self._leere_outbox()
         for pid in offen:
             self._gleiche_ab(pid, ("system", "gate"), now)

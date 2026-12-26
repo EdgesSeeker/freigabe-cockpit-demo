@@ -1,6 +1,6 @@
 # Zustände des Gates
 
-Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein Bild. Stand: 24.12.
+Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein Bild. Stand: 26.12.
 
 ## Vorschlag (Tabelle `proposals.status`)
 
@@ -35,11 +35,16 @@ Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein
 | `APPROVED` | Ticket wird eingelöst | bleibt, 409 `behauptung_widerlegt` | eine Aussage des Agenten stimmt jetzt nicht mehr, das Ticket bleibt unverbraucht |
 | (fehlt) | Ticket wird eingelöst | keiner, 409 `vorschlag_fehlt` | zu einem gültigen Ticket gibt es keinen Vorschlag in der Datenbank |
 | `EXECUTING` | Ziel bestätigt | `EXECUTED` | |
+| `EXECUTING` | für das Werkzeug ist kein Zielsystem angeschlossen | `LOGGED_ONLY` | nur protokolliert, `ausgefuehrt` ist falsch. Einträge von vor dem 26.12. heißen noch `EXECUTED` und werden genauso angezeigt |
+| `EXECUTING` | Protokoll nicht beschreibbar, bevor der Aufruf rausgeht | `FAILED_DEFINITE`, 503 `protokoll_klemmt` | der Aufruf ging nie raus |
 | `EXECUTING` | Ziel lehnt eindeutig ab (`ZielAbgelehnt`) | `FAILED_DEFINITE`, 409 | nichts geändert, Korrektur braucht einen neuen Vorschlag |
 | `EXECUTING` | Zeitüberschreitung, Abbruch, 5xx, unbekannter Fehler | `OUTCOME_UNKNOWN`, 504 | kein Neuversuch |
-| `EXECUTING` | Gate stirbt während des Aufrufs | `OUTCOME_UNKNOWN` beim nächsten Start | danach sofort Lese-Abgleich |
-| `OUTCOME_UNKNOWN` | Lese-Abgleich findet die Änderung | `RECONCILED_OK` | |
-| `OUTCOME_UNKNOWN` | Lese-Abgleich findet das Ziel unverändert | `RECONCILED_NOT_EXECUTED` | erst jetzt darf derselbe Inhalt neu vorgeschlagen werden |
+| `EXECUTING` | Ergebnis lässt sich nicht speichern | `OUTCOME_UNKNOWN`, 504 | klemmt auch das, holt der nächste Blick auf `/live` oder der nächste Abgleich den Vorgang nach, ohne Neustart. Ohne Zielsystem gibt es nichts nachzulesen, dann wird es `LOGGED_ONLY` |
+| `EXECUTING` | Lese-Abgleich, der Aufruf läuft noch | bleibt, 409 `not_unknown` | `/live` zeigt nach 5 Sekunden „Läuft noch“ |
+| `EXECUTING` | Gate stirbt während des Aufrufs | `OUTCOME_UNKNOWN` beim nächsten Start | danach sofort Lese-Abgleich, mit derselben Mindestwartezeit |
+| `OUTCOME_UNKNOWN` | Lese-Abgleich findet die Änderung | `RECONCILED_OK` | jederzeit |
+| `OUTCOME_UNKNOWN` | Lese-Abgleich findet das Ziel unverändert, Mindestwartezeit (2 Minuten) läuft | bleibt, 202 mit `entscheidbar_ab` | der Aufruf kann noch ankommen |
+| `OUTCOME_UNKNOWN` | Lese-Abgleich findet das Ziel unverändert, Mindestwartezeit vorbei | `RECONCILED_NOT_EXECUTED` | erst jetzt darf derselbe Inhalt neu vorgeschlagen werden |
 | `OUTCOME_UNKNOWN` | Lese-Abgleich unklar, Frist (15 Minuten) vorbei | `ESCALATED_MANUAL` | ein Mensch klärt es |
 | `OUTCOME_UNKNOWN` | Lese-Abgleich unklar, Frist läuft | bleibt, 202 | |
 | `ESCALATED_MANUAL` | Reviewer klärt mit Begründung (`POST /v1/resolve`, `angekommen`) | `RECONCILED_OK` | Lese-Abgleich zeigt nicht eindeutig „unverändert“ |
@@ -66,7 +71,7 @@ Beim Ablehnen kann der Reviewer das Nein auf das ganze Ziel ausdehnen (`reichwei
 
 ## Protokoll (Audit-Kette mit Outbox)
 
-Jeder Zustandswechsel schreibt seinen Eintrag in derselben SQLite-Transaktion in `audit_outbox`. Danach wird er ins hash-verkettete `audit.jsonl` übertragen und aus der Outbox gelöscht. Stürzt das Gate dazwischen ab, trägt der nächste Start ihn nach. Ein Eintrag, der schon im Log steht, aber noch in der Outbox liegt, wird nicht doppelt geschrieben. Der Anker neben dem Log zeigt ein abgeschnittenes Ende.
+Jeder Zustandswechsel schreibt seinen Eintrag in derselben SQLite-Transaktion in `audit_outbox`. Danach wird er ins hash-verkettete `audit.jsonl` übertragen und aus der Outbox gelöscht. Stürzt das Gate dazwischen ab, trägt der nächste Start ihn nach. Ein Eintrag, der schon im Log steht, aber noch in der Outbox liegt, wird nicht doppelt geschrieben. Der Anker neben dem Log zeigt ein abgeschnittenes Ende. Bricht das Schreiben mitten in einer Zeile ab, ist die Kette bis zum nächsten Eintrag ungültig. Der beginnt auf einer neuen Zeile und hält die Lücke fest (`protokoll.luecke`, mit Prüfsumme des Bruchstücks). Danach ist die Kette gültig, mit gezählter Lücke. Eine unlesbare Zeile ohne diesen Vermerk bleibt ein Fehler.
 
 ## Regeln, die immer gelten
 
@@ -79,4 +84,4 @@ Jeder Zustandswechsel schreibt seinen Eintrag in derselben SQLite-Transaktion in
 
 Stufe 1 (AUTO) stellt kein Ticket aus und sendet nicht über diesen Weg. AUTO bleiben nur interne, umkehrbare, kostenlose Aktionen (`rules.py`).
 
-Geprüft durch `test_grenzen.py` (alle 84 Zellen aus 12 Zuständen mal 7 Ereignissen: 9 gültig, 75 abgelehnt), `test_angriffe.py` (Angriffe aus ANGRIFFE.md), `test_sperre.py` (I3a, I3b), `test_protokoll.py` (I10, F2, F6), `test_ausgang.py` (OUTCOME_UNKNOWN, I_SENDEN, I_UNKLAR), `test_offene_punkte.py` (Allowlist nach Entzug, verworfenes Ticket, Meldungen an den Agenten), `test_behauptungen.py` (Aussagen des Agenten gegen das Zielsystem), `test_live_knoepfe.py` (unklarer Ausgang und Not-Aus in /live), `test_probelauf.py` (20 fehlerfreie Fälle vor Stufe 1), `test_eingaenge.py` (jede Route und jedes Feld, fremde Agenten, Outbox), `eval_check.py` (I2 mit 30 parallelen Versuchen) und `modell_gate.py` (alle sechs im Modell). `pruefe_modell.py` prüft das Modell gegen `modell_erwartungen.json`: normal ok, `--alt` muss I3a, I3b, I10 und I_UNKLAR verletzen, `--ohne-verbrauch` muss I_SENDEN verletzen.
+Geprüft durch `test_grenzen.py` (alle 91 Zellen aus 13 Zuständen mal 7 Ereignissen: 9 gültig, 82 abgelehnt), `test_angriffe.py` (Angriffe aus ANGRIFFE.md), `test_sperre.py` (I3a, I3b), `test_protokoll.py` (I10, F2, F6), `test_ausgang.py` (OUTCOME_UNKNOWN, I_SENDEN, I_UNKLAR), `test_technikpruefer.py` (Mindestwartezeit, LOGGED_ONLY, Ergebnis nicht gespeichert, Lücke im Protokoll), `test_offene_punkte.py` (Allowlist nach Entzug, verworfenes Ticket, Meldungen an den Agenten), `test_behauptungen.py` (Aussagen des Agenten gegen das Zielsystem), `test_live_knoepfe.py` (unklarer Ausgang und Not-Aus in /live), `test_probelauf.py` (20 fehlerfreie Fälle vor Stufe 1), `test_eingaenge.py` (jede Route und jedes Feld, fremde Agenten, Outbox), `eval_check.py` (I2 mit 30 parallelen Versuchen) und `modell_gate.py` (alle sechs im Modell). `pruefe_modell.py` prüft das Modell gegen `modell_erwartungen.json`: normal ok, `--alt` muss I3a, I3b, I10 und I_UNKLAR verletzen, `--ohne-verbrauch` muss I_SENDEN verletzen.

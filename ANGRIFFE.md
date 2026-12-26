@@ -147,7 +147,7 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 
 **Das fängt der Test.** A7.1 bis A7.8 prüfen den Weg: Ein Agent darf nicht klären (403). Ohne Begründung geht es nicht (400). Eine Klärung gegen einen eindeutigen Lese-Abgleich wird abgelehnt (409). Der Reviewer klärt über `POST /v1/resolve`, danach darf derselbe Inhalt wieder vorgeschlagen werden. `POST /v1/reconcile` gleicht über HTTP ab, und ein 409 `not_unknown` steht im Protokoll.
 
-**Das macht der Fix.** `klaere_manuell` in `gate_core.py` führt von `ESCALATED_MANUAL` nach `RECONCILED_OK` oder `RECONCILED_NOT_EXECUTED`. Es schreibt nie ans Ziel. Die Matrix in `test_grenzen.py` hat dafür ein siebtes Ereignis: 84 Zellen, 8 gültig.
+**Das macht der Fix.** `klaere_manuell` in `gate_core.py` führt von `ESCALATED_MANUAL` nach `RECONCILED_OK` oder `RECONCILED_NOT_EXECUTED`. Es schreibt nie ans Ziel. Die Matrix in `test_grenzen.py` hat dafür ein siebtes Ereignis: 91 Zellen, 9 gültig.
 
 ## 10. Schadcode auf der Karte (XSS)
 

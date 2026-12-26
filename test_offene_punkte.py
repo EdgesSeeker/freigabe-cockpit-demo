@@ -22,7 +22,7 @@ import rules
 from gate_core import DEMO_AGENT_TOKEN as AGENT
 from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
-from gate_core import FreigabeGate
+from gate_core import ABGLEICH_MINDESTWARTE_SEK, FreigabeGate
 from gate_server import erstelle_server, lese_proposal_status, liste_offene_proposals
 from mcp_gate_proxy import GateClient, propose_action
 from test_live_knoepfe import ruf
@@ -108,7 +108,7 @@ def main() -> int:
     _, d = entscheide(g, p["proposal_id"])
     antwort_verloren(g, schreiben=False)
     ausfuehren(g, d)
-    g.gleiche_ab(REVIEWER, p["proposal_id"], jetzt_ts=T0)
+    g.gleiche_ab(REVIEWER, p["proposal_id"], jetzt_ts=T0 + ABGLEICH_MINDESTWARTE_SEK)
     s = lese_proposal_status(g, p["proposal_id"], jetzt_ts=T0) or {}
     check("Gegenprobe: Abgleich findet nichts, der Agent liest ausgefuehrt = false",
           s["status"] == "RECONCILED_NOT_EXECUTED" and s["ausgefuehrt"] is False)

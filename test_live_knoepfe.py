@@ -161,7 +161,7 @@ def main() -> int:
                                                 "args": {"slug": "winter", "titel": "Winter", "inhalt": "Text"}}, AGENT)
         alle = freigeben(seite2)
         check("Eine Seite ohne angeschlossenes CMS ist „nur protokolliert“: beim Klick, in der Liste und für den Agenten",
-              alle[0].get("ausgefuehrt") is True and [x.get("nur_protokolliert") for x in alle] == [True] * 3, str(alle))
+              [alle[0].get("ausgefuehrt"), alle[2].get("ausgefuehrt")] == [False] * 2 and [x.get("nur_protokolliert") for x in alle] == [True] * 3, str(alle))
         vorher = gate_core.WERKZEUGE_MIT_ZIEL
         gate_core.WERKZEUGE_MIT_ZIEL = (*vorher, "cms.publish_page")
         spaeter = ruf(port, f"/v1/proposals/{seite2['proposal_id']}/status", token=AGENT)[1].get("nur_protokolliert")

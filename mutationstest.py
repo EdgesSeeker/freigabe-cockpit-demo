@@ -3,7 +3,8 @@
 Aufruf: python mutationstest.py  (schreibt data/mutationstest-data.js)
 Nach dem Vorbild eines früheren Mutationstests, an den heutigen Code angepasst
 und um die Peec-Schutzregeln erweitert. Je Mutation eine frische Kopie des Repos, alle Testreihen je als eigener Prozess.
-Eine Mutation gilt als erkannt, wenn mindestens eine Reihe mit Exit-Code ungleich 0 endet.
+Eine Mutation gilt als erkannt, wenn mindestens eine Reihe mit Exit-Code ungleich 0 endet. „erkannt_durch“ sagt, wie: „pruefung“, wenn eine
+Prüfung fehlschlug, „absturz“, wenn Reihen nur abbrachen. Ein Absturz fällt auf, beweist aber nicht, dass jemand die Regel prüft.
 Exit 0, wenn das Original grün ist und jede Mutation genau eine Fundstelle hatte (überlebende Mutationen sind ein Ergebnis, kein Fehler).
 """
 
@@ -21,7 +22,7 @@ from pathlib import Path
 import daten
 
 HIER = Path(__file__).resolve().parent
-REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_luecken.py", "test_pruefer.py", "test_not_aus.py", "test_fremdpruefer.py", "test_offene_punkte.py", "test_behauptungen.py", "test_live_knoepfe.py", "test_probelauf.py", "test_eingaenge.py", "test_fliesstext.py", "test_zufall.py")
+REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_luecken.py", "test_pruefer.py", "test_not_aus.py", "test_fremdpruefer.py", "test_offene_punkte.py", "test_behauptungen.py", "test_live_knoepfe.py", "test_probelauf.py", "test_eingaenge.py", "test_fliesstext.py", "test_technikpruefer.py", "test_zufall.py")
 
 # (id, was kaputt gemacht wird, Datei, alt, neu). Die Strings müssen genau einmal vorkommen.
 MUTATIONEN: list[tuple[str, str, str, str, str]] = [
@@ -40,7 +41,7 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("M06", "Audit-Kette: prev_hash wird nicht geprüft", "protokoll.py",
      "        if obj.get(\"prev_hash\") != erwarteter_prev:", "        if False:"),
     ("M07", "Audit-Kette: Eintrags-Hash wird nicht geprüft", "protokoll.py",
-     "        if not isinstance(gespeicherter_hash, str) or not hmac.compare_digest(gespeicherter_hash, berechnet):",
+     "        if not isinstance(gespeicherter_hash, str) or not hmac.compare_digest(gespeicherter_hash.encode(\"utf-8\"), berechnet.encode(\"utf-8\")):",
      "        if not isinstance(gespeicherter_hash, str):"),
     ("M08", "Idempotenz: anderer Inhalt mit gleichem Schlüssel wird nicht erkannt", "gate_core.py",
      "if not hmac.compare_digest(vorhanden_hash, inhalt_hash) or", "if"),
@@ -91,8 +92,8 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      "        pass  # kein Abgleich beim Start\n        pass"),
     # OUTCOME_UNKNOWN (17.12.)
     ("M20", "Ausgang unbekannt gilt als Erfolg", "gate_core.py",
-     '            self._setze_ergebnis(proposal_id, "OUTCOME_UNKNOWN", "execute.outcome_unknown", 504, rolle, akteur_id,',
-     '            self._setze_ergebnis(proposal_id, "EXECUTED", "execute.outcome_unknown", 504, rolle, akteur_id,'),
+     '            return self._halte_ergebnis_fest(proposal_id, "OUTCOME_UNKNOWN", "execute.outcome_unknown", 504, rolle, akteur_id,',
+     '            return self._halte_ergebnis_fest(proposal_id, "EXECUTED", "execute.outcome_unknown", 504, rolle, akteur_id,'),
     ("M21", "Neuer Vorschlag gleichen Inhalts trotz unklarem Ausgang", "gate_core.py",
      '            offen = self._offen_gleicher_inhalt(conn, mandant_id, tool_name, sperr_hash)', "            offen = None"),
     ("M22", "Geschwister sendet trotz unklarem Ausgang (Fund aus modell_gate)", "gate_core.py",
@@ -102,8 +103,8 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      "        if False:"),
     # Ein Postfach (F20): Peec-Karten in derselben Warteschlange
     ("M24", "Not-Aus hält die Ausführung nicht an", "gate_core.py",
-     '                return self._not_aus_abweisung("execute.not_aus_aktiv", rolle, akteur_id, {"mandant_id": mandant_id}, now, stand)',
-     "                pass"),
+     '            if stand["aktiv"]:\n                conn.execute("ROLLBACK")\n                return self._not_aus_abweisung("execute.not_aus_aktiv"',
+     '            if False:\n                conn.execute("ROLLBACK")\n                return self._not_aus_abweisung("execute.not_aus_aktiv"'),
     ("M25", "Not-Aus hält die Freigabe nicht an", "gate_core.py",
      '                return self._not_aus_abweisung("decision.not_aus_aktiv", rolle, akteur_id, {"proposal_id": proposal_id}, now, stand)',
      "                pass"),
@@ -137,7 +138,7 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      "if self._rolle_oder_abweisen(event_prefix=\"not_aus\", pfad=pfad,", "if True or self._rolle_oder_abweisen(event_prefix=\"not_aus\", pfad=pfad,"),
     # Offene Punkte 23.12.: je Korrektur ein Mutant
     ("O01", "Agent erfährt nach dem Abgleich nicht, dass ausgeführt wurde", "gate_server.py",
-     'status in ("EXECUTED", "RECONCILED_OK"),', 'status == "EXECUTED",'),
+     'status in ("EXECUTED", "RECONCILED_OK") and', 'status == "EXECUTED" and'),
     ("O02", "Wiederholte Anfrage meldet nach Fristende noch „wartet“", "gate_core.py",
      '"outcome": anzeige_status(vorhanden["status"], vorhanden["proposal_expires_at"], now, vorhanden["ticket_json"]),', '"outcome": vorhanden["status"],'),
     ("O03", "Verworfenes Ticket gilt als verbraucht", "gate_core.py",
@@ -311,6 +312,53 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      'for i in ids - andere]', 'for i in ids]'),
     ("A51", "Das Vorschaubild hat keine volle Adresse", "index.html",
      'og:image" content="https://edgesseeker.github.io/freigabe-cockpit-demo/vorschau.png"', 'og:image" content="vorschau.png"'),
+    # Technik-Prüfer 26.12.: T01 bis T06 überlebten am öffentlichen Stand vom 21.12., danach je neue Regel ein Mutant
+    ("T01", "Pause von 12 Stunden gilt beim Ändern nicht", "gate_core.py",
+     'if not cooldown["erlaubt"] and not ist_korrektur:', "if False:"),
+    ("T02", "Zielsystem extern geändert wird beim Ändern nicht erkannt", "gate_core.py",
+     '            if not wurde_editiert or campaign_id == str(original_args.get("campaign_id", "")).strip().lower():', "            if not wurde_editiert:"),
+    ("T03", "Zielsystem lehnt nicht ab, wenn es sich vor dem Schreiben bewegt hat", "gate_core.py",
+     "            if erzeuge_state_witness(jetzt) != erzeuge_state_witness(zustand_vorher):", "            if False:"),
+    ("T04", "Größe einer Anfrage ist nicht begrenzt", "gate_server.py",
+     "            if laenge < 0 or laenge > MAX_BODY_BYTES:", "            if laenge < 0:"),
+    ("T05", "Neue Kampagne startet eingeschaltet", "gate_core.py",
+     'if neuer_zustand.get("campaign_status") == "NEW":\n                    neuer_zustand["campaign_status"] = "PAUSED"',
+     'if neuer_zustand.get("campaign_status") == "NEW":\n                    neuer_zustand["campaign_status"] = "ENABLED"'),
+    ("T06", "Antwort verloren, aber ausgeführt: niemand liest nach", "gate_server.py",
+     '    if nachher.get("ausgefuehrt") or nachher.get("nur_protokolliert"):', "    if False:"),
+    ("T07", "Zeit um, bevor das Gate anfing: heißt nicht ausgeführt", "gate_server.py",
+     'if antwort["error"] == "worker_failed" and not antwort.get("nie_verbunden"):', "if False:"),
+    ("T08", "Ergebnis nicht gespeichert, das Gate meldet trotzdem Erfolg", "gate_core.py",
+     '            if zeile and zeile["status"] == status:', "            if zeile:"),
+    ("T09", "Ein laufender Aufruf gilt als abgebrochen", "gate_core.py", "if pid in self._laeuft or conn.execute(", "if conn.execute("),
+    ("T10", "Ein abgebrochener Aufruf hängt bis zum Neustart", "gate_core.py",
+     "        self.hole_verwaiste(jetzt_ts=now)\n        return self._gleiche_ab", "        return self._gleiche_ab"),
+    ("T11", "Ein abgebrochener Aufruf fehlt in der Liste Ungeklärt", "gate_server.py", "                gate.hole_verwaiste()", "                pass"),
+    ("T12", "Lese-Abgleich schließt sofort auf nicht ausgeführt", "gate_core.py",
+     'elif befund == "unveraendert" and now < (ab :=', 'elif befund == "unveraendert" and 0 > (ab :='),
+    ("T13", "Mindestwartezeit gilt eine Sekunde zu lang", "gate_core.py",
+     'elif befund == "unveraendert" and now < (ab :=', 'elif befund == "unveraendert" and now <= (ab :='),
+    ("T14", "Werkzeug ohne Ziel gilt als ausgeführt", "gate_core.py",
+     '("LOGGED_ONLY", "execute.logged_only") if ohne_ziel else', '("LOGGED_ONLY", "execute.logged_only") if False else'),
+    ("T15", "Alter Eintrag ohne Ziel heißt weiter ausgeführt", "gate_server.py",
+     '"RECONCILED_OK") and not nur_protokolliert,', '"RECONCILED_OK"),'),
+    ("T16", "Nur protokollierte Fälle zählen im Probelauf nicht", "gate_core.py",
+     'r["status"] in ("EXECUTED", "LOGGED_ONLY", "RECONCILED_OK")):', 'r["status"] in ("EXECUTED", "RECONCILED_OK")):'),
+    ("T17", "Ein Aufruf, der lange läuft, steht nicht unter Ungeklärt", "gate_server.py",
+     "OR (p.status = 'EXECUTING' AND d.gesendet_at <= ?)", "OR (0 AND d.gesendet_at <= ?)"),
+    ("T18", "Interner Fehler behauptet, nichts sei ausgeführt", "gate_server.py",
+     "Interner Fehler. Ob etwas ausgeführt wurde, ist offen.", "Interner Fehler. Nichts wurde ausgeführt."),
+    ("T19", "Unlesbare Protokollzeile fällt ohne Vermerk nicht auf", "protokoll.py", "        if genannt != offen:", "        if False:"),
+    ("T20", "Bruchstück am Ende gilt als heile Kette", "protokoll.py", "    if offen and not ohne_ende:", "    if False:"),
+    ("T21", "Neuer Eintrag klebt an der halben Zeile", "protokoll.py", '                f.write(b"\\n")', "                pass"),
+    ("T22", "Ein ersetzter Eintrag am Ende wird zur harmlosen Lücke", "protokoll.py",
+     'self._anker_fortschreiben = bool(self._pruefe_voll(ohne_ende=True)["gueltig"])', "self._anker_fortschreiben = True"),
+    ("T23", "Wartezeit zählt ab dem Klick statt ab dem Ende des Aufrufs", "gate_core.py",
+     "seit = now + (0 if beginn is None else int(time.monotonic() - beginn))", "seit = now"),
+    ("T24", "Zweiter Klick sagt „nicht ausgeführt“, obwohl der erste ausgeführt hat", "gate_server.py",
+     "                stand = None if gefunden else lese_proposal_status(gate, proposal_id)", "                stand = None"),
+    ("T25", "Abgebrochener Aufruf ohne Zielsystem gilt als unklar", "gate_core.py",
+     'pid, ohne_ziel = r["proposal_id"], r["tool_name"] not in WERKZEUGE_MIT_ZIEL', 'pid, ohne_ziel = r["proposal_id"], False'),
 ]
 
 BEGRUENDUNG = {
@@ -344,6 +392,26 @@ def laufe_reihen(ordner: Path, browser: bool = True) -> list[dict]:
     return aus
 
 
+def erkannt_durch(reihen: list[dict]) -> str | None:
+    """Wie fiel der Fehler auf? „pruefung“: eine Reihe lief durch und zählte Fehler. „absturz“: Reihen brachen nur ab. None: gar nicht."""
+    rot = [r for r in reihen if r["exit_code"] != 0]
+    if not rot:
+        return None
+    return "pruefung" if any(r["zeile"].startswith("Ergebnis") for r in rot) else "absturz"
+
+
+def fuehre_zusammen(alt_daten: dict, neu: list[dict], jetzt: str, gueltig: set[str]) -> list[dict]:
+    """--nur: neue Ergebnisse ersetzen alte. Jedes trägt die Zeit seines eigenen Laufs, ein altes bekommt kein neues Datum (26.12.)."""
+    neu_je_id = {e["id"]: {**e, "zeit": jetzt} for e in neu}
+    alte = [{**e, "zeit": e.get("zeit", alt_daten.get("zeit"))} for e in alt_daten["mutationen"] if e["id"] in gueltig]
+    return [neu_je_id.pop(e["id"], e) for e in alte] + list(neu_je_id.values())
+
+
+def aelteste_zeit(ergebnisse: list[dict]) -> str:
+    """Die Zeit über allem ist die des ältesten Ergebnisses. Neuer ist die Aufzeichnung als Ganzes nicht."""
+    return min(e["zeit"] for e in ergebnisse)
+
+
 def kopie(ziel: Path) -> Path:
     repo = ziel / "repo"
     # docs ohne Bilder mitnehmen: test_peec liest PEEC_SPEC.md, BAUWEG.md und RECHERCHE.md
@@ -369,11 +437,13 @@ def main() -> int:
         reihen = laufe_reihen(repo, browser=datei == "index.html")
         shutil.rmtree(repo.parent, ignore_errors=True)
         rot = [r for r in reihen if r["exit_code"] != 0]
-        status = "erkannt" if rot else "ueberlebt"
-        print(f"{mid} {status.upper():10} {', '.join(r['reihe'] for r in rot) or '-'}", flush=True)
+        wie = erkannt_durch(reihen)
+        status = "erkannt" if wie else "ueberlebt"
+        print(f"{mid} {status.upper():10} {wie or '-':9} {', '.join(r['reihe'] for r in rot) or '-'}", flush=True)
         return {
             "id": mid, "was": was, "datei": datei, "status": status,
             "rot_in": [r["reihe"] for r in rot],
+            "erkannt_durch": wie,
             **({"begruendung": BEGRUENDUNG[mid]} if status == "ueberlebt" and mid in BEGRUENDUNG else {}),
         }
 
@@ -385,19 +455,20 @@ def main() -> int:
             return 1
         with ThreadPoolExecutor(max_workers=3) as pool:  # je Mutation eine eigene Kopie, die Reihen darin nacheinander
             ergebnisse = list(pool.map(pruefe, [m for m in MUTATIONEN if nur is None or m[0] in nur]))
-    if nur is not None:
-        alt_daten = daten.lies("mutationstest")
-        neu_je_id = {e["id"]: e for e in ergebnisse}
-        ergebnisse = [neu_je_id.pop(e["id"], e) for e in alt_daten["mutationen"]] + list(neu_je_id.values())
+    jetzt = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+    alt_daten = daten.lies("mutationstest") if nur is not None else {"mutationen": []}
+    ergebnisse = fuehre_zusammen(alt_daten, ergebnisse, jetzt, {m[0] for m in MUTATIONEN})
     erkannt = sum(1 for e in ergebnisse if e["status"] == "erkannt")
+    nur_absturz = sum(1 for e in ergebnisse if e.get("erkannt_durch") == "absturz")
     daten.schreibe("mutationstest", {
-        "zeit": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
+        "zeit": aelteste_zeit(ergebnisse),
         "original": original,
         "erkannt": erkannt,
+        "nur_absturz": nur_absturz,
         "gesamt": len(ergebnisse),
         "mutationen": ergebnisse,
     }, "mutationstest.py")
-    print(f"\nErgebnis (Mutationstest): {erkannt} von {len(ergebnisse)} erkannt.")
+    print(f"\nErgebnis (Mutationstest): {erkannt} von {len(ergebnisse)} erkannt, davon {nur_absturz} nur durch einen Absturz.")
     rot = rote_faelle(ergebnisse)
     if rot:
         print("Rot:", ", ".join(rot))

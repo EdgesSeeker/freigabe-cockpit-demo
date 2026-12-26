@@ -164,6 +164,7 @@ def pruefe_probelauf() -> None:
           ergebnis.an = await reif.locator("button").innerText();
           await seite.fill("#notaus-grund", "Kurz angehalten");
           await seite.click("#notaus-btn");
+          await seite.click("#notaus-ja");
           await seite.waitForSelector("#notaus-titel:text-is('Not-Aus gilt')", {timeout: 10000});
           ergebnis.beiNotAus = await reif.locator(".stand").innerText();
           await seite.fill("#notaus-grund", "Geht wieder weiter");
@@ -557,8 +558,16 @@ def pruefe_knoepfe() -> None:
           await seite.waitForSelector("[data-unklar-id]", {state: "detached", timeout: 10000});
           await seite.click("#notaus-btn");
           await seite.waitForSelector("#banner:has-text('Not-Aus nicht geändert')", {timeout: 10000});
+          ergebnis.leer = [await seite.locator("#unklar-anzahl").innerText(), await seite.locator("#unklar-leer").isVisible()];
           await seite.fill("#notaus-grund", "Zahlen stimmen nicht");
+          await seite.dblclick("#notaus-btn");
+          await seite.waitForSelector("#notaus-ja", {timeout: 10000});
+          await seite.waitForTimeout(500);
+          ergebnis.gefragt = await seite.locator("#notaus-titel").innerText();
+          await seite.click("#notaus-nein");
+          ergebnis.abgebrochen = [await seite.locator("#notaus-titel").innerText(), await seite.locator("#notaus-frage").isVisible()];
           await seite.click("#notaus-btn");
+          await seite.click("#notaus-ja");
           await seite.waitForSelector("#notaus-titel:text-is('Not-Aus gilt')", {timeout: 10000});
           ergebnis.gesperrt = await seite.locator(".btn-approve").first().isDisabled();
           ergebnis.notausText = await seite.locator("#notaus-text").innerText();
@@ -572,6 +581,9 @@ def pruefe_knoepfe() -> None:
         check("Klären ohne Begründung geht nicht, der getippte Text übersteht das Nachladen",
               r.get("ohneGrund") == 1 and r.get("textBleibt") == "im Konto nachgesehen", str(r))
         check("Klären mit Begründung landet im Protokoll", "execute.resolved_manual" in [e["event"] for e in gate.lese_audit_log()])
+        check("Ist alles geklärt, steht unter „Ungeklärt“ eine 0 und ein Satz dazu", r.get("leer") == ["0", True], str(r))
+        check("Not-Aus fragt erst nach: Ein Doppelklick löst ihn nicht aus, Abbrechen auch nicht",
+              r.get("gefragt") == "Not-Aus" and r.get("abgebrochen") == ["Not-Aus", False], str(r))
         check("Not-Aus mit Klick: Freigeben gesperrt, der Grund steht da, nach dem Aufheben geht es weiter",
               r.get("gesperrt") is True and "Zahlen stimmen nicht" in r.get("notausText", "") and r.get("frei") is True, str(r))
     finally:

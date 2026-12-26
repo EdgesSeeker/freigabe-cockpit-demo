@@ -324,7 +324,7 @@ def angriff_eskalation() -> None:
         server.server_close()
     # Abgleich über HTTP klärt einen OUTCOME_UNKNOWN-Vorgang
     g = neues_gate()
-    from gate_core import ZielUnklar
+    from gate_core import ABGLEICH_MINDESTWARTE_SEK, ZielUnklar
     _, p = vorschlag(g, "google_ads.set_budget", {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 99}, "a7-u")
     _, d = g.entscheide_proposal(REVIEWER, p["proposal_id"], {"display_hash": g.anzeige_hash(p["proposal_id"]), "decision": "approve", "notiz": "geprüft"})
 
@@ -334,6 +334,8 @@ def angriff_eskalation() -> None:
     alt, g.ziel_schreiben = g.ziel_schreiben, unklar
     g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})
     g.ziel_schreiben = alt
+    with g._connect() as conn:  # die Mindestwartezeit ist um
+        conn.execute("UPDATE dispatches SET unklar_seit = unklar_seit - ?", (ABGLEICH_MINDESTWARTE_SEK,))
     server = gate_server.erstelle_server(g, port=0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:

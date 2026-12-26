@@ -82,6 +82,9 @@ jobs:
       - name: Fließtext-Prüfer (Attrappe statt Modell, samt Mutationsprobe der Messung)
         run: python test_fliesstext.py
 
+      - name: Funde des Technik-Prüfers (unklar ist nicht „nicht ausgeführt“, nur protokolliert ist nicht ausgeführt)
+        run: python test_technikpruefer.py
+
       - name: Zufallsfolgen (200 Abläufe mit festem Startwert gegen das echte Gate)
         run: python test_zufall.py
 

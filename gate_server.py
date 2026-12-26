@@ -52,6 +52,7 @@ from urllib.parse import parse_qs, urlsplit
 from fliesstext_pruefer import FENSTER_SEKUNDEN, FliesstextPruefer, claude_cli, kosten_usd
 from rules import baue_karte, berechne_display_hash, trockenlauf_anzeige, ziel_einer_aktion
 from gate_core import (
+    ABGLEICH_MINDESTWARTE_SEK,
     DEMO_AGENT_TOKEN,
     DEMO_AUDIT_SECRET,
     DEMO_EXECUTOR_TOKEN,
@@ -122,12 +123,14 @@ def liste_haengende_freigaben(gate: FreigabeGate) -> list[dict[str, Any]]:
 
 
 def liste_unklare_ausgaenge(gate: FreigabeGate) -> list[dict[str, Any]]:
-    """Vorgänge, deren Ausgang niemand kennt oder die ein Mensch klärt (Lücke 2, 24.12.). Mit dem Zielwert vorher und jetzt."""
+    """Vorgänge, deren Ausgang niemand kennt oder die ein Mensch klärt (Lücke 2, 24.12.). Mit dem Zielwert vorher und jetzt.
+    Dazu Aufrufe, die länger als LAEUFT_NOCH_AB_SEK laufen (Technik-Prüfer, 26.12.)."""
     with _lese_verbindung(gate) as conn:
         rows = conn.execute(
             "SELECT p.proposal_id, p.mandant_id, p.tool_name, p.status, d.final_args_json, d.zustand_vorher_json, d.gesendet_at, d.unklar_seit "
             "FROM proposals p JOIN dispatches d ON d.proposal_id = p.proposal_id "
-            "WHERE p.status IN ('OUTCOME_UNKNOWN', 'ESCALATED_MANUAL') ORDER BY d.gesendet_at, p.proposal_id"
+            "WHERE p.status IN ('OUTCOME_UNKNOWN', 'ESCALATED_MANUAL') OR (p.status = 'EXECUTING' AND d.gesendet_at <= ?) "
+            "ORDER BY d.gesendet_at, p.proposal_id", (int(time.time()) - LAEUFT_NOCH_AB_SEK,)
         ).fetchall()
     ziele = {z["resource_key"]: z["state"] for z in liste_ziel_zustaende(gate)}
     aus = []
@@ -140,6 +143,7 @@ def liste_unklare_ausgaenge(gate: FreigabeGate) -> list[dict[str, Any]]:
             "args": args, "karte": baue_karte(r["tool_name"], args),
             "budget_vorher": vorher.get("daily_budget_eur"), "budget_jetzt": jetzt.get("daily_budget_eur"),
             "zustand_vorher": vorher.get("campaign_status"), "zustand_jetzt": jetzt.get("campaign_status"),
+            "entscheidbar_ab": int(r["unklar_seit"] or r["gesendet_at"]) + ABGLEICH_MINDESTWARTE_SEK,
             "mensch_ab": int(r["unklar_seit"] or r["gesendet_at"]) + UNKNOWN_FRIST_SEK,
         })
     return aus
@@ -253,6 +257,7 @@ def lese_proposal_status(
     vorgeschlagen = json.loads(prop["args_json"])
     status = anzeige_status(str(prop["status"]), int(prop["proposal_expires_at"]), jetzt, approval["ticket_json"] if approval else None)
     final_args = json.loads(approval["final_args_json"]) if approval and status not in ("REJECTED", "EXPIRED") else None
+    nur_protokolliert = gate.nur_protokolliert(proposal_id)
     zielwert_quelle = final_args if final_args is not None else vorgeschlagen
     ergebnis: dict[str, Any] = {
         "proposal_id": prop["proposal_id"],
@@ -263,8 +268,9 @@ def lese_proposal_status(
         "vorgeschlagene_args": vorgeschlagen,
         "freigegebene_args": final_args,
         # RECONCILED_OK: der Lese-Abgleich hat die Änderung im Ziel gefunden, also ist sie ausgeführt
-        "ausgefuehrt": status in ("EXECUTED", "RECONCILED_OK"),
-        "nur_protokolliert": gate.nur_protokolliert(proposal_id),
+        # Ohne Zielsystem ist nichts ausgeführt, auch wenn ein Eintrag von vor dem 26.12. noch EXECUTED heißt
+        "ausgefuehrt": status in ("EXECUTED", "RECONCILED_OK") and not nur_protokolliert,
+        "nur_protokolliert": nur_protokolliert,
         "veraltet": veraltet if status == "PENDING_APPROVAL" else None,  # Grund: der Agent soll neu vorschlagen
         "created_at": int(prop["created_at"]),
         "proposal_expires_at": int(prop["proposal_expires_at"]),
@@ -361,6 +367,7 @@ def liste_letzte_entscheidungen(gate: FreigabeGate, *, limit: int = 8, jetzt_ts:
 
 # Ein Aufruf wartet an bis zu fünf Stellen auf die Datenbank, je höchstens 10 Sekunden. Der Worker wartet länger als alle zusammen.
 WORKER_WARTEN_SEK = 60.0
+LAEUFT_NOCH_AB_SEK = 5  # so lange darf ein Aufruf dauern, bevor er unter „Ungeklärt“ steht. Kürzer flackerte die Liste bei normalen Klicks.
 
 
 def worker_fuehre_ticket_aus(
@@ -398,22 +405,31 @@ def worker_fuehre_ticket_aus(
             return err.code, {"error": "execute_failed", "grund": "Antwort von /v1/execute war kein gültiges JSON."}
     except (urllib.error.URLError, OSError, ValueError) as err:
         # Verbindungsfehler, Timeout oder kaputte Antwort: Fail-Closed mit verstaendlichem JSON statt Absturz
-        return 502, {
+        aus = {
             "error": "worker_failed",
             "grund": f"Auto-Worker konnte /v1/execute nicht sauber erreichen ({type(err).__name__}).",
         }
+        # Verbindung abgelehnt: Die Anfrage kam nie an. Bei allem anderen kann das Gate sie noch bearbeiten.
+        return 502, {**aus, "nie_verbunden": True} if isinstance(getattr(err, "reason", err), ConnectionRefusedError) else aus
 
 
 def lies_nach_worker_fehler(gate: FreigabeGate, proposal_id: str, code: int, antwort: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-    """Hat der Worker keine Antwort, entscheidet der Stand im Gate, was der Mensch liest. Das Gate kann weiterarbeiten."""
-    if antwort.get("error") != "worker_failed":
+    """Hat der Worker keine brauchbare Antwort, entscheidet der Stand im Gate, was der Mensch liest. Das Gate kann weiterarbeiten.
+
+    „Nicht ausgeführt“ steht hier nur, wenn es feststeht (Technik-Prüfer, 26.12.)."""
+    if antwort.get("error") not in ("worker_failed", "internal_error", "execute_failed", "replay_blocked"):
         return code, antwort
     nachher = lese_proposal_status(gate, proposal_id) or {}
-    if nachher.get("ausgefuehrt"):
+    if nachher.get("ausgefuehrt") or nachher.get("nur_protokolliert"):
         return 200, {"status": nachher["status"], "proposal_id": proposal_id, "nachgelesen": True,
                      "neuer_zustand": {"daily_budget_eur": (nachher.get("freigegebene_args") or {}).get("daily_budget_eur")}}
     if nachher.get("status") == "APPROVED":
-        return code, {**antwort, "erneut_moeglich": True}
+        if antwort["error"] == "worker_failed" and not antwort.get("nie_verbunden"):
+            return 504, {"error": "outcome_unknown", "status": "APPROVED", "proposal_id": proposal_id,
+                         "grund": "Das Gate hat noch nicht angefangen, kann es aber noch tun. Der Stand steht gleich in der Liste. "
+                                  "Ein zweiter Anlauf schadet nicht: Das Ticket gilt nur einmal."}
+        return code, {**antwort, "erneut_moeglich": True,
+                      "grund": antwort["grund"] if antwort["error"] == "worker_failed" else "Der Fehler kam vor dem Schreibaufruf. Nichts wurde geändert, das Ticket gilt noch."}
     if nachher.get("status") in ("EXPIRED", "FAILED_DEFINITE", "RECONCILED_NOT_EXECUTED"):
         return 409, {"error": "nicht_ausgefuehrt", "status": nachher["status"], "proposal_id": proposal_id,
                      "grund": "Nichts wurde geändert, und dieses Ticket gilt nicht mehr. Bitte neu vorschlagen lassen."}
@@ -441,7 +457,7 @@ def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> Non
         else:
             text, farbe = f"Vorschlag abgewiesen: {payload.get('grund') or payload.get('error', '')}", "31"
     elif pfad == "/v1/live/decide":
-        if payload.get("ausgefuehrt"):
+        if payload.get("ausgefuehrt") or payload.get("nur_protokolliert"):
             neu = ((payload.get("ausfuehrung") or {}).get("neuer_zustand") or {}).get("daily_budget_eur")
             kette = "Audit-Kette gültig" if (payload.get("kette") or {}).get("gueltig") else "Audit-Kette gebrochen"
             if payload.get("nur_protokolliert"):
@@ -452,7 +468,7 @@ def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> Non
             text, farbe = "Abgelehnt  Vorschlag gesperrt", "2"
         else:
             grund = (payload.get("entscheidung") or {}).get("grund") or (payload.get("ausfuehrung") or {}).get("grund") or payload.get("grund", "")
-            unklar = (payload.get("ausfuehrung") or {}).get("error") == "outcome_unknown"
+            unklar = (payload.get("ausfuehrung") or {}).get("error") == "outcome_unknown" or payload.get("error") == "internal_error"
             text, farbe = f"{'Ausgang unklar' if unklar else 'Nicht ausgeführt'}  {grund}", "31"
     elif pfad == "/v1/execute":
         return  # der Worker-Aufruf steckt schon in der Zeile von /v1/live/decide
@@ -592,7 +608,14 @@ def _baue_live_html(nonce: str = "") -> str:
         <div style="flex:1 1 240px"><input id="notaus-grund" type="text" autocomplete="off" maxlength="1000" aria-label="Grund für den Not-Aus" placeholder="Grund (Pflicht)" /></div>
         <button id="notaus-btn" class="btn-reject" type="submit">Not-Aus auslösen</button>
       </form>
+      <div id="notaus-frage" class="row" role="group" aria-labelledby="notaus-frage-text" style="display:none;margin-top:12px">
+        <span id="notaus-frage-text" style="flex:1 1 240px">Wirklich anhalten? Offene Freigaben gelten danach nicht mehr.</span>
+        <button id="notaus-ja" class="btn-stopp" type="button">Ja, alles anhalten</button>
+        <button id="notaus-nein" class="btn-ghost" type="button">Abbrechen</button>
+      </div>
     </div>
+    <h2>Ungeklärt (<span class="num" id="unklar-anzahl">0</span>)</h2>
+    <p id="unklar-leer" class="muted" style="margin:0">Kein Vorgang mit offenem Ausgang.</p>
     <div id="unklar-list"></div>
     <h2>Offene Vorschläge (<span class="num" id="open-count">0</span>)</h2>
     <div id="proposals-list"></div>
@@ -628,7 +651,7 @@ def _baue_live_html(nonce: str = "") -> str:
   let timerId = null;
   const notizen = new Map();
   const beschaeftigt = new Set();
-  const STATUS_TEXT = { EXECUTED: "Ausgeführt", REJECTED: "Abgelehnt", EXPIRED: "Abgelaufen", APPROVED: "Freigegeben",
+  const STATUS_TEXT = { EXECUTED: "Ausgeführt", LOGGED_ONLY: "Nur protokolliert", REJECTED: "Abgelehnt", EXPIRED: "Abgelaufen", APPROVED: "Freigegeben",
     AUTO_APPROVED: "Routine", EXECUTING: "Läuft", OUTCOME_UNKNOWN: "Ausgang unklar", FAILED_DEFINITE: "Fehlgeschlagen",
     RECONCILED_OK: "Ausgeführt, geprüft", RECONCILED_NOT_EXECUTED: "Nicht ausgeführt, geprüft", ESCALATED_MANUAL: "Mensch klärt" };
   const PRUEF_TEXT = { belegt: "Geprüft", widerlegt: "Falsch", nicht_geprueft: "Nicht geprüft", hinweis: "Achtung", zitat: "Der Agent schreibt:", gelesen: "Von KI gelesen", korrektur: "Korrektur" };
@@ -852,13 +875,19 @@ def _baue_live_html(nonce: str = "") -> str:
         if (laeuft || geradeVerrutscht(card, e)) return;
         laeuft = true; v.disabled = true; b.disabled = true; b.textContent = "Wird ausgeführt …";
         const { status, daten } = await api("/v1/live/retry", { method: "POST", body: JSON.stringify({ proposal_id: h.proposal_id }) });
-        if (status === 200 && daten.ausgefuehrt) zeigeBanner(daten.nur_protokolliert ? "Im zweiten Anlauf nur protokolliert. Für dieses Werkzeug ist kein Zielsystem angeschlossen." : "Ausgeführt im zweiten Anlauf.", daten.nur_protokolliert ? "info" : true);
-        else { zeigeBanner(`${daten.ausfuehrung?.error === "outcome_unknown" ? "Ausgang unklar" : status === 0 ? "Keine Antwort, der Ausgang ist offen" : "Nicht ausgeführt"}: ${daten.ausfuehrung?.grund || daten.grund || "HTTP " + status}`, false); }
+        if (status === 200 && (daten.ausgefuehrt || daten.nur_protokolliert)) zeigeBanner(daten.nur_protokolliert ? "Im zweiten Anlauf nur protokolliert. Für dieses Werkzeug ist kein Zielsystem angeschlossen." : "Ausgeführt im zweiten Anlauf.", daten.nur_protokolliert ? "info" : true);
+        else { zeigeBanner(`${ausgang(status, daten)}: ${daten.ausfuehrung?.grund || daten.grund || "HTTP " + status}`, false); }
         laeuft = false; v.disabled = false; b.disabled = notAus; b.textContent = "Erneut ausführen";
         await ladeAlles();
       });
       list.appendChild(card);
     });
+  }
+
+  // Rückfrage in einer eigenen Zeile unter dem Knopf: Ein Doppelklick trifft sie nicht.
+  function frageNotAus(offen) {
+    $("notaus-frage").style.display = offen ? "" : "none";
+    $("notaus-btn").disabled = offen;
   }
 
   function zeigeNotAus(n) {
@@ -872,6 +901,7 @@ def _baue_live_html(nonce: str = "") -> str:
       : "Hält alle Freigaben und Ausführungen an, bis du ihn aufhebst.";
     if (!notAusLaeuft) $("notaus-btn").textContent = notAus ? "Not-Aus aufheben" : "Not-Aus auslösen";
     $("notaus-btn").className = notAus ? "btn-ghost" : "btn-stopp";
+    if (notAus) frageNotAus(false);
     // Das Gate lehnt bei Not-Aus selbst ab (423). Die Knöpfe zeigen es nur vorher.
     document.querySelectorAll(".btn-approve").forEach((b) => {
       const karte = b.closest("[data-proposal-id]");
@@ -882,33 +912,37 @@ def _baue_live_html(nonce: str = "") -> str:
   // Vorgänge mit unklarem Ausgang: erst im Ziel nachlesen, nach der Frist klärt ein Mensch mit Begründung
   function renderUnklar(items) {
     const list = $("unklar-list");
+    $("unklar-anzahl").textContent = String(items.length);
+    $("unklar-leer").style.display = items.length ? "none" : "";
     const schluessel = (u) => `${u.proposal_id}:${u.status}`;
     const soll = new Set(items.map(schluessel));
     Array.from(list.children).forEach((el) => { if (!soll.has(el.dataset.key)) el.remove(); });
     items.forEach((u) => {
       let card = Array.from(list.children).find((el) => el.dataset.key === schluessel(u));
       if (!card) {
-        const mensch = u.status === "ESCALATED_MANUAL";
+        const mensch = u.status === "ESCALATED_MANUAL", laeuftNoch = u.status === "EXECUTING";
         card = document.createElement("div");
-        card.className = "card alarm";
+        card.className = laeuftNoch ? "card" : "card alarm";
         card.dataset.key = schluessel(u);
         card.dataset.unklarId = u.proposal_id;
         const felder = (u.karte || []).map((f) => `<dt>${esc(f.label)}</dt><dd>${esc(f.wert)}</dd>`).join("");
-        card.innerHTML = `<div class="row between"><div><strong>${esc(u.mandant_id)}</strong>${marke(u.mandant_id)} <span class="muted">Ausgang unklar bei</span> <span class="mono">${esc(u.tool_name)}</span></div><span class="pill pill-err">${mensch ? "Mensch klärt" : "Ausgang unklar"}</span></div>
+        card.innerHTML = `<div class="row between"><div><strong>${esc(u.mandant_id)}</strong>${marke(u.mandant_id)} <span class="muted">${laeuftNoch ? "Es läuft noch" : "Ausgang unklar bei"}</span> <span class="mono">${esc(u.tool_name)}</span></div><span class="pill ${laeuftNoch ? "pill-warn puls" : "pill-err"}">${mensch ? "Mensch klärt" : laeuftNoch ? "Läuft noch" : "Ausgang unklar"}</span></div>
           <dl class="felder">${felder}</dl>
           <div class="muted ziel"></div>
           ${mensch ? `<label class="muted" for="klaeren-${esc(u.proposal_id)}" style="display:block;margin-top:12px">Begründung (Pflicht)</label>
           <textarea id="klaeren-${esc(u.proposal_id)}" placeholder="Wo hast du nachgesehen?"></textarea>` : ""}
-          <div class="row" style="margin-top:12px">${mensch
+          ${laeuftNoch ? "" : `<div class="row" style="margin-top:12px">${mensch
             ? '<button type="button" data-u="angekommen">Ist angekommen</button><button type="button" data-u="nicht_ausgefuehrt">Ist nicht angekommen</button>'
-            : '<button type="button" class="btn-primary" data-u="abgleich">Im Ziel nachlesen</button>'}</div>`;
+            : '<button type="button" class="btn-primary" data-u="abgleich">Im Ziel nachlesen</button>'}</div>`}`;
         card.querySelectorAll("[data-u]").forEach((b) => b.addEventListener("click", () => klaere(u.proposal_id, b.dataset.u, card)));
         list.appendChild(card);
       }
       const wert = (budget, zustand) => (budget === null || budget === undefined ? "unbekannt" : `${budget} EUR${zustand === "PAUSED" ? ", pausiert" : ""}`);
       card.querySelector(".ziel").textContent = `Im Ziel vorher: ${wert(u.budget_vorher, u.zustand_vorher)}. Jetzt: ${wert(u.budget_jetzt, u.zustand_jetzt)}. `
         + (u.status === "ESCALATED_MANUAL" ? "Das Nachlesen blieb unklar. Sieh im Ziel nach und trag ein, was gilt."
-          : `Das Gate schickt nichts noch einmal. Bleibt das Nachlesen bis ${formatZeit(u.mensch_ab)} Uhr unklar, klärst du es von Hand.`);
+          : u.status === "EXECUTING" ? "Der Aufruf ist unterwegs, das Ziel hat noch nicht geantwortet. Bitte nicht neu vorschlagen."
+          : (Date.now() < u.entscheidbar_ab * 1000 ? `Der Aufruf kann noch ankommen. „Nicht ausgeführt“ sagt das Nachlesen erst ab ${formatZeit(u.entscheidbar_ab)} Uhr. ` : "")
+          + `Das Gate schickt nichts noch einmal. Bleibt das Nachlesen bis ${formatZeit(u.mensch_ab)} Uhr unklar, klärst du es von Hand.`);
     });
   }
 
@@ -1097,8 +1131,10 @@ def _baue_live_html(nonce: str = "") -> str:
     }
     const kette = daten.kette || {};
     const pill = $("audit-pill");
-    pill.textContent = kette.gueltig ? `Audit-Kette gültig (${kette.eintraege || 0})` : "Audit-Kette gebrochen";
-    pill.className = "pill " + (kette.gueltig ? "pill-ok" : "pill-err");
+    const luecken = kette.luecken ? `, ${kette.luecken} ${kette.luecken === 1 ? "Lücke" : "Lücken"}` : "";
+    pill.textContent = kette.gueltig ? `Audit-Kette gültig (${kette.eintraege || 0})${luecken}` : "Audit-Kette gebrochen";
+    pill.className = "pill " + (!kette.gueltig ? "pill-err" : luecken ? "pill-warn" : "pill-ok");
+    pill.title = kette.fehler || (luecken ? "Das Schreiben brach mitten in einer Zeile ab. Der nächste Eintrag nennt die Stelle." : "Prüfung der hash-verketteten Audit-Kette");
 
     renderOffene(daten.proposals || []);
     renderZiele(daten.ziel_zustaende || []);
@@ -1113,6 +1149,13 @@ def _baue_live_html(nonce: str = "") -> str:
     zeigeNotAus(daten.not_aus || {});
     $("auth-titel").textContent = `Verbunden als ${daten.ich}`;
     ersterLauf = false;
+  }
+
+  // „Nicht ausgeführt“ nur, wenn es feststeht. Status 0: die Antwort fehlt. Das Gate kann trotzdem ausgeführt haben (24.12.)
+  function ausgang(status, daten) {
+    if (daten.ausfuehrung?.error === "outcome_unknown" || daten.error === "internal_error") return "Ausgang unklar";
+    if (daten.ausgefuehrt || daten.nur_protokolliert) return daten.ausgefuehrt ? "Ausgeführt" : "Nur protokolliert";
+    return status === 0 ? "Keine Antwort, der Ausgang ist offen" : "Nicht ausgeführt";
   }
 
   async function entscheide(proposalId, decision, card, btn, stufe) {
@@ -1137,7 +1180,7 @@ def _baue_live_html(nonce: str = "") -> str:
         body: JSON.stringify({ proposal_id: proposalId, decision, notiz, display_hash: card.dataset.displayHash,
           ...(decision === "reject" && card.querySelector("[data-reichweite]")?.checked ? { reichweite: "ziel" } : {}) }),
       });
-      if (status === 200 && daten.ausgefuehrt) {
+      if (status === 200 && (daten.ausgefuehrt || daten.nur_protokolliert)) {
         const neu = daten.ausfuehrung?.neuer_zustand?.daily_budget_eur;
         const ketteOk = daten.kette?.gueltig ? "Audit-Kette gültig" : "Audit-Kette gebrochen";
         notizen.delete(proposalId);
@@ -1151,9 +1194,7 @@ def _baue_live_html(nonce: str = "") -> str:
           : "Abgelehnt. Derselbe Vorschlag ist gesperrt, bis du das Nein zurücknimmst.", "info");
       } else {
         const grund = daten.entscheidung?.grund || daten.ausfuehrung?.grund || daten.grund || `HTTP ${status}`;
-        const unklar = daten.ausfuehrung?.error === "outcome_unknown";
-        // Status 0: die Antwort fehlt. Das Gate kann trotzdem ausgeführt haben (24.12.)
-        zeigeBanner(`${unklar ? "Ausgang unklar" : status === 0 ? "Keine Antwort, der Ausgang ist offen" : "Nicht ausgeführt"}: ${grund}`, false);
+        zeigeBanner(`${ausgang(status, daten)}: ${grund}`, false);
         // Senior-Review W6: Karte bleibt bedienbar, solange der Vorschlag noch offen gelistet ist
         buttons.forEach((b) => { b.disabled = false; });
         btn.textContent = alterText;
@@ -1195,14 +1236,29 @@ def _baue_live_html(nonce: str = "") -> str:
   });
 
   $("notaus-grund").addEventListener("input", (e) => merkeGemeint(e.target, notAus));
-  $("notaus-form").addEventListener("submit", async (e) => {
+  $("notaus-form").addEventListener("submit", (e) => {
     e.preventDefault();
     if (notAusLaeuft || inzwischenUmgeschaltet($("notaus-grund"), notAus)) return;
+    if ($("notaus-grund").value.trim().length < 5) {
+      zeigeBanner("Not-Aus nicht geändert: Bitte zuerst einen Grund eintragen (mindestens 5 Zeichen).", false);
+      $("notaus-grund").focus();
+      return;
+    }
+    if (notAus) { schalteNotAus(false); return; }
+    frageNotAus(true);
+    $("notaus-ja").focus();
+  });
+  $("notaus-nein").addEventListener("click", () => { frageNotAus(false); $("notaus-btn").focus(); });
+  $("notaus-ja").addEventListener("click", () => {
+    if (!notAusLaeuft && !inzwischenUmgeschaltet($("notaus-grund"), notAus)) schalteNotAus(true);
+  });
+
+  async function schalteNotAus(ausloesen) {
     notAusLaeuft = true;
-    const ausloesen = !notAus;  // beim Klick festgehalten, ein Nachladen dazwischen ändert nichts daran
     const { status, daten } = await api("/v1/not-aus", { method: "POST",
       body: JSON.stringify({ aktion: ausloesen ? "ausloesen" : "aufheben", grund: $("notaus-grund").value }) });
     notAusLaeuft = false;
+    frageNotAus(false);
     if (status === 200) {
       leereGrund($("notaus-grund"));
       zeigeBanner(ausloesen ? "Not-Aus gilt. Nichts wird freigegeben oder ausgeführt." : "Not-Aus aufgehoben. Tickets von vorher gelten nicht mehr.", ausloesen ? false : "info");
@@ -1210,7 +1266,7 @@ def _baue_live_html(nonce: str = "") -> str:
       zeigeBanner(`Not-Aus nicht geändert: ${daten.grund || "HTTP " + status}`, false);
     }
     await ladeAlles();
-  });
+  }
 
   $("logout-btn").addEventListener("click", () => {
     sessionStorage.removeItem(STORAGE_KEY);
@@ -1368,6 +1424,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     self._sende_json(400, {"error": "bad_request", "grund": "ohne_klick und neins sind ganze Zahlen von 1 bis 999999."})
                     return
                 gate.verwerfe_abgelaufene_freigaben()
+                gate.hole_verwaiste()  # sonst fehlt ein abgebrochener Aufruf bis zum Neustart in der Liste
                 self._sende_json(
                     200,
                     {
@@ -1467,7 +1524,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                         details={"pfad": urlsplit(self.path).path, "grund": type(err).__name__},
                     )
                 finally:
-                    self._sende_json(500, {"error": "internal_error", "grund": "Interner Fehler. Nichts wurde ausgeführt."})
+                    self._sende_json(500, {"error": "internal_error", "grund": "Interner Fehler. Ob etwas ausgeführt wurde, ist offen. Bitte erst in der Liste nachsehen, dann wiederholen."})
 
         def _do_post(self) -> None:
             pfad = urlsplit(self.path).path
@@ -1530,6 +1587,12 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 gefunden = lese_freigabe_ticket(gate, proposal_id) if re.match(r"^[a-zA-Z0-9_-]{1,64}$", proposal_id) else None
                 gate.verwerfe_abgelaufene_freigaben()
                 gefunden = lese_freigabe_ticket(gate, proposal_id) if gefunden else None
+                stand = None if gefunden else lese_proposal_status(gate, proposal_id)
+                if stand and stand["status"] in ("EXECUTING", "EXECUTED", "LOGGED_ONLY", "OUTCOME_UNKNOWN", "RECONCILED_OK", "ESCALATED_MANUAL"):
+                    # Der erste Anlauf kam doch noch dran: sagen, was daraus wurde, statt „nicht ausgeführt“ (26.12.)
+                    exec_code, exec_res = lies_nach_worker_fehler(gate, proposal_id, 409, {"error": "replay_blocked"})
+                    self._sende_json(409 if exec_code == 200 else exec_code, {"grund": "Der erste Anlauf ist schon durch, dieser Klick hat nichts mehr ausgelöst.", "ausfuehrung": exec_res, "ausgefuehrt": stand["ausgefuehrt"], "nur_protokolliert": stand["nur_protokolliert"], "kette": gate.pruefe_audit_kette()})
+                    return
                 if not gefunden:
                     self._sende_json(409, {"error": "nothing_to_retry", "grund": "Keine hängende Freigabe mit dieser ID."})
                     return
@@ -1545,7 +1608,8 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     akteur_id=live_akteur[1],
                     details={"proposal_id": proposal_id, "pfad": pfad},
                 )
-                self._sende_json(exec_code, {"ausfuehrung": exec_res, "ausgefuehrt": exec_code == 200, "nur_protokolliert": gate.nur_protokolliert(proposal_id), "kette": gate.pruefe_audit_kette()})
+                nur_protokolliert = exec_code == 200 and gate.nur_protokolliert(proposal_id)
+                self._sende_json(exec_code, {"ausfuehrung": exec_res, "ausgefuehrt": exec_code == 200 and not nur_protokolliert, "nur_protokolliert": nur_protokolliert, "kette": gate.pruefe_audit_kette()})
                 return
 
             if pfad == "/v1/live/decide":
@@ -1590,8 +1654,9 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                         akteur_id=live_akteur[1],
                         details={"proposal_id": proposal_id, "pfad": pfad, "grund": exec_res.get("grund", "")},
                     )
-                    # Status neu lesen: vielleicht hat execute trotz Timeout committet (Senior-Review W5)
-                    exec_code, exec_res = lies_nach_worker_fehler(gate, proposal_id, exec_code, exec_res)
+                # Status neu lesen: vielleicht hat execute trotz Timeout committet (Senior-Review W5)
+                exec_code, exec_res = lies_nach_worker_fehler(gate, proposal_id, exec_code, exec_res)
+                nur_protokolliert = exec_code == 200 and gate.nur_protokolliert(proposal_id)
                 self._sende_json(
                     exec_code,
                     {
@@ -1601,8 +1666,8 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                             "final_args": decide_res.get("final_args"),
                         },
                         "ausfuehrung": exec_res,
-                        "ausgefuehrt": exec_code == 200,
-                        "nur_protokolliert": gate.nur_protokolliert(proposal_id),
+                        "ausgefuehrt": exec_code == 200 and not nur_protokolliert,
+                        "nur_protokolliert": nur_protokolliert,
                         "kette": gate.pruefe_audit_kette(),
                     },
                 )

@@ -1,7 +1,7 @@
 """Testreihe Grenzen (20.12.): Zustandsmatrix, Grenzwerte und fester Hash.
 
 Diese Reihe ändert kein Verhalten. Sie hält fest, was das Gate heute an den Rändern tut:
-- Matrix über alle 12 Zustände mal 7 Ereignisse. 9 Zellen sind gültig, die übrigen 75 werden abgelehnt.
+- Matrix über alle 13 Zustände mal 7 Ereignisse. 9 Zellen sind gültig, die übrigen 82 werden abgelehnt.
   Bis Punkt 7 waren es 6 Ereignisse (72 Zellen, 7 gültig). Das siebte ist "klären" (POST /v1/resolve).
 - Cooldown-Grenze 12,0 Stunden, Begründung ab 5 Zeichen, Fristen auf die Sekunde.
 - Freigeben und Ablehnen gleichzeitig: genau eins gewinnt.
@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 
 from gate_core import DEMO_AGENT_TOKEN as AGENT
-from gate_core import DEMO_HMAC_SECRET, UNKNOWN_FRIST_SEK, FreigabeGate, ZielAbgelehnt, ZielUnklar
+from gate_core import ABGLEICH_MINDESTWARTE_SEK, DEMO_HMAC_SECRET, UNKNOWN_FRIST_SEK, FreigabeGate, ZielAbgelehnt, ZielUnklar
 from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from handoff import erzeuge_payload_hash, signiere_ticket
@@ -27,6 +27,7 @@ from test_probelauf import bewaehre
 ZUSTAENDE = (
     "PENDING_APPROVAL", "AUTO_APPROVED", "APPROVED", "REJECTED", "EXPIRED", "EXECUTING",
     "EXECUTED", "FAILED_DEFINITE", "OUTCOME_UNKNOWN", "RECONCILED_OK", "RECONCILED_NOT_EXECUTED", "ESCALATED_MANUAL",
+    "LOGGED_ONLY",
 )
 EREIGNISSE = ("approve", "edit", "reject", "execute", "verwerfen", "abgleich", "klaeren")
 # Gültige Zellen: (Zustand, Ereignis) -> erwarteter Folgezustand
@@ -80,7 +81,8 @@ def bringe_in_zustand(g: FreigabeGate, ziel: str) -> tuple[str, dict | None]:
         _, p = vorschlag(g, tool="cms.save_draft", args={"page": "entwurf/winter"})
         return p["proposal_id"], None
     ttl = 60 if ziel == "EXPIRED" else 3600
-    _, p = vorschlag(g, ttl=ttl)
+    tool = "cms.publish_page" if ziel == "LOGGED_ONLY" else "google_ads.set_budget"
+    _, p = vorschlag(g, tool=tool, args={"slug": "winter"} if ziel == "LOGGED_ONLY" else None, ttl=ttl)
     pid = p["proposal_id"]
     if ziel == "PENDING_APPROVAL":
         return pid, None
@@ -105,12 +107,12 @@ def bringe_in_zustand(g: FreigabeGate, ziel: str) -> tuple[str, dict | None]:
     def unklar(**kw):
         raise ZielUnklar("Zeitüberschreitung")
 
-    g.ziel_schreiben = {"EXECUTED": original, "FAILED_DEFINITE": ablehnen, "RECONCILED_OK": ok_dann_unklar}.get(ziel, unklar)
-    g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]},
+    g.ziel_schreiben = {"EXECUTED": original, "LOGGED_ONLY": original, "FAILED_DEFINITE": ablehnen, "RECONCILED_OK": ok_dann_unklar}.get(ziel, unklar)
+    g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": tool, "args": d["final_args"], "ticket": d["ticket"]},
                  jetzt_ts=T0)
     g.ziel_schreiben = original
     if ziel in ("RECONCILED_OK", "RECONCILED_NOT_EXECUTED"):
-        g.gleiche_ab(REVIEWER, pid, jetzt_ts=T0 + 1)
+        g.gleiche_ab(REVIEWER, pid, jetzt_ts=T0 + ABGLEICH_MINDESTWARTE_SEK)
     elif ziel == "ESCALATED_MANUAL":
         g.simuliere_externe_aenderung(MANDANT, KAMPAGNE, 77)  # Ziel weder alt noch neu: unklar
         g.gleiche_ab(REVIEWER, pid, jetzt_ts=T0 + UNKNOWN_FRIST_SEK + 1)
@@ -119,6 +121,7 @@ def bringe_in_zustand(g: FreigabeGate, ziel: str) -> tuple[str, dict | None]:
         conn.execute("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?", (pid,))
         conn.commit()
         conn.close()
+        g._laeuft.add(pid)  # der Aufruf läuft gerade, sonst gilt er als abgebrochen
     return pid, d
 
 
@@ -157,7 +160,7 @@ def loese_aus(g: FreigabeGate, pid: str, ereignis: str, freigabe: dict | None) -
         return 200 if g.verwerfe_abgelaufene_freigaben(jetzt_ts=jetzt, nur_id=pid, sofort=True, akteur=("reviewer", "r")) else 409
     if ereignis == "klaeren":
         return g.klaere_manuell(REVIEWER, pid, "nicht_ausgefuehrt", "Im Konto geprüft", jetzt_ts=jetzt)[0]
-    return g.gleiche_ab(REVIEWER, pid, jetzt_ts=jetzt)[0]
+    return g.gleiche_ab(REVIEWER, pid, jetzt_ts=T0 + ABGLEICH_MINDESTWARTE_SEK)[0]  # früher ist „nicht angekommen“ nicht entscheidbar
 
 
 def teste_matrix() -> None:
