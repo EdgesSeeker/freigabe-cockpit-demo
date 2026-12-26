@@ -224,6 +224,65 @@ def pruefe_probelauf() -> None:
         server.server_close()
 
 
+def pruefe_stichprobe() -> None:
+    """25.12.: die Stichprobe im Eingang. Nie neben einer anderen Karte, und zuerst nur, wenn sie einen Schritt aufhält."""
+    import time
+    from test_probelauf import allein, bewaehre, entwurf, ziehe_an
+
+    tmp = Path(tempfile.mkdtemp(prefix="browser-stichprobe-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+    jetzt = int(time.time())
+    bewaehre(gate, jetzt - 1000)
+    ziehe_an(gate, 3)
+    allein(gate, 20, jetzt - 500)
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        entwurf(gate, "wartet", jetzt)
+        r = browser_lauf(port, """
+          await seite.goto(basis + "/live");
+          await seite.fill("#token-input", reviewer);
+          await seite.press("#token-input", "Enter");
+          const karten = seite.locator("#proposals-list [data-proposal-id]");
+          const knopf = (t) => karten.first().getByRole("button", {name: t, exact: true});
+          await knopf("Stimmt").waitFor({timeout: 10000});
+          await seite.waitForTimeout(1300);
+          ergebnis.erst = [await karten.count(), await karten.first().innerText(), await seite.locator("h2", {has: seite.locator("#open-count")}).textContent()];
+          await knopf("Stimmt").click();
+          await seite.waitForSelector("#banner:has-text('Der Fall stimmt')", {timeout: 10000});
+          await knopf("Freigeben und ausführen").waitFor({timeout: 10000});
+          ergebnis.dann = [await karten.count(), await karten.first().locator("[data-stichprobe]").innerText()];
+          await seite.waitForTimeout(1300);
+          await knopf("Freigeben und ausführen").click();
+          await knopf("War falsch").waitFor({timeout: 10000});
+          await seite.waitForTimeout(1300);
+          await knopf("War falsch").click();
+          ergebnis.ohneGrund = await seite.locator("#banner").innerText();
+          await karten.first().locator("textarea").fill("Falscher Preis im Text");
+          const vorschlag = await fetch(basis + "/v1/proposals", {method: "POST", headers: {"Content-Type": "application/json", "X-Api-Token": %s},
+            body: JSON.stringify({mandant_id: "alpenblick-hotel", tool_name: "cms.publish_page", vorschlag_id: "neu", args: {slug: "neu"}})});
+          ergebnis.neu = vorschlag.status;
+          await seite.waitForTimeout(2600);
+          ergebnis.beimSchreiben = [await karten.count(), await knopf("War falsch").count()];
+          await knopf("War falsch").click();
+          await seite.waitForSelector("#banner:has-text('Als falsch gemeldet')", {timeout: 10000});
+          await seite.locator("#proposals-list", {hasText: "cms.publish_page"}).waitFor({timeout: 10000});
+          ergebnis.ende = [await karten.count(), await knopf("War falsch").count()];
+        """.replace("%s", json.dumps(DEMO_AGENT_TOKEN)))
+        erst, dann = r.get("erst", [0, "", ""]), r.get("dann", [0, ""])
+        check("Die überfällige Stichprobe steht allein im Eingang, die Überschrift zählt eine Karte und nennt den Rest",
+              erst[0] == 1 and "Dieser Fall lief allein. Stimmt er?" in erst[1] and erst[2] == "Offene Vorschläge (1), danach noch 2", str(r))
+        check("Nach „Stimmt“ kommt der wartende Fall und nennt den Grund in einem Satz",
+              dann[0] == 1 and "wartet auf dich, weil eine Stichprobe noch nicht angesehen war" in dann[1], str(r))
+        check("„War falsch“ geht nur mit Grund, und wer schreibt, behält die Karte, auch wenn ein Vorschlag eintrifft",
+              "was falsch war" in r.get("ohneGrund", "") and r.get("neu") == 202 and r.get("beimSchreiben") == [1, 1] and r.get("ende") == [1, 0], str(r))
+        check("Danach steht der Bereich auf Stufe 2", entwurf(gate, "danach", int(time.time()))[0] == 202 and not gate.liste_probelauf()[0]["aktiv"])
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def pruefe_ehrliche_karte() -> None:
     """Scheibe 8 (24.12.): die Karte sagt, dass es zu diesem Ziel schon ein Nein gab."""
     tmp = Path(tempfile.mkdtemp(prefix="browser-ehrlich-"))
@@ -667,6 +726,8 @@ def main() -> int:
     pruefe_umgeschaltet()
     print("Probelauf in /live")
     pruefe_probelauf()
+    print("Stichprobe in /live")
+    pruefe_stichprobe()
     print("Laden: index.html bei hängenden und fehlenden Daten")
     pruefe_laden()
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)

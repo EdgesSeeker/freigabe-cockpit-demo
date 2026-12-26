@@ -9,7 +9,7 @@ Endpunkte:
     GET  /health
     GET  /live                                  (lokale Live-Freigabe-Ansicht, ohne Token im HTML)
     GET  /v1/live/overview                      (nur REVIEWER_TOKEN: offene Vorschläge, Zielzustand, Audit)
-    POST /v1/live/decide                        (nur REVIEWER_TOKEN: Entscheidung + 1x Auto-Worker /v1/execute)
+    POST /v1/live/decide                        (nur REVIEWER_TOKEN: Entscheidung + 1x Auto-Worker /v1/execute, oder „stimmt“ zu einer Stichprobe)
     POST /v1/live/retry                         (nur REVIEWER_TOKEN: hängende Freigabe erneut ausführen)
     POST /v1/live/discard                       (nur REVIEWER_TOKEN: hängende Freigabe verwerfen)
     GET  /fonts/<datei>.woff2                   (feste Liste lokaler Schriften für /live)
@@ -181,7 +181,7 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
         rows = conn.execute(
             """
             SELECT proposal_id, vorschlag_id, mandant_id, agent_id, tool_name, args_json, risiko_json,
-                   stufe, validate_only_json, state_witness_hash, created_at, proposal_expires_at
+                   stufe, validate_only_json, state_witness_hash, created_at, proposal_expires_at, wartet_auf_stichprobe
             FROM (
                 SELECT *, ROW_NUMBER() OVER (PARTITION BY agent_id ORDER BY created_at ASC, proposal_id ASC) AS platz_im_agenten
                 FROM proposals
@@ -215,6 +215,7 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
             # Ein Hinweis neben der Karte, nicht Teil des display_hash: er ändert nichts daran, was freigegeben wird
             "frueheres_nein": neins.get((r["mandant_id"], ziel_einer_aktion(json.loads(r["args_json"])))),
             "veraltet": veraltet[r["proposal_id"]],  # Grund oder None, ebenfalls nicht im display_hash
+            "wartet_auf_stichprobe": bool(r["wartet_auf_stichprobe"]),  # nur hier, der Agent erfährt es nicht
             "ziel": (ziel_einer_aktion(json.loads(r["args_json"])) or (None, None))[1],  # None: kein Kästchen zum Sperren
             "stufe": int(r["stufe"]),
             "risiko": json.loads(r["risiko_json"]),
@@ -466,6 +467,8 @@ def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> Non
                 text, farbe = f"Freigegeben und einmal ausgeführt  {f'neues Budget {neu} EUR  ' if neu is not None else ''}{kette}", "32"
         elif (payload.get("entscheidung") or {}).get("status") == "REJECTED":
             text, farbe = "Abgelehnt  Vorschlag gesperrt", "2"
+        elif (payload.get("entscheidung") or {}).get("stichprobe"):
+            text, farbe = "Stichprobe nachgesehen  stimmt", "2"
         else:
             grund = (payload.get("entscheidung") or {}).get("grund") or (payload.get("ausfuehrung") or {}).get("grund") or payload.get("grund", "")
             unklar = (payload.get("ausfuehrung") or {}).get("error") == "outcome_unknown" or payload.get("error") == "internal_error"
@@ -617,7 +620,7 @@ def _baue_live_html(nonce: str = "") -> str:
     </div>
     <h2 id="unklar-kopf" style="display:none">Ungeklärt (<span class="num" id="unklar-anzahl">0</span>)</h2>
     <div id="unklar-list"></div>
-    <h2>Offene Vorschläge (<span class="num" id="open-count">0</span>)</h2>
+    <h2>Offene Vorschläge (<span class="num" id="open-count">0</span>)<span id="open-danach"></span></h2>
     <div id="proposals-list"></div>
     <div id="haengend-list"></div>
     <p id="ki-zeile" class="muted"></p>
@@ -717,7 +720,7 @@ def _baue_live_html(nonce: str = "") -> str:
         <span class="pill pill-warn puls">Wartet auf dich, Stufe ${esc(p.stufe)}</span>
       </div>
       ${diffHtml ? `<div class="diff">${diffHtml}</div>` : `<dl class="felder">${felderHtml}</dl>`}
-      <ul class="pruefstand" aria-label="Prüfstand">${(p.pruefstand || []).map((a) => `<li class="ps-${esc(a.status)}"><strong>${esc(PRUEF_TEXT[a.status] || a.status)}</strong> ${esc(a.text)}</li>`).join("")}<li class="ps-hinweis" data-nein hidden></li><li class="ps-hinweis" data-veraltet hidden></li></ul>
+      <ul class="pruefstand" aria-label="Prüfstand">${(p.pruefstand || []).map((a) => `<li class="ps-${esc(a.status)}"><strong>${esc(PRUEF_TEXT[a.status] || a.status)}</strong> ${esc(a.text)}</li>`).join("")}${p.wartet_auf_stichprobe ? `<li class="ps-hinweis" data-stichprobe><strong>${esc(PRUEF_TEXT.hinweis)}</strong> Der Fall wartet auf dich, weil eine Stichprobe noch nicht angesehen war.</li>` : ""}<li class="ps-hinweis" data-nein hidden></li><li class="ps-hinweis" data-veraltet hidden></li></ul>
       <div class="muted">Vorschlag <span class="mono">${esc(p.proposal_id)}</span>, Agent <span class="mono">${esc(p.agent_id)}</span>, gültig bis ${esc(formatZeit(p.proposal_expires_at))} Uhr</div>
       <label class="muted" for="notiz-${esc(p.proposal_id)}" style="display:block;margin-top:12px">${Number(p.stufe) >= 3 ? "Begründung (Pflicht bei Stufe 3)" : "Begründung (optional)"}</label>
       <textarea id="notiz-${esc(p.proposal_id)}" placeholder="Warum ist das in Ordnung?"></textarea>
@@ -738,6 +741,65 @@ def _baue_live_html(nonce: str = "") -> str:
     });
     return card;
   }
+
+  // Stichprobe: der Fall lief schon allein, ein Mensch sieht nur nach
+  function baueStichprobe(p) {
+    const card = document.createElement("div");
+    card.className = ersterLauf ? "card" : "card karte-neu";
+    card.dataset.proposalId = p.proposal_id;
+    card.innerHTML = `
+      <div class="row between">
+        <div style="overflow-wrap:anywhere;min-width:0"><strong>${esc(p.mandant_id)}</strong>${marke(p.mandant_id)} <span class="mono">${esc(p.tool_name)}</span></div>
+        <span class="pill">Stichprobe</span>
+      </div>
+      <div style="margin-top:12px;font-size:17px;font-weight:600">Dieser Fall lief allein. Stimmt er?</div>
+      <dl class="felder">${(p.karte || []).map((f) => `<dt>${esc(f.label)}</dt><dd>${esc(f.wert)}</dd>`).join("")}</dl>
+      <ul class="pruefstand" aria-label="Prüfstand">${(p.pruefstand || []).map((a) => `<li class="ps-${esc(a.status)}"><strong>${esc(PRUEF_TEXT[a.status] || a.status)}</strong> ${esc(a.text)}</li>`).join("")}</ul>
+      <div class="muted" style="overflow-wrap:anywhere">Vorschlag <span class="mono">${esc(p.proposal_id)}</span>, Agent <span class="mono">${esc(p.agent_id)}</span>, durchgelassen ${esc(formatZeit(p.created_at))} Uhr</div>
+      <label class="muted" for="notiz-${esc(p.proposal_id)}" style="display:block;margin-top:12px">Was war falsch? (Pflicht bei „War falsch“)</label>
+      <textarea id="notiz-${esc(p.proposal_id)}" maxlength="1000" placeholder="Zum Beispiel: falscher Preis im Text"></textarea>
+      <div class="row" style="margin-top:12px">
+        <button type="button" class="btn-approve" data-act="stimmt">Stimmt</button>
+        <button type="button" class="btn-reject" data-act="reject">War falsch</button>
+      </div>`;
+    const ta = card.querySelector("textarea");
+    ta.value = notizen.get(p.proposal_id) || "";
+    ta.addEventListener("input", () => { notizen.set(p.proposal_id, ta.value); ta.classList.remove("fehlt"); });
+    card.querySelectorAll("button[data-act]").forEach((btn) => btn.addEventListener("click", (e) => {
+      if (!geradeVerrutscht(card, e)) siehNach(p, btn.dataset.act, card);
+    }));
+    return card;
+  }
+
+  async function siehNach(p, decision, card) {
+    if (beschaeftigt.has(p.proposal_id)) return;
+    const ta = card.querySelector("textarea"), notiz = ta.value.trim();
+    if (decision === "reject" && notiz.length < 5) {
+      ta.classList.remove("fehlt"); void ta.offsetWidth; ta.classList.add("fehlt");
+      ta.focus();
+      zeigeBanner("Bitte zuerst kurz schreiben, was falsch war (mindestens 5 Zeichen).", false);
+      return;
+    }
+    beschaeftigt.add(p.proposal_id);
+    const knoepfe = card.querySelectorAll("button[data-act]");
+    knoepfe.forEach((b) => { b.disabled = true; });
+    try {
+      const { status, daten } = await api("/v1/live/decide", { method: "POST", body: JSON.stringify({ proposal_id: p.proposal_id, decision, notiz, display_hash: p.display_hash }) });
+      if (status === 200) {
+        notizen.delete(p.proposal_id);
+        ta.blur();
+        zeigeBanner(decision === "stimmt" ? "Danke. Im Protokoll steht: Der Fall stimmt." : falschGemeldet(p), "info");
+      } else {
+        zeigeBanner(status === 0 ? "Keine Antwort, der Ausgang ist offen. Klick noch einmal. War es schon gespeichert, sagt das Gate es." : `Nicht gespeichert: ${daten.entscheidung?.grund || daten.grund || "HTTP " + status}`, false);
+        knoepfe.forEach((b) => { b.disabled = false; });
+      }
+      await ladeAlles();
+    } finally {
+      beschaeftigt.delete(p.proposal_id);
+    }
+  }
+
+  const falschGemeldet = (f) => `Als falsch gemeldet. ${f.tool_name} wartet bei ${f.mandant_id} wieder auf deinen Klick.`;
 
   // Verschwindet eine Karte, rutscht die nächste unter die Maus. Eine Karte nimmt Klicks erst an, wenn sie kurz stillstand.
   const RUHE_MS = 1000;
@@ -804,8 +866,21 @@ def _baue_live_html(nonce: str = "") -> str:
     if (el.textContent !== PRUEF_TEXT.hinweis + text) el.innerHTML = `<strong>${esc(PRUEF_TEXT.hinweis)}</strong>${esc(text)}`;
   }
 
+  // Eine Stichprobe steht immer allein im Eingang: vor den Vorschlägen nur, wenn sie einen Schritt aufhält, sonst erst nach ihnen.
+  // Wer gerade in einer Karte schreibt, behält sie.
+  function renderEingang(proposals, stichproben) {
+    const feld = document.activeElement?.closest?.("#proposals-list textarea");
+    const offen = feld?.closest("[data-proposal-id]").dataset.proposalId;
+    const probe = stichproben.find((s) => s.proposal_id === offen)
+      || (proposals.some((p) => p.proposal_id === offen) ? null : stichproben.find((s) => s.haelt_auf) || (proposals.length ? null : stichproben[0]));
+    const sichtbar = probe ? [probe] : proposals;
+    renderOffene(sichtbar);
+    $("open-count").textContent = String(sichtbar.length);  // die Zahl passt zu dem, was man sieht
+    const danach = proposals.length + stichproben.length - sichtbar.length;
+    $("open-danach").textContent = danach ? `, danach noch ${danach === 1 ? "einer" : danach}` : "";
+  }
+
   function renderOffene(proposals) {
-    $("open-count").textContent = String(proposals.length);
     const list = $("proposals-list");
     if (!proposals.length) {
       if (!list.querySelector(".leer")) {
@@ -820,8 +895,8 @@ def _baue_live_html(nonce: str = "") -> str:
     });
     const vorhanden = new Map(Array.from(list.children).map((el) => [el.dataset.proposalId, el]));
     proposals.forEach((p) => {
-      if (!vorhanden.has(p.proposal_id)) vorhanden.set(p.proposal_id, list.appendChild(baueKarte(p)));
-      zeigeHinweise(vorhanden.get(p.proposal_id), p);  // auch bei Karten, die schon standen
+      if (!vorhanden.has(p.proposal_id)) vorhanden.set(p.proposal_id, list.appendChild(p.stichprobe ? baueStichprobe(p) : baueKarte(p)));
+      if (!p.stichprobe) zeigeHinweise(vorhanden.get(p.proposal_id), p);  // auch bei Karten, die schon standen
     });
   }
 
@@ -1011,6 +1086,7 @@ def _baue_live_html(nonce: str = "") -> str:
       const abweichungen = p.gesamt - p.treffer;
       card.querySelector(".stand").textContent = p.aktiv && !p.frei
         ? "Auf Stufe 1 gestellt. Solange der Not-Aus gilt, läuft auch dieser Schritt nicht allein."
+        : p.aktiv && p.stichprobe_wartet ? "Auf Stufe 1 gestellt. Bis die Stichprobe angesehen ist, wartet der nächste Fall auf deinen Klick."
         : p.aktiv ? `Läuft ohne Klick seit ${formatZeit(p.seit)} Uhr, eingeschaltet von ${p.von}. Eine Ablehnung, eine Änderung oder ein als falsch gemeldeter Fall stellt es zurück auf Stufe 2.`
         : (p.reif ? `${p.treffer} Fälle ohne Abweichung. Du kannst diesen Schritt auf Stufe 1 stellen.`
           : (abweichungen ? `${abweichungen} ${abweichungen === 1 ? "Abweichung" : "Abweichungen"} in den letzten ${p.gesamt} Fällen. Bleibt auf Stufe 2.`
@@ -1062,7 +1138,7 @@ def _baue_live_html(nonce: str = "") -> str:
         const { status, daten } = await api("/v1/live/decide", { method: "POST", body: JSON.stringify({ proposal_id: f.proposal_id, decision: "reject", notiz: card.querySelector("input").value }) });
         knopf.disabled = false;
         if (status === 200 || status === 409) card.remove();
-        zeigeBanner(status === 0 ? "Keine Antwort, der Ausgang ist offen. Melde den Fall noch einmal. War er schon gemeldet, sagt das Gate es." : status === 200 ? `Als falsch gemeldet. ${f.tool_name} wartet bei ${f.mandant_id} wieder auf deinen Klick.` : `Nicht gemeldet: ${daten.entscheidung?.grund || daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
+        zeigeBanner(status === 0 ? "Keine Antwort, der Ausgang ist offen. Melde den Fall noch einmal. War er schon gemeldet, sagt das Gate es." : status === 200 ? falschGemeldet(f) : `Nicht gemeldet: ${daten.entscheidung?.grund || daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
         await ladeAlles();
       });
       list.insertBefore(card, list.children[i] || null);
@@ -1151,7 +1227,7 @@ def _baue_live_html(nonce: str = "") -> str:
     pill.className = "pill " + (!kette.gueltig ? "pill-err" : luecken ? "pill-warn" : "pill-ok");
     pill.title = kette.fehler || (luecken ? "Das Schreiben brach mitten in einer Zeile ab. Der nächste Eintrag nennt die Stelle." : "Prüfung der hash-verketteten Audit-Kette");
 
-    renderOffene(daten.proposals || []);
+    renderEingang(daten.proposals || [], daten.stichproben || []);
     renderZiele(daten.ziel_zustaende || []);
     renderLetzte(daten.letzte || []);
     renderHaengend(daten.haengend || []);
@@ -1452,6 +1528,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                     {
                         "ich": akteur[1],
                         "proposals": liste_offene_proposals(gate),
+                        "stichproben": gate.liste_stichproben(),
                         "ziel_zustaende": liste_ziel_zustaende(gate),
                         "letzte": liste_letzte_entscheidungen(gate),
                         "haengend": liste_haengende_freigaben(gate),

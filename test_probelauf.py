@@ -9,6 +9,8 @@ Exit 0 nur, wenn alle Prüfungen bestanden sind und keine fehlt.
 from __future__ import annotations
 
 import json
+import re
+import secrets
 import sqlite3
 import sys
 import tempfile
@@ -20,10 +22,11 @@ from pathlib import Path
 from gate_core import DEMO_AGENT_TOKEN as AGENT
 from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
-from gate_core import FreigabeGate, ZielAbgelehnt
-from gate_server import erstelle_server
+from gate_core import STICHPROBE_BLOCK, FreigabeGate, ZielAbgelehnt
+from gate_server import erstelle_server, liste_offene_proposals
+from rules import OHNE_QUELLE
 
-ERWARTETE_ANZAHL = 48
+ERWARTETE_ANZAHL = 71
 T0 = 2_000_000_000
 MANDANT, TOOL, AGENT_ID = "alpenblick-hotel", "cms.save_draft", "ad-ops-agent"
 ergebnisse: list[tuple[str, bool]] = []
@@ -77,6 +80,212 @@ def bewaehre(g: FreigabeGate, ts: int, *, tool: str = TOOL, mandant: str = MANDA
 
 def outcome(antwort: tuple[int, dict]) -> str:
     return str(antwort[1].get("outcome"))
+
+
+def ziehe_an(g: FreigabeGate, platz: int) -> list[int]:
+    """Legt fest, welcher Platz im Block gezogen wird, und schreibt mit, aus wie vielen gelost wurde."""
+    lose: list[int] = []
+
+    def zufall(n: int) -> int:
+        lose.append(n)
+        return 0 if n == STICHPROBE_BLOCK - platz + 1 else 1 % n
+    g.zufall = zufall
+    return lose
+
+
+def allein(g: FreigabeGate, anzahl: int, ts: int, *, ab: int = 0, **mehr: object) -> list[dict]:
+    """Fälle auf Stufe 1, mit Abstand wegen des Rate-Limits. Gibt die Antworten an den Agenten zurück."""
+    return [entwurf(g, f"allein-{i}", ts + i * 5, **mehr)[1] for i in range(ab, ab + anzahl)]
+
+
+def sieh_nach(g: FreigabeGate, pid: str, ts: int, *, token: str = REVIEWER, art: str = "stimmt", **mehr: object) -> int:
+    return g.entscheide_proposal(token, pid, {"decision": art, "notiz": "", "display_hash": g.anzeige_hash(pid), **mehr}, jetzt_ts=ts)[0]
+
+
+def pruefe_stichprobe() -> None:
+    """25.12.: aus zehn allein gelaufenen Fällen sieht ein Mensch genau einen nach, und der Agent weiß nicht welchen."""
+    def gezogen(g: FreigabeGate) -> list[int]:
+        with sqlite3.connect(g.db_pfad) as conn:
+            return [r[0] for r in conn.execute("SELECT auto_nr FROM proposals WHERE stichprobe = 1 ORDER BY auto_nr")]
+
+    # Punkt 1: genau einer je Block, zufällig, und er wartet nicht
+    g = neues_gate()
+    bewaehre(g, T0)
+    echt = g.zufall
+    laeufe = []
+    for block in range(5):
+        laeufe += allein(g, 10, T0 + 300, ab=block * 10)
+        for s in g.liste_stichproben():
+            sieh_nach(g, s["proposal_id"], T0 + 300)
+    check("Aus fünf Blöcken zu zehn geht je genau einer an den Menschen", [(n - 1) // 10 for n in gezogen(g)] == [0, 1, 2, 3, 4], str(gezogen(g)))
+    check("Alle 50 Fälle laufen sofort, auch die gezogenen", {d["outcome"] for d in laeufe} == {"AUTO_APPROVED"})
+    faire, plaetze = [], []
+    for platz in range(1, 11):
+        g = neues_gate()
+        bewaehre(g, T0)
+        lose = ziehe_an(g, platz)
+        allein(g, 10, T0 + 300)
+        plaetze += gezogen(g)
+        faire.append(lose == list(range(10, 10 - platz, -1)))
+    check("Jeder Platz im Block kann gezogen werden, jeder mit derselben Chance (1 von 10, sonst 1 von 9, und so weiter)",
+          plaetze == list(range(1, 11)) and all(faire), f"{plaetze} {faire}")
+    check("Gelost wird mit dem sicheren Zufall des Betriebssystems", echt == secrets.randbelow)
+    g = neues_gate()
+    bewaehre(g, T0)
+    bewaehre(g, T0 + 1000, tool="qa.mark_draft_links")
+    ziehe_an(g, 1)
+    allein(g, 1, T0 + 2000)
+    allein(g, 1, T0 + 2000, tool="qa.mark_draft_links")
+    check("Jeder Bereich zählt seine eigenen Blöcke", gezogen(g) == [1, 1] and len(g.liste_stichproben()) == 2)
+
+    # Punkt 1: der Agent erkennt den gezogenen Fall nicht, auf keinem Weg, der ihm offen steht
+    g = neues_gate()
+    bewaehre(g, T0)
+    ziehe_an(g, 4)
+    server = erstelle_server(g, port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    ohne_proxy = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def als_agent(pfad: str, body: dict | None = None) -> tuple[int, str]:
+        req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}{pfad}", data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "X-Api-Token": AGENT})
+        try:
+            with ohne_proxy.open(req, timeout=10) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as err:
+            return err.code, err.read().decode()
+    try:
+        sicht, spuren, pids = [], [], []
+        for i in range(10):
+            body = {"mandant_id": MANDANT, "tool_name": TOOL, "vorschlag_id": f"http-{i}", "idempotency_key": f"http-{i}", "args": {"page": f"entwurf/http-{i}"}}
+            vorher = len(g.lese_audit_log())
+            antworten = [als_agent("/v1/proposals", body)]
+            spuren.append(len(g.lese_audit_log()) - vorher)
+            pid = json.loads(antworten[0][1])["proposal_id"]
+            pids.append(pid)
+            antworten += [als_agent("/v1/proposals", body), als_agent(f"/v1/proposals/{pid}/status")]
+            text = json.dumps(antworten).replace(pid, "ID").replace(f"http-{i}", "SEITE")
+            for feld in ("created_at", "proposal_expires_at"):  # die Uhr läuft weiter, das ist bei jedem Fall so
+                text = re.sub(rf'({feld}\\*": )\d+', r"\1ZEIT", text)
+            sicht.append(text)
+        check("Einreichen, noch einmal einreichen, Status abfragen: der Agent sieht bei allen zehn dasselbe", len(set(sicht)) == 1 and gezogen(g) == [4], str(set(sicht)))
+        check("Das Wort Stichprobe kommt in keiner Antwort an ihn vor", "stichprobe" not in "".join(sicht).lower() and "auto_nr" not in "".join(sicht))
+        check("Der gezogene Fall schreibt gleich viele Einträge ins Protokoll wie die anderen", len(set(spuren)) == 1, str(spuren))
+        zu = [als_agent(p)[0] for p in ("/v1/live/overview", "/v1/proposals", "/v1/audit")]
+        ab = [als_agent(f"/v1/proposals/{pids[3]}/decide", {"decision": "stimmt", "display_hash": g.anzeige_hash(pids[3])})[0],
+              als_agent("/v1/live/decide", {"proposal_id": pids[3], "decision": "stimmt", "display_hash": g.anzeige_hash(pids[3])})[0]]
+        gezogener, anderer = (als_agent(f"/v1/proposals/{p}/decide", {"decision": "stimmt"}) for p in (pids[3], pids[5]))
+        check("Übersicht, Liste und Protokoll sind für ihn zu, abhaken kann er nicht, und die Absage verrät nichts",
+              zu == [403] * 3 and ab == [403] * 2 and gezogener == anderer and len(g.liste_stichproben()) == 1, f"{zu} {ab}")
+        sieh_nach(g, pids[3], T0 + 400)
+        nachher = {re.sub(r"\d{10}", "ZEIT", als_agent(f"/v1/proposals/{p}/status")[1]).replace(p, "ID").replace(f"http-{i}", "SEITE") for i, p in enumerate(pids)}
+        check("Auch nach „Stimmt“ sieht der Agent keinen Unterschied", len(nachher) == 1, str(nachher))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    # Punkt 2: „War falsch“ ist das vorhandene Nein und stellt den Bereich zurück
+    g = neues_gate()
+    bewaehre(g, T0)
+    ziehe_an(g, 1)
+    pid = allein(g, 1, T0 + 300)[0]["proposal_id"]
+    karte = g.liste_stichproben()[0]
+    check("Die Karte trägt den Inhalt des Falls und hält noch nichts auf",
+          (karte["proposal_id"], karte["karte"][0]["wert"], karte["haelt_auf"]) == (pid, "entwurf/seite-allein-0", False), str(karte))
+    bewaehre(g, T0 + 1000, mandant="bergwerk-sport")
+    c, d = g.erstelle_proposal(AGENT, {"mandant_id": "bergwerk-sport", "tool_name": TOOL, "vorschlag_id": "text", "idempotency_key": "text",
+                                       "args": {"page": "entwurf/text", "inhalt": "Drei Nächte zum Preis von zwei."}}, jetzt_ts=T0 + 1300)
+    saetze = {s["proposal_id"]: [z["text"] for z in s["pruefstand"]] for s in g.liste_stichproben()}
+    check("Ohne Text sagt die Karte, wo er steht, statt des allgemeinen Satzes. Mit Text bleibt der, und der Agent erfährt vom Hinweis nichts",
+          saetze == {pid: ["Der Text liegt hier nicht vor. Lies ihn unter entwurf/seite-allein-0, bevor du klickst."], d["proposal_id"]: [OHNE_QUELLE]}
+          and "liegt hier nicht vor" not in json.dumps(d), str(saetze))
+    ohne_grund = sieh_nach(g, pid, T0 + 310, art="reject")
+    c = sieh_nach(g, pid, T0 + 310, art="reject", notiz="Falscher Preis im Text")
+    check("„War falsch“ braucht einen Grund, nimmt den vorhandenen Weg und stellt den Bereich auf Stufe 2",
+          (ohne_grund, c, pid in [s["proposal_id"] for s in g.liste_stichproben()], outcome(entwurf(g, "danach", T0 + 320))) == (400, 200, False, "PENDING_APPROVAL")
+          and "stufe1.war_falsch" in [e["event"] for e in g.lese_audit_log()], f"{ohne_grund} {c}")
+
+    # Punkt 3: ungesehen, wenn der nächste Block voll ist: der nächste Fall wartet
+    g = neues_gate()
+    normal = entwurf(g, "normal", T0 - 100)[1]
+    bewaehre(g, T0)
+    ziehe_an(g, 7)
+    zwanzig = {d["outcome"] for d in allein(g, 20, T0 + 300)}
+    c, d = entwurf(g, "einundzwanzig", T0 + 500)
+    warten = {p["vorschlag_id"]: p["wartet_auf_stichprobe"] for p in liste_offene_proposals(g, jetzt_ts=T0 + 500)}
+    check("Der nächste volle Block läuft noch durch, erst Fall 21 wartet auf einen Klick",
+          zwanzig == {"AUTO_APPROVED"} and (c, d["outcome"]) == (202, "PENDING_APPROVAL"), f"{zwanzig} {c}")
+    check("Den Grund liest nur der Mensch, der Agent bekommt dieselbe Antwort wie bei jedem Fall auf Stufe 2",
+          warten == {f"p-{TOOL}-normal": False, f"p-{TOOL}-einundzwanzig": True} and set(d) == set(normal) and d["risiko"] == normal["risiko"], f"{warten} {d}")
+    pid = entwurf(g, "seltsam", T0 + 502, seite="entwurf/шnlich")[1]["proposal_id"]
+    check("Ein Fall, der ohnehin gewartet hätte, nennt die Stichprobe nicht als Grund",
+          [p["wartet_auf_stichprobe"] for p in liste_offene_proposals(g, jetzt_ts=T0 + 502) if p["proposal_id"] == pid] == [False])
+    klick(g, d["proposal_id"], T0 + 505)
+    erste, zweite = (s["proposal_id"] for s in g.liste_stichproben())
+    noch = outcome(entwurf(g, "zweiundzwanzig", T0 + 510))
+    c = sieh_nach(g, erste, T0 + 520)
+    weiter = {d["outcome"] for d in allein(g, 10, T0 + 600, ab=100)}
+    check("Ein Ja zum wartenden Fall ersetzt das Nachsehen nicht, erst danach läuft der Bereich wieder allein, bis zum nächsten vollen Block",
+          (noch, c, weiter, outcome(entwurf(g, "wieder-zu", T0 + 1300))) == ("PENDING_APPROVAL", 200, {"AUTO_APPROVED"}, "PENDING_APPROVAL"), f"{noch} {c} {weiter}")
+    schalte(g, "ausschalten", T0 + 1310)
+    schalte(g, "einschalten", T0 + 1320)
+    check("Aus- und wieder Einschalten räumt die ungesehene Stichprobe nicht weg", outcome(entwurf(g, "schalter", T0 + 1330)) == "PENDING_APPROVAL")
+
+    # Punkt 4: dieselben Regeln wie beim Freigeben
+    codes = [sieh_nach(g, zweite, T0 + 1400, token=t) for t in (AGENT, EXECUTOR, "")]
+    codes += [sieh_nach(g, zweite, T0 + 1400, display_hash=h) for h in ("", "falsch")]
+    codes += [sieh_nach(g, zweite, T0 + 1400, reichweite="ziel"), sieh_nach(g, erste, T0 + 1400), sieh_nach(g, d["proposal_id"], T0 + 1400)]
+    g.loese_not_aus(REVIEWER, "Zahlen stimmen nicht", jetzt_ts=T0 + 1410)
+    codes.append(sieh_nach(g, zweite, T0 + 1410))
+    g.hebe_not_aus_auf(REVIEWER, "Zahlen sind geklärt", jetzt_ts=T0 + 1420)
+    entzogen = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad, erlaubte_mandanten=("bergwerk-sport",))
+    codes += [sieh_nach(entzogen, zweite, T0 + 1430), len(entzogen.liste_stichproben())]
+    check("Abhaken: Agent und Worker 403, ohne Token 401, ohne Hash 400, falscher Hash 409, Zusatzfeld 400, schon gesehen oder keine Stichprobe 409, Not-Aus 423, entzogener Mandant 403",
+          codes == [403, 403, 401, 400, 409, 400, 409, 409, 423, 403, 0], str(codes))
+    c = sieh_nach(g, zweite, T0 + 1440, notiz="Seite gelesen")
+    log = g.lese_audit_log()
+    check("Im Protokoll steht, welcher Fall gezogen war, was wartete und wer nachgesehen hat, und die Kette hält",
+          c == 200 and any(e["event"] == "proposal.created" and e["proposal_id"] == zweite and e["stichprobe"] is True for e in log)
+          and any(e.get("wartet_auf_stichprobe") is True for e in log) and g.pruefe_audit_kette()["gueltig"]
+          and any(e["event"] == "stufe1.stichprobe_stimmt" and e["proposal_id"] == zweite and e["akteur_id"] == "account-team@agentur.example" and e["notiz"] == "Seite gelesen" for e in log))
+
+    # Zwei Vorschläge gleichzeitig: beide sind schon als „darf allein“ geprüft, bevor einer schreibt
+    def gleichzeitig(schon: int, platz: int) -> tuple[list[str], list[int]]:
+        g = neues_gate()
+        bewaehre(g, T0)
+        ziehe_an(g, platz)
+        allein(g, schon, T0 + 300)
+        treffen, echt, antworten = threading.Barrier(2), g._stufe1_gilt, []
+        erster_blick = threading.local()
+
+        def gilt(*a: object) -> bool:
+            ja = echt(*a)
+            if not getattr(erster_blick, "war", False):
+                erster_blick.war = True
+                treffen.wait(timeout=10)
+            return ja
+        g._stufe1_gilt = gilt
+        faeden = [threading.Thread(target=lambda n=n: antworten.append(outcome(entwurf(g, f"zugleich-{n}", T0 + 900)))) for n in range(2)]
+        for f in faeden:
+            f.start()
+        for f in faeden:
+            f.join()
+        return sorted(antworten), gezogen(g)
+    check("Zwei gleichzeitig auf dem letzten freien Platz: einer läuft, der andere wartet", gleichzeitig(19, 1) == (["AUTO_APPROVED", "PENDING_APPROVAL"], [1, 11]))
+    ergebnis = gleichzeitig(8, 9)
+    check("Zwei gleichzeitig am Ende eines Blocks: beide laufen, gezogen wird genau einer", ergebnis == (["AUTO_APPROVED"] * 2, [9]), str(ergebnis))
+
+    # Datenbank von vor der Stichprobe
+    g = neues_gate()
+    bewaehre(g, T0)
+    allein(g, 3, T0 + 300)
+    with sqlite3.connect(g.db_pfad) as conn:
+        for spalte in ("auto_nr", "stichprobe", "gesehen_am", "wartet_auf_stichprobe"):
+            conn.execute(f"ALTER TABLE proposals DROP COLUMN {spalte}")
+    g = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad)
+    ziehe_an(g, 2)
+    check("Alte Datenbank: das Gate startet, der erste Block beginnt mit dem nächsten Fall",
+          {d["outcome"] for d in allein(g, 10, T0 + 400, ab=50)} == {"AUTO_APPROVED"} and gezogen(g) == [2], str(gezogen(g)))
 
 
 def main() -> int:
@@ -281,6 +490,8 @@ def main() -> int:
     schalte(g, "einschalten", T0 + 330)
     c, d = schalte(g, "ausschalten", T0 + 340, agent_id="ad-ops-agnet")
     check("Ausschalten für einen unbekannten Agenten meldet keinen Erfolg", c == 409 and outcome(entwurf(g, "n2", T0 + 350)) == "AUTO_APPROVED", f"{c} {d}")
+
+    pruefe_stichprobe()
 
     # 7. Über HTTP und in /live
     g = neues_gate()

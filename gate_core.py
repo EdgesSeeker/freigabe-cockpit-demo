@@ -15,6 +15,7 @@ from contextlib import contextmanager
 import hmac
 import json
 import re
+import secrets
 import sqlite3
 import sys
 import threading
@@ -26,6 +27,7 @@ from typing import Any, Callable, Iterator
 from handoff import erzeuge_payload_hash, erzeuge_state_witness, pruefe_ticket, signiere_ticket
 from protokoll import DEMO_AUDIT_SECRET, Protokoll
 from rules import (
+    OHNE_QUELLE,
     abgeschrieben,
     EINFACHER_NAME,
     _normalisiere_texte,
@@ -81,6 +83,7 @@ ENTSCHEID_FELDER = frozenset({"decision", "notiz", "display_hash", "edited_args"
 # Freigaben, aus denen (noch) keine Abweichung folgt: läuft noch, nie ausgeführt oder angekommen. Alles andere ist eine.
 _OHNE_ABWEICHUNG = frozenset({"APPROVED", "EXPIRED", "EXECUTING", "EXECUTED", "LOGGED_ONLY", "RECONCILED_OK"})
 PROBELAUF_FAELLE = 20  # Lücke 3 (24.12.): so viele fehlerfreie Fälle mit verschiedenem Inhalt, bevor ein Mensch Stufe 1 einschalten darf
+STICHPROBE_BLOCK = 10  # 25.12.: aus so vielen allein gelaufenen Fällen geht genau einer an einen Menschen zum Nachsehen
 
 
 def _id_sperrschluessel(mandant_id: str, vorschlag_id: str) -> str:
@@ -196,6 +199,7 @@ class FreigabeGate:
         self.lies_fliesstext = lies_fliesstext or (lambda _text, _agent: {"grund": "Es ist kein Modell eingeschaltet.", "behauptungen": []})
         self._outbox_lock = threading.Lock()
         self._laeuft: set[str] = set()  # Schreibaufrufe, die dieser Prozess gerade macht. EXECUTING ohne Eintrag hier ist verwaist.
+        self.zufall = secrets.randbelow  # zieht die Stichprobe, nicht vorhersagbar. Austauschbar für Tests.
         # Der Schreibaufruf ans Zielsystem. Austauschbar für Tests (Zeitüberschreitung, Ablehnung, Absturz).
         self.ziel_schreiben = self._schreibe_simuliertes_ziel
         self._init_db()
@@ -241,7 +245,11 @@ class FreigabeGate:
                     state_witness_hash TEXT NOT NULL,
                     status TEXT NOT NULL,
                     created_at INTEGER NOT NULL,
-                    proposal_expires_at INTEGER NOT NULL
+                    proposal_expires_at INTEGER NOT NULL,
+                    auto_nr INTEGER,
+                    stichprobe INTEGER,
+                    gesehen_am INTEGER,
+                    wartet_auf_stichprobe INTEGER
                 );
 
                 CREATE TABLE IF NOT EXISTS approvals (
@@ -375,6 +383,11 @@ class FreigabeGate:
             if "zuletzt_ausgeloest" not in {r[1] for r in conn.execute("PRAGMA table_info(not_aus)")}:
                 conn.execute("ALTER TABLE not_aus ADD COLUMN zuletzt_ausgeloest INTEGER")
                 conn.execute("UPDATE not_aus SET zuletzt_ausgeloest = seit WHERE aktiv = 1")
+            # 25.12.: auto_nr zählt allein gelaufene Fälle je Bereich. Fälle von früher haben keine Nummer, der erste Block beginnt danach.
+            da = {r[1] for r in conn.execute("PRAGMA table_info(proposals)")}
+            for spalte in ("auto_nr", "stichprobe", "gesehen_am", "wartet_auf_stichprobe"):
+                if spalte not in da:
+                    conn.execute(f"ALTER TABLE proposals ADD COLUMN {spalte} INTEGER")
             if "ohne_ziel" not in {r[1] for r in conn.execute("PRAGMA table_info(dispatches)")}:
                 conn.execute("ALTER TABLE dispatches ADD COLUMN ohne_ziel INTEGER")
             # Ohne Liste der bekannten Abweichungen (vor dem 24.12.) gilt jede als neu, der Bereich geht im Zweifel zurück auf Stufe 2
@@ -970,8 +983,14 @@ class FreigabeGate:
             risiko_faktoren if isinstance(risiko_faktoren, dict) else None,
         )
         risiko = bewerte_risiko(server_faktoren)
+        wartet_auf_stichprobe = False
         if risiko["stufe"] == 1 and not self._stufe1_gilt(mandant_id, akteur_id, tool_name, now, args):
-            # Lücke 3 (24.12.): ohne bestandenen Probelauf und Klick eines Menschen bleibt es Stufe 2
+            # Lücke 3 (24.12.): ohne bestandenen Probelauf und Klick eines Menschen bleibt es Stufe 2.
+            # Der Agent bekommt dieselbe Antwort, wenn eine Stichprobe ungesehen ist. Den Grund liest nur der Mensch.
+            with self._connect() as conn:
+                stand = self._stufe1_stand(conn, mandant_id, akteur_id, tool_name)
+            # Nur wenn der Fall sonst allein liefe. Nach einem früheren Nein zur Seite hätte er ohnehin gewartet.
+            wartet_auf_stichprobe = stand["frei"] and stand["stichprobe_wartet"] and self._stufe1_gilt(mandant_id, akteur_id, tool_name, now, args, True)
             risiko = bewerte_risiko({**server_faktoren, "ungetestet": True})
 
         # 4. Ausgangszustand lesen, 12h-Google-Ads-Cooldown & Dry-Run (validate_only) pruefen
@@ -1060,6 +1079,7 @@ class FreigabeGate:
                     "jetzt_ts": now,
                 },
                 gleiche_karte_suchen=not eigener_schluessel,
+                wartet_auf_stichprobe=wartet_auf_stichprobe,
             )
         except GleicheKarte as schon_da:
             return 202, {
@@ -1114,6 +1134,7 @@ class FreigabeGate:
         proposal_expires_at: int,
         protokoll: dict[str, Any] | None = None,
         gleiche_karte_suchen: bool = False,
+        wartet_auf_stichprobe: bool = False,
     ) -> None:
         """Schreibt einen neuen Vorschlag. UNIQUE(idempotency_key) wirft bei parallelem Doppel IntegrityError.
         Warteschlange und Rate-Limit werden in derselben Schreib-Transaktion gezählt (BEGIN IMMEDIATE), sonst rutschen parallele durch."""
@@ -1123,6 +1144,8 @@ class FreigabeGate:
                 raise sqlite3.IntegrityError("idempotency_key schon vergeben")  # Doppel zuerst, sonst zählt es als neu
             if outcome == "AUTO_APPROVED" and not self._stufe1_stand(conn, mandant_id, akteur_id, tool_name)["frei"]:
                 raise sqlite3.IntegrityError("Stufe 1 gilt nicht mehr")  # Not-Aus oder ein Nein kam dazwischen: neu bewerten
+            if outcome == "AUTO_APPROVED" and self._stichprobe_wartet(conn, mandant_id, akteur_id, tool_name):
+                raise sqlite3.IntegrityError("Stichprobe ungesehen")  # ein paralleler Vorschlag hat den Block gerade voll gemacht
             if gleiche_karte_suchen:
                 # Gleich heißt: der Mensch sähe zweimal dieselbe Karte, mit demselben Risiko und demselben Stand im Ziel
                 da = conn.execute(
@@ -1154,13 +1177,15 @@ class FreigabeGate:
             if letzte_minute >= RATE_LIMIT_PRO_MINUTE:
                 raise WarteschlangeVoll("rate_limit", "proposal.denied_rate_limit",
                                         f"Mehr als {RATE_LIMIT_PRO_MINUTE} Vorschläge in einer Minute. Bitte kurz warten.")
+            auto_nr, gezogen = self._ziehe_stichprobe(conn, mandant_id, akteur_id, tool_name) if outcome == "AUTO_APPROVED" else (None, False)
             conn.execute(
                 """
                 INSERT INTO proposals (
                     proposal_id, idempotency_key, vorschlag_id, mandant_id, agent_id,
                     tool_name, args_json, risiko_json, stufe, validate_only_json,
-                    state_witness_hash, status, created_at, proposal_expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    state_witness_hash, status, created_at, proposal_expires_at,
+                    auto_nr, stichprobe, wartet_auf_stichprobe
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     proposal_id,
@@ -1177,9 +1202,17 @@ class FreigabeGate:
                     outcome,
                     now,
                     proposal_expires_at,
+                    auto_nr,
+                    int(gezogen),
+                    int(wartet_auf_stichprobe),
                 ),
             )
             if protokoll:
+                # Kein eigener Eintrag für die Ziehung: der kostet Zeit, und daran könnte der Agent den gezogenen Fall erkennen
+                if auto_nr is not None:
+                    protokoll["details"]["stichprobe"] = gezogen
+                if wartet_auf_stichprobe:
+                    protokoll["details"]["wartet_auf_stichprobe"] = True
                 self._vormerken(conn, **protokoll)
 
     def anzeige_hash(self, proposal_id: str) -> str | None:
@@ -1235,10 +1268,11 @@ class FreigabeGate:
             "mandant_id": mandant_id, "agent_id": agent_id, "tool_name": tool_name, "treffer": treffer, "gesamt": gesamt,
             "schwelle": PROBELAUF_FAELLE, "reif": bewerte_observe_status(treffer, gesamt, PROBELAUF_FAELLE)["reif_fuer_stufe_1"],
             "eingeschaltet": eingeschaltet, "aktiv": aktiv, "frei": aktiv and not self._not_aus_in_conn(conn)["aktiv"],
+            "stichprobe_wartet": self._stichprobe_wartet(conn, mandant_id, agent_id, tool_name),
             "seit": int(regel["seit"]) if regel else None, "von": regel["von"] if regel else None, "grund": regel["grund"] if regel else None,
         }
 
-    def _stufe1_gilt(self, mandant_id: str, agent_id: str, tool_name: str, now: int, args: dict[str, Any]) -> bool:
+    def _stufe1_gilt(self, mandant_id: str, agent_id: str, tool_name: str, now: int, args: dict[str, Any], trotz_stichprobe: bool = False) -> bool:
         """Darf dieser Vorschlag ohne Klick durch? Eine Abweichung schaltet die Automatik aus, bis ein Mensch sie neu einschaltet."""
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -1259,7 +1293,92 @@ class FreigabeGate:
         # Ein Name mit ungewöhnlichen Zeichen kann einer abgelehnten Seite nur ähnlich sehen: lieber einmal fragen.
         # Geprüft wird der Name, wie er kam. sperr_ziel hat fremde Buchstaben und Striche schon gleichgemacht.
         name = next((str(args[f]).lower() for f in PFAD_FELDER if f in args), "")
-        return bool(stand["frei"]) and not abgelehnt and bool(EINFACHER_NAME.fullmatch(name))
+        return bool(stand["frei"]) and not abgelehnt and bool(EINFACHER_NAME.fullmatch(name)) and (trotz_stichprobe or not stand["stichprobe_wartet"])
+
+    # Stichprobe (25.12.): auf Stufe 1 läuft das Band weiter, aber aus jedem Block sieht ein Mensch genau einen Fall nach.
+    @staticmethod
+    def _stichprobe_wartet(conn: sqlite3.Connection, mandant_id: str, agent_id: str, tool_name: str) -> bool:
+        """Ist eine Stichprobe noch ungesehen, obwohl schon der ganze Block nach ihr voll ist? Dann läuft in diesem Bereich nichts allein."""
+        r = conn.execute(
+            "SELECT MAX(auto_nr) AS letzte, MIN(CASE WHEN stichprobe = 1 AND gesehen_am IS NULL AND status = 'AUTO_APPROVED' THEN auto_nr END) AS offen "
+            "FROM proposals WHERE mandant_id = ? AND agent_id = ? AND tool_name = ?", (mandant_id, agent_id, tool_name)).fetchone()
+        return r["offen"] is not None and r["letzte"] >= ((r["offen"] - 1) // STICHPROBE_BLOCK + 2) * STICHPROBE_BLOCK
+
+    def _ziehe_stichprobe(self, conn: sqlite3.Connection, mandant_id: str, agent_id: str, tool_name: str) -> tuple[int, bool]:
+        """Nummer des neuen Falls und ob er gezogen ist. Gelost wird erst jetzt, es gibt also keine Liste, die jemand vorher lesen könnte.
+        Der k-te Fall eines Blocks ohne Stichprobe gewinnt mit 1 zu (Rest des Blocks). So hat jeder Platz dieselbe Chance."""
+        bereich = (mandant_id, agent_id, tool_name)
+        nr = conn.execute("SELECT COALESCE(MAX(auto_nr), 0) + 1 FROM proposals WHERE mandant_id = ? AND agent_id = ? AND tool_name = ?", bereich).fetchone()[0]
+        davor = (nr - 1) // STICHPROBE_BLOCK * STICHPROBE_BLOCK
+        schon = conn.execute("SELECT 1 FROM proposals WHERE mandant_id = ? AND agent_id = ? AND tool_name = ? AND auto_nr > ? AND stichprobe = 1",
+                             (*bereich, davor)).fetchone()
+        return nr, not schon and self.zufall(davor + STICHPROBE_BLOCK - nr + 1) == 0
+
+    def liste_stichproben(self) -> list[dict[str, Any]]:
+        """Gezogene Fälle, die noch keiner angesehen hat, die ältesten zuerst. Ohne entzogene Mandanten, dort läuft ohnehin nichts mehr."""
+        with self._connect() as conn:
+            zeilen = [r for r in conn.execute("SELECT * FROM proposals WHERE stichprobe = 1 AND gesehen_am IS NULL AND status = 'AUTO_APPROVED' "
+                                              "ORDER BY created_at, rowid").fetchall()
+                      if pruefe_mandanten_allowlist(r["mandant_id"], self.erlaubte_mandanten)["erlaubt"]]
+            staende = {b: self._stufe1_stand(conn, *b) for b in {(r["mandant_id"], r["agent_id"], r["tool_name"]) for r in zeilen}}
+        aus = []
+        for r in zeilen:
+            args, dry_run = json.loads(r["args_json"]), json.loads(r["validate_only_json"])
+            stand = staende[r["mandant_id"], r["agent_id"], r["tool_name"]]
+            aus.append({
+                **{f: r[f] for f in ("proposal_id", "mandant_id", "agent_id", "tool_name", "created_at")}, "stichprobe": True,
+                "karte": baue_karte(r["tool_name"], args), "pruefstand": self._pruefstand_der_stichprobe(args, dry_run),
+                "display_hash": berechne_display_hash(r["mandant_id"], r["tool_name"], args, dry_run),
+                "haelt_auf": stand["frei"] and stand["stichprobe_wartet"],
+            })
+        return aus
+
+    @staticmethod
+    def _pruefstand_der_stichprobe(args: dict[str, Any], dry_run: dict[str, Any]) -> list[dict[str, str]]:
+        """Fehlt der Text, kann niemand ehrlich „Stimmt“ sagen. Dann steht da, wo er zu lesen ist, statt des allgemeinen Satzes."""
+        zeilen = dry_run.get("pruefstand") or []
+        if str(args.get("inhalt") or "").strip():
+            return zeilen
+        wo = f"Der Text liegt hier nicht vor. Lies ihn unter {args.get('page')}, bevor du klickst."
+        return [{"status": "hinweis", "text": wo}] + [z for z in zeilen if z["text"] != OHNE_QUELLE]
+
+    def _hake_stichprobe_ab(self, conn: sqlite3.Connection, prop: sqlite3.Row, daten: dict[str, Any], akteur: tuple[str, str], now: int) -> tuple[int, dict[str, Any]]:
+        """„Stimmt“: ein Reviewer hat nachgesehen. Rolle und Not-Aus sind schon geprüft, „War falsch“ ist das vorhandene Nein."""
+        proposal_id, notiz = prop["proposal_id"], str(daten.get("notiz") or "").strip()
+        mandant_check = pruefe_mandanten_allowlist(prop["mandant_id"], self.erlaubte_mandanten)
+        if not mandant_check["erlaubt"]:
+            return self._abweisen("decision.denied_tenant", 403, *akteur, {"proposal_id": proposal_id, "mandant_id": prop["mandant_id"], "grund": mandant_check["grund"]},
+                                  now, {"outcome": "DENY", "code": mandant_check["code"], "grund": mandant_check["grund"]})
+        fehler = "Bei 'stimmt' gehen nur notiz und display_hash." if set(daten) - {"decision", "notiz", "display_hash"} else pruefe_feldtext("notiz", notiz)
+        if fehler:
+            return self._abweisen("decision.rejected_bad_request", 400, *akteur, {"proposal_id": proposal_id, "grund": fehler}, now,
+                                  {"error": "bad_request", "grund": fehler})
+        if not prop["stichprobe"] or prop["gesehen_am"] is not None or prop["status"] != "AUTO_APPROVED":
+            grund = "Das ist keine offene Stichprobe."
+            return self._abweisen("decision.already_decided", 409, *akteur, {"proposal_id": proposal_id, "status": prop["status"], "grund": grund}, now,
+                                  {"error": "already_decided", "grund": grund})
+        _, abweisung = self._pruefe_gezeigte_karte(prop, daten.get("display_hash"), akteur, now)
+        if abweisung:
+            return abweisung
+        conn.execute("UPDATE proposals SET gesehen_am = ? WHERE proposal_id = ?", (now, proposal_id))
+        self._vormerken(conn, event="stufe1.stichprobe_stimmt", status_code=200, akteur_rolle=akteur[0], akteur_id=akteur[1], jetzt_ts=now,
+                        details={"proposal_id": proposal_id, "mandant_id": prop["mandant_id"], "agent_id": prop["agent_id"], "tool_name": prop["tool_name"], "notiz": notiz})
+        conn.commit()
+        self._leere_outbox()
+        return 200, {"status": "AUTO_APPROVED", "proposal_id": proposal_id, "stichprobe": "stimmt"}
+
+    def _pruefe_gezeigte_karte(self, prop: sqlite3.Row, gezeigt: Any, akteur: tuple[str, str], now: int) -> tuple[str, tuple[int, dict[str, Any]] | None]:
+        """Vergleicht den display_hash des Klicks mit dem der Karte, zeitkonstant. Gibt den Hash und, wenn er nicht passt, die Abweisung zurück."""
+        display_hash = berechne_display_hash(prop["mandant_id"], prop["tool_name"], json.loads(prop["args_json"]), json.loads(prop["validate_only_json"]))
+        if not isinstance(gezeigt, str) or not gezeigt:
+            grund = "display_hash fehlt. Freigeben geht nur mit dem Hash der angezeigten Karte."
+            return display_hash, self._abweisen("decision.display_hash_missing", 400, *akteur, {"proposal_id": prop["proposal_id"], "grund": grund}, now,
+                                                {"error": "display_hash_missing", "grund": grund})
+        if not hmac.compare_digest(gezeigt.encode("utf-8"), display_hash.encode("utf-8")):
+            grund = "Die Karte hat sich seit dem Anzeigen geändert. Bitte neu laden und erneut prüfen."
+            return display_hash, self._abweisen("decision.display_mismatch", 409, *akteur, {"proposal_id": prop["proposal_id"], "grund": grund}, now,
+                                                {"error": "display_mismatch", "grund": grund})
+        return display_hash, None
 
     def liste_probelauf(self) -> list[dict[str, Any]]:
         """Alle Bereiche mit internen Werkzeugen, in denen schon etwas vorgeschlagen wurde, mit Zähler und Schalter."""
@@ -1415,7 +1534,8 @@ class FreigabeGate:
         *,
         jetzt_ts: float | None = None,
     ) -> tuple[int, dict[str, Any]]:
-        """POST /v1/proposals/{id}/decide — Nur REVIEWER_TOKEN erlaubt; approve, edit oder reject."""
+        """POST /v1/proposals/{id}/decide — Nur REVIEWER_TOKEN erlaubt; approve, edit oder reject.
+        Bei einer Stichprobe von Stufe 1 auch stimmt, das Gegenstück ist reject."""
         akteur = self.identifiziere_akteur(token)
         now = int(time.time() if jetzt_ts is None else jetzt_ts)
         if not akteur:
@@ -1457,7 +1577,7 @@ class FreigabeGate:
                                   {"error": "bad_request", "grund": form_fehler})
 
         with self._connect() as conn:
-            if art in ("approve", "edit"):
+            if art in ("approve", "edit", "stimmt"):
                 # Fremdprüfer 21.12.: Not-Aus in derselben Schreib-Transaktion wie die Freigabe prüfen
                 conn.execute("BEGIN IMMEDIATE")
                 stand = self._not_aus_in_conn(conn)
@@ -1475,6 +1595,9 @@ class FreigabeGate:
                     now,
                     {"error": "not_found", "grund": f"Proposal '{proposal_id}' nicht gefunden."},
                 )
+
+            if art == "stimmt":
+                return self._hake_stichprobe_ab(conn, prop, daten, akteur, now)
 
             entscheidung = art
             # Fund F6 (17.12.): eine Ablehnung zählt auch nach Fristende und sperrt den Inhalt. Freigeben bleibt dann 410.
@@ -1750,31 +1873,9 @@ class FreigabeGate:
 
             # Lücke 4 (21.12.): freigegeben wird nur die Karte, die der Reviewer gesehen hat. Das Gate baut sie aus eigenen
             # Daten neu und vergleicht den display_hash zeitkonstant, nach allen anderen Prüfungen. Weicht er ab, keine Freigabe (409).
-            gezeigt = daten.get("display_hash")
-            if not isinstance(gezeigt, str) or not gezeigt:
-                grund = "display_hash fehlt. Freigeben geht nur mit dem Hash der angezeigten Karte."
-                return self._abweisen(
-                    "decision.display_hash_missing",
-                    400,
-                    rolle,
-                    akteur_id,
-                    {"proposal_id": proposal_id, "grund": grund},
-                    now,
-                    {"error": "display_hash_missing", "grund": grund},
-                )
-            display_hash = berechne_display_hash(prop["mandant_id"], prop["tool_name"], original_args,
-                                                 json.loads(prop["validate_only_json"]))
-            if not hmac.compare_digest(gezeigt.encode("utf-8"), display_hash.encode("utf-8")):
-                grund = "Die Karte hat sich seit dem Anzeigen geändert. Bitte neu laden und erneut prüfen."
-                return self._abweisen(
-                    "decision.display_mismatch",
-                    409,
-                    rolle,
-                    akteur_id,
-                    {"proposal_id": proposal_id, "grund": grund},
-                    now,
-                    {"error": "display_mismatch", "grund": grund},
-                )
+            display_hash, abweisung = self._pruefe_gezeigte_karte(prop, daten.get("display_hash"), akteur, now)
+            if abweisung:
+                return abweisung
 
             ticket = signiere_ticket(
                 proposal_id=proposal_id,

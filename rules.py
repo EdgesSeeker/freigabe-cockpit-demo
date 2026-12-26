@@ -248,6 +248,9 @@ def pruefe_behauptungen_form(roh: Any) -> tuple[list[dict[str, Any]], str | None
     return sauber, None
 
 
+OHNE_QUELLE = "Ob die Angaben auf dieser Karte stimmen, hat das Gate nicht geprüft. Es hat dafür keine Quelle."
+
+
 def baue_pruefstand(tool_name: str, args: dict[str, Any], behauptungen: list[dict[str, Any]],
                     kampagnen: dict[str, dict[str, Any]]) -> list[dict[str, str]]:
     """Was das Gate selbst nachgelesen hat, was nicht stimmt und was es nicht prüfen kann. Jede Zeile trägt einen Status:
@@ -255,7 +258,7 @@ def baue_pruefstand(tool_name: str, args: dict[str, Any], behauptungen: list[dic
     zeilen = []
     # Zuerst, was das Gate ohne Zutun des Agenten weiß. Ein Agent, der schweigt, kommt so nicht besser weg.
     if tool_name not in ("google_ads.set_budget", "google_ads.pause_campaign"):
-        zeilen.append({"status": "nicht_geprueft", "text": "Ob die Angaben auf dieser Karte stimmen, hat das Gate nicht geprüft. Es hat dafür keine Quelle."})
+        zeilen.append({"status": "nicht_geprueft", "text": OHNE_QUELLE})
     elif str(args.get("campaign_id", "")) in kampagnen:
         pausiert = kampagnen[str(args["campaign_id"])].get("campaign_status") == "PAUSED"
         zeilen.append({"status": "belegt", "text": "Diese Kampagne steht im Zielsystem" + (" und ist pausiert." if pausiert else ".")})

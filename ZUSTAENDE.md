@@ -7,7 +7,7 @@ Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein
 | Von | Ereignis | Nach | Bedingung |
 |---|---|---|---|
 | (neu) | Agent schlägt vor | `PENDING_APPROVAL` | Stufe 2 oder 3, Inhalt und ID nicht gesperrt |
-| (neu) | Agent schlägt vor | `AUTO_APPROVED` | Stufe 1: internes Werkzeug, der Bereich (Mandant, Agent, Werkzeug) hat 20 fehlerfreie Fälle und ein Reviewer hat ihn eingeschaltet (`POST /v1/stufe1`), seither keine neue Abweichung (auch nicht aus einer älteren Freigabe), kein Not-Aus, zu dieser Seite gab es nie ein Nein. Sonst Stufe 2 |
+| (neu) | Agent schlägt vor | `AUTO_APPROVED` | Stufe 1: internes Werkzeug, der Bereich (Mandant, Agent, Werkzeug) hat 20 fehlerfreie Fälle und ein Reviewer hat ihn eingeschaltet (`POST /v1/stufe1`), seither keine neue Abweichung (auch nicht aus einer älteren Freigabe), kein Not-Aus, keine überfällige Stichprobe, zu dieser Seite gab es nie ein Nein. Sonst Stufe 2 |
 | (neu) | Agent schlägt vor | keiner, 403 | Inhalt oder ID gesperrt |
 | (neu) | Agent schlägt vor | keiner, 400 `ziel_nicht_erlaubt` | Berichtsempfänger nicht auf der Liste des Mandanten, Entwurf nicht unter `entwurf/` oder mit `..` |
 | (neu) | Agent schlägt vor | keiner, 400 | Feld zu lang, unsichtbare Zeichen in einer Kennung oder Bidi-Steuerzeichen, Pfad nicht in einfacher Schreibweise, unbekanntes Feld oder Risikofeld |
