@@ -240,7 +240,7 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("R13", "Alte Ablehnungen verfallen, wenn sich die Vergleichsform ändert", "gate_core.py",
      "p.proposal_id WHERE p.status = 'REJECTED' AND a.aufgehoben_am IS NULL\").fetchall():", "p.proposal_id WHERE 0\").fetchall():"),
     ("R14", "Fremde Buchstaben im Seitennamen laufen auf Stufe 1 durch", "gate_core.py",
-     'name = next((str(args[f]).lower() for f in PFAD_FELDER if f in args), "")', 'name = ziel or ""'),
+     'name = next((str(args[f]).lower() for f in PFAD_FELDER if f in args), "")', 'name = sperr_ziel(args) or ""'),
     ("R15", "Beim Ausführen wird nicht neu nachgelesen", "gate_core.py",
      "            falsch = self._falsche_aussage(conn, vorschlag_zeile)\n", "            falsch = None\n"),
     ("R27", "Ticket ohne Vorschlag in der Datenbank wird nicht abgewiesen", "gate_core.py",
