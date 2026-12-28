@@ -12,12 +12,10 @@ from __future__ import annotations
 
 import datetime as dt
 import sys
-from pathlib import Path
 from typing import Any
 
 import daten
 
-HIER = Path(__file__).resolve().parent
 ZEITRAUM_ENDE = dt.date(2026, 12, 15)
 ZEITRAUM_TAGE = 60
 

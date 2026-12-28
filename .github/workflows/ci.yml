@@ -8,7 +8,9 @@ permissions:
   contents: read
 
 jobs:
+  # Beide Läufe nur im öffentlichen Projekt, dort kosten die Minuten nichts.
   verify:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - name: Repository auschecken
@@ -102,3 +104,35 @@ jobs:
 
       - name: Zustandsmodell des Gates gegen die Erwartungen (normal ok, --alt und --ohne-verbrauch müssen verletzen)
         run: python pruefe_modell.py
+
+  # Mit echtem Chromium.
+  browser:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Python 3.12 einrichten
+        uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Playwright und Chromium neben das Projekt legen
+        run: |
+          npm install --prefix "$HOME/playwright" playwright@1.63.0
+          "$HOME/playwright/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$HOME/playwright/node_modules" >> "$GITHUB_ENV"
+
+      - name: Klick-Test der Demo
+        run: python klick_test.py
+
+      - name: Startseite in fünf Größen
+        run: python tour_test.py
+
+      - name: Echte Klicks in /live, dazu Schadcode
+        run: python test_browser.py
+
+      - name: Peec-Anbindung mit Browser
+        run: python test_peec.py

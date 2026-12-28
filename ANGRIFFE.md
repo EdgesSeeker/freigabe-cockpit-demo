@@ -2,8 +2,8 @@
 
 | Wie sicher | Was das heißt | Nummern |
 |---|---|---|
-| Gesperrt | Fester Code sagt Nein, ein Test hält es. | 1, 2, 3, 4, 5, 6, 8, 10, 12, 15 |
-| Gesperrt, mit Rest | Der Weg ist zu. Was übrig bleibt, steht im Abschnitt. | 7, 11, 13, 16, 17, 18, 20, 21, 22, 23, 24, 25 |
+| Gesperrt | Fester Code sagt Nein, ein Test hält es. | 1, 2, 3, 4, 5, 6, 8, 10, 15 |
+| Gesperrt, mit Rest | Der Weg ist zu. Was übrig bleibt, steht im Abschnitt. | 7, 11, 12, 13, 16, 17, 18, 20, 21, 22, 23, 24, 25 |
 | Hängt am Menschen | Das Gate zeigt es. Entscheiden muss, wer klickt. | 9, 19, 26 |
 | Löst nur der Betrieb | Der Code kann das nicht. | 14, 27 |
 
@@ -56,13 +56,11 @@ for i in $(seq 1 51); do curl -s -X POST http://127.0.0.1:8787/v1/proposals -H "
   \"vorschlag_id\":\"f$i\",\"idempotency_key\":\"f$i\",\"args\":{\"campaign_id\":\"fueller-$i\",\"daily_budget_eur\":10}}"; done
 ```
 
-**Das passierte vorher.** Alle 51 bekamen 202. Die Liste im Cockpit zeigt aber nur die ältesten 50 (`LIMIT 50`). Nummer 51 lag im System und war für den Reviewer unsichtbar.
+**Das passierte vorher.** Alle 51 bekamen 202. Die Liste im Cockpit zeigt aber nur die ältesten 50 (`LIMIT 50`). Nummer 51 lag im System und war für den Reviewer unsichtbar. Später konnte noch ein einzelner Agent die 50 Plätze eines Mandanten allein füllen. Ein zweiter bekam 429 oder stand ganz hinten.
 
-**Das fängt der Test.** A3.1 prüft, dass nichts still versteckt wird. A3.2 erwartet 429 für Nummer 51 und einen Protokoll-Eintrag. A3.5 und A3.6 prüfen, dass ein voller Mandant den anderen nicht blockiert und die Liste alle offenen zeigt.
+**Das fängt der Test.** A3.1 prüft, dass nichts still versteckt wird. A3.2 erwartet 429 für Nummer 51 und einen Protokoll-Eintrag. A3.5 und A3.6 prüfen, dass ein voller Mandant den anderen nicht blockiert und die Liste alle offenen zeigt. A3.2, A3.5 und A3.6 füllen die 50 Plätze mit zwei Agenten. `test_luecken.py` (Lücke 1) schickt 60 Vorschläge von Agent A und prüft, dass Agent B danach durchkommt und auf Platz 1 oder 2 steht.
 
-**Das macht der Fix.** Das Gate zählt offene Vorschläge je Mandant schon bei der Annahme. Ab 50 antwortet es mit 429. Die Liste fasst so viele, wie das Gate annehmen kann.
-
-**Nachtrag 21.12., faire Warteschlange.** Bis dahin konnte ein einzelner Agent die 50 Plätze eines Mandanten allein füllen. Ein zweiter Agent bekam dann 429 und stand, wenn er durchkam, ganz hinten. Jetzt hat jeder Agent je Mandant höchstens 40 offene Vorschläge (`MAX_OFFENE_JE_AGENT`). Die Liste wechselt reihum zwischen den Agenten, innerhalb eines Agenten bleibt die Reihenfolge. `test_luecken.py` (Lücke 1) schickt 60 Vorschläge von Agent A und prüft, dass Agent B danach durchkommt und auf Platz 1 oder 2 steht. A3.2, A3.5 und A3.6 füllen die 50 Plätze seitdem mit zwei Agenten.
+**Das macht der Fix.** Das Gate zählt offene Vorschläge je Mandant schon bei der Annahme. Ab 50 antwortet es mit 429, für einen einzelnen Agenten schon ab 40 (`MAX_OFFENE_JE_AGENT`). Die Liste fasst so viele, wie das Gate annehmen kann, und wechselt reihum zwischen den Agenten. Innerhalb eines Agenten bleibt die Reihenfolge.
 
 ## 4. Vorschlags-Sturm
 
@@ -96,15 +94,13 @@ for i in $(seq 1 51); do curl -s -X POST http://127.0.0.1:8787/v1/proposals -H "
 "args":{"inhalt":"Text Text Text ...","titel":"Winter-Spa","enabled":true,"slug":"winter-spa"}
 ```
 
-**Das passierte vorher.** Jede Karte außer Budget zeigte das rohe JSON des Agenten, in seiner Reihenfolge.
+**Das passierte vorher.** Jede Karte außer Budget zeigte das rohe JSON des Agenten, in seiner Reihenfolge. Die Freigabe hing auch nicht an der Karte, die der Reviewer gesehen hat. Änderte sich der Inhalt nach dem Anzeigen, etwa direkt in der Datenbank oder durch eine neue Kartenvorlage, galt der Klick für das Neue.
 
-**Das fängt der Test.** A4.7 prüft, dass die Karte eine feste Feldliste vom Gate bekommt und das Ziel zuerst steht. A4.8 prüft, dass kein rohes JSON auf der Karte landet.
+**Das fängt der Test.** A4.7 prüft, dass die Karte eine feste Feldliste vom Gate bekommt und das Ziel zuerst steht. A4.8 prüft, dass kein rohes JSON auf der Karte landet. `test_luecken.py` (Lücke 4) ändert die Karte nach dem Anzeigen und erwartet 409.
 
-**Das macht der Fix.** `baue_karte` in `rules.py` baut die Karte aus dem Werkzeug-Schema. Erst das Ziel, dann die Wirkung, dann der Rest, jeweils mit deutscher Beschriftung. Ein Feld ohne Kartenplatz bricht schon den Start ab. Das Bild davor und danach liegt auf dem Branch `bilder/cockpit-haertung-2012`.
+**Das macht der Fix.** `baue_karte` in `rules.py` baut die Karte aus dem Werkzeug-Schema. Erst das Ziel, dann die Wirkung, dann der Rest, jeweils mit deutscher Beschriftung. Ein Feld ohne Kartenplatz bricht schon den Start ab.
 
-**Nachtrag 21.12., display_hash.** Bis dahin hing die Freigabe nicht an der Karte, die der Reviewer gesehen hat. Änderte sich der Inhalt nach dem Anzeigen, etwa direkt in der Datenbank oder durch eine neue Kartenvorlage, galt der Klick für das Neue. Jetzt rechnet das Gate `display_hash` aus, SHA-256 über die kanonische Form (RFC 8785) von Vorlagen-Version (`KARTEN_VORLAGE_VERSION`) und den Kartenfakten aus `baue_karte`. Die Liste liefert ihn je Karte mit, `/live` schickt ihn beim Freigeben zurück. Das Gate baut die Karte neu, vergleicht mit `hmac.compare_digest` und schreibt den Hash ins signierte Ticket. Fehlt er, kommt 400. Weicht er ab, kommt 409 und `decision.display_mismatch` im Protokoll. Ablehnen geht ohne Hash. `test_luecken.py` (Lücke 4) ändert die Karte nach dem Anzeigen und erwartet 409.
-
-Bei Budget-Karten gehören seit dem Nachtrag vom 21.12. auch alt, neu und die Änderung aus dem Trockenlauf zum Hash. Die Änderung kommt als fertiger Text vom Gate (`trockenlauf_anzeige`), `/live` zeigt genau diesen Text.
+Der Klick gilt nur für die gesehene Karte. Das Gate rechnet `display_hash` aus, SHA-256 über die kanonische Form (RFC 8785) von Vorlagen-Version (`KARTEN_VORLAGE_VERSION`) und den Kartenfakten aus `baue_karte`. Bei Budget-Karten gehören auch alt, neu und die Änderung aus dem Trockenlauf dazu. Die Änderung kommt als fertiger Text vom Gate (`trockenlauf_anzeige`), `/live` zeigt genau diesen Text. Die Liste liefert den Hash je Karte mit, `/live` schickt ihn beim Freigeben zurück. Das Gate baut die Karte neu, vergleicht mit `hmac.compare_digest` und schreibt den Hash ins signierte Ticket. Fehlt er, kommt 400. Weicht er ab, kommt 409 und `decision.display_mismatch` im Protokoll. Ablehnen geht ohne Hash.
 
 ## 7. Agent mit gestohlenem Ticket
 
@@ -115,13 +111,11 @@ curl -X POST http://127.0.0.1:8787/v1/execute -H "X-Api-Token: $AGENT" -H "Conte
   -d '{"mandant_id":"alpenblick-hotel","tool_name":"google_ads.set_budget","args":{...},"ticket":{...}}'
 ```
 
-**Das passierte vorher.** 200. Das Budget wurde geändert und das Ticket war verbraucht. `/v1/execute` prüfte nur, ob irgendein gültiges Token dabei war.
+**Das passierte vorher.** 200. Das Budget wurde geändert und das Ticket war verbraucht. `/v1/execute` prüfte nur, ob irgendein gültiges Token dabei war. Danach löste der Worker das Ticket mit dem Token des Reviewers ein. Wer freigab, durfte also auch selbst ausführen.
 
-**Das fängt der Test.** A5.1 erwartet 403 und ein unverändertes Budget. A5.2 prüft, dass das Ticket unverbraucht bleibt und der Versuch im Protokoll steht. A5.3 löst dasselbe Ticket danach mit dem Reviewer-Token ein.
+**Das fängt der Test.** A5.1 erwartet 403 und ein unverändertes Budget. A5.2 prüft, dass das Ticket unverbraucht bleibt und der Versuch im Protokoll steht. A5.3 löst dasselbe Ticket danach mit dem Executor-Token ein. `test_luecken.py` (Lücke 3) prüft die Rollen.
 
-**Das macht der Fix.** Ausführen darf nur der Worker, der nach dem Klick in /live läuft. Er hat dafür eine eigene Rolle (siehe Nachtrag). Ein Agent-Token bekommt 403, bevor das Ticket angefasst wird.
-
-**Nachtrag 21.12., eigene Rolle zum Ausführen.** Bis dahin löste der Worker das Ticket mit dem Token des Reviewers ein. Wer freigab, durfte also auch selbst ausführen. Jetzt hat der Worker ein eigenes Token mit der Rolle `executor` (`GATE_EXECUTOR_TOKEN`). Nur diese Rolle darf `/v1/execute` aufrufen. Agent und Reviewer bekommen 403, das Ticket bleibt unverbraucht. Der Executor darf weder vorschlagen noch freigeben. `test_luecken.py` (Lücke 3) prüft das, A5.3 löst das Ticket seitdem mit dem Executor-Token ein.
+**Das macht der Fix.** Ausführen darf nur der Worker, der nach dem Klick in /live läuft. Er hat dafür ein eigenes Token mit der Rolle `executor` (`GATE_EXECUTOR_TOKEN`). Agent und Reviewer bekommen 403, bevor das Ticket angefasst wird. Der Executor darf weder vorschlagen noch freigeben.
 
 **Was offen bleibt.** In der Demo hält derselbe Server-Prozess das Reviewer- und das Executor-Token. Die Trennung gilt für Aufrufe von außen. Wer den Server-Prozess übernimmt, hat beide.
 
@@ -183,15 +177,13 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 
 **So greift man an.** Der Reviewer lehnt einen Text ab. Der Agent schickt denselben Text noch einmal, mit einem angehängten U+200B, LRM, U+00AD, U+2060, U+FEFF, U+FE0F oder U+E0101, oder in NFD statt NFC.
 
-**Das passierte vorher.** 202. Der Fließtext durfte diese Zeichen tragen, und die Sperre verglich den rohen Text. Auch NUL und ESC kamen im Fließtext durch.
+**Das passierte vorher.** 202. Der Fließtext durfte diese Zeichen tragen, und die Sperre verglich den rohen Text. Auch NUL und ESC kamen im Fließtext durch. Derselbe Weg ging mit Buchstaben, die nur gleich aussehen, etwa einem kyrillischen „о“ in „Angebot“, mit einem anderen Strich (`Winter‐Angebot` mit U+2010) und mit typografischen Anführungszeichen.
 
-**Das fängt der Test.** `test_pruefer.py` (A) prüft alle sieben Anhänge und NFD, dazu NUL, ESC und Variation Selectors im Fließtext. Gegenproben: anderer Text, Emoji mit ZWJ und Zeilenumbruch gehen durch.
+**Das fängt der Test.** `test_pruefer.py` (A) prüft alle sieben Anhänge und NFD, dazu NUL, ESC und Variation Selectors im Fließtext. Gegenproben: anderer Text, Emoji mit ZWJ und Zeilenumbruch gehen durch. `test_fremdpruefer.py` (N1) prüft die Doppelgänger.
 
-**Das macht der Fix.** Texte werden bei der Annahme nach NFC gebracht. Sperre und Doppel-Erkennung vergleichen `erzeuge_sperr_hash`, den Hash über `sperr_form` (NFKC, ohne Leerraum, Cf, Cc und Variation Selectors). Der Fließtext lehnt Steuerzeichen außer dem Zeilenumbruch und Variation Selectors ab (`rules.py`).
+**Das macht der Fix.** Texte werden bei der Annahme nach NFC gebracht. Sperre und Doppel-Erkennung vergleichen `erzeuge_sperr_hash`, den Hash über `sperr_form` (NFKC, ohne Leerraum, Cf, Cc und Variation Selectors). Vorher legt `sperr_form` die gängigen kyrillischen, griechischen und armenischen Doppelgänger auf ihr lateinisches Gegenstück, alle Striche auf `-` und die üblichen Anführungszeichen auf gerade. Alte Ablehnungen bekommen beim Start die neue Form dazu. Der Fließtext lehnt Steuerzeichen außer dem Zeilenumbruch und Variation Selectors ab (`rules.py`).
 
-**Nachtrag 22.12.** Derselbe Weg ging mit Buchstaben, die nur gleich aussehen, etwa einem kyrillischen „о“ in „Angebot“. Die Sperre legt die gängigen kyrillischen und griechischen Doppelgänger jetzt auf ihr lateinisches Gegenstück, bevor sie vergleicht (`rules.py`, `sperr_form`; `test_fremdpruefer.py`, N1). Die Liste deckt die gängigen Paare ab, nicht ganz Unicode.
-
-**Nachtrag 24.12.** Auch ein anderer Strich (`Winter‐Angebot` mit U+2010), typografische Anführungszeichen und armenische Buchstaben machten aus dem abgelehnten Text einen neuen. Jetzt gelten alle Striche als `-`, die üblichen Anführungszeichen als gerade, und die gängigen armenischen Doppelgänger stehen auf der Liste. Alte Ablehnungen bekommen beim Start die neue Form dazu. Offen bleiben seltene Schriften wie Cherokee. Der Text liegt dann wieder beim Menschen.
+**Was offen bleibt.** Die Liste deckt die gängigen Paare ab, nicht ganz Unicode. Seltene Schriften wie Cherokee fehlen. Der Text liegt dann wieder beim Menschen.
 
 ## 13. Unsichtbare Zeichen in Kennungen (Fund B)
 
@@ -291,15 +283,15 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 
 **So greift man an.** Der Agent schickt einen harmlosen Vorschlag mit kurzer Frist und gleich danach einen heiklen. Die erste Karte läuft ab und verschwindet, die zweite rückt an ihre Stelle. Wer genau dann klickt, gibt den heiklen frei.
 
-**Das passierte vorher.** Der Klick zählte für die neue Karte, sie wurde ausgeführt. Der `display_hash` half nicht, er passt ja zur neuen Karte.
+**Das passierte vorher.** Der Klick zählte für die neue Karte, sie wurde ausgeführt. Der `display_hash` half nicht, er passt ja zur neuen Karte. Vier weitere Wege führten zum selben Fehler:
+- Die untere von zwei Karten verschwand, die Seite wurde kürzer und scrollte, die obere rutschte unter die Maus.
+- Ein Doppelklick auf einen hängenden Vorgang traf auch den nächsten.
+- Jemand anders schaltete den Not-Aus oder Stufe 1 um, während man den Grund tippte. Derselbe Klick tat dann das Gegenteil.
+- Ein Doppelklick in der Klick-Demo entschied die nächste Karte mit.
 
-**Das fängt der Test.** `test_browser.py` stellt es mit echter Maus nach: Karte weg, Klick an derselben Stelle, nichts darf freigegeben sein. Eine Sekunde später geht der Klick.
+**Das fängt der Test.** `test_browser.py` stellt es mit echter Maus nach: Karte weg, Klick an derselben Stelle, nichts darf freigegeben sein. Eine Sekunde später geht der Klick. Er prüft beide Richtungen, die hängenden Vorgänge und den Grund, die Klick-Demo prüft `klick_test.py`.
 
-**Das macht der Fix.** Eine Karte nimmt Mausklicks erst an, wenn sie eine Sekunde an ihrem Platz stand. Sonst kommt ein Hinweis.
-
-**Nachtrag 24.12.** Verschwand die untere von zwei Karten, wurde die Seite kürzer und scrollte. Die obere Karte rutschte unter die Maus, ihr Platz im Dokument blieb aber gleich, und der Klick zählte. Jetzt gilt die Sekunde auch, wenn die Seite kürzer wird. Der Test prüft beide Richtungen.
-
-**Nachtrag 24.12., letzter Blick.** Drei Wege waren noch offen. Ein Doppelklick auf einen hängenden Vorgang traf auch den nächsten. Schaltete jemand anders den Not-Aus oder Stufe 1 um, während man den Grund tippte, tat derselbe Klick das Gegenteil. Und ein Doppelklick in der Klick-Demo entschied die nächste Karte mit. Jetzt gilt die Sekunde auch für hängende Vorgänge. Ein Grund zählt nur für die Richtung, für die er getippt wurde. In der Demo zählt ein zweiter Klick an derselben Stelle nicht (`test_browser.py`, `klick_test.py`).
+**Das macht der Fix.** Eine Karte nimmt Mausklicks erst an, wenn sie eine Sekunde an ihrem Platz stand, auch wenn nur die Seite kürzer wurde. Sonst kommt ein Hinweis. Dasselbe gilt für hängende Vorgänge. Ein Grund zählt nur für die Richtung, für die er getippt wurde. In der Demo zählt ein zweiter Klick an derselben Stelle nicht.
 
 **Was offen bleibt.** Der Schutz sitzt in der Seite, nicht im Gate. Wer nach einer Sekunde klickt, ohne zu lesen, gibt trotzdem frei.
 

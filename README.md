@@ -31,6 +31,7 @@ Im Beispiel oben will der Agent mehr Werbebudget. Er schreibt 120 auf 140 Euro a
 
 - Es ist eine Arbeitsprobe. Die Kunden sind erfunden, das Werbekonto ist simuliert, echtes Geld hat es nie bewegt.
 - Interne Entwürfe werden heute nur vermerkt. Es gibt dafür noch kein Zielsystem, in das etwas geschrieben wird.
+- Es hilft nur, wenn es keinen Nebeneingang gibt. Hat der Agent daneben einen eigenen Zugang zum Werbekonto, etwa über einen Connector mit Schreibrecht, ändert er das Budget dort direkt, ohne Karte. Schreiben darf darum nur das Cockpit, der Agent darf höchstens lesen.
 - Von selbst prüft es nur drei Aussagen: ob es eine Kampagne gibt, ob es sie nicht gibt und welches Budget eingestellt ist. Ob ein Budget sinnvoll ist, muss der Mensch wissen.
 - Ohne weitere Einrichtung teilen sich alle Prüfer ein Konto. Eine zweite Unterschrift gibt es nicht, auch nicht bei Geld.
 - Eine Fehlerquote aus dem echten Betrieb habe ich nicht.

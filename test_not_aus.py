@@ -37,10 +37,10 @@ def neues_gate(ordner: Path | None = None) -> FreigabeGate:
     return FreigabeGate(db_pfad=t / "gate.sqlite", audit_pfad=t / "audit.jsonl")
 
 
-def vorschlag(g: FreigabeGate, nr: int, jetzt: int) -> tuple[int, dict]:
+def vorschlag(g: FreigabeGate, nr: int, jetzt: int, kampagne: str = KAMPAGNE) -> tuple[int, dict]:
     vid = f"na-{nr}"
     return g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": vid,
-                                       "idempotency_key": vid, "args": {"campaign_id": KAMPAGNE, "daily_budget_eur": 81 + nr}},
+                                       "idempotency_key": vid, "args": {"campaign_id": kampagne, "daily_budget_eur": 61 + nr if kampagne != KAMPAGNE else 81 + nr}},
                                jetzt_ts=jetzt)
 
 
@@ -110,8 +110,13 @@ def teste_gate() -> None:
     c_aus2, d_aus2 = ausfuehren(g2, d_frei, T0 + 11)
     c_neu2, d_neu2 = freigeben(g2, p2["proposal_id"], T0 + 12)
     c_aus3, d_aus3 = ausfuehren(g2, d_neu2, T0 + 13) if c_neu2 == 200 else (c_neu2, d_neu2)
-    check("N13 Altes Ticket abgewiesen (409 ticket_vor_not_aus), neue Freigabe läuft (200)",
-          c_aus2 == 409 and d_aus2.get("error") == "ticket_vor_not_aus" and c_aus3 == 200, f"{c_aus2} {d_aus2} {c_aus3} {d_aus3}")
+    # Der Weg aus der Antwort: dieselbe Karte lässt sich nicht noch einmal freigeben, ein neuer Vorschlag mit neuem Schlüssel läuft
+    c_alt, _ = freigeben(g2, d_frei["ticket"]["proposal_id"], T0 + 14)
+    _, p_neu = vorschlag(g2, 5, T0 + 14, "winter-spa-tirol")  # die erste Kampagne hat gerade ihre 12-Stunden-Pause
+    c_weg, _ = ausfuehren(g2, freigeben(g2, p_neu["proposal_id"], T0 + 15)[1], T0 + 16)
+    check("N13 Altes Ticket abgewiesen (409 ticket_vor_not_aus), neue Freigabe läuft (200), die Antwort nennt den Weg, der geht",
+          c_aus2 == 409 and d_aus2.get("error") == "ticket_vor_not_aus" and c_aus3 == 200 and (c_alt, c_weg) == (409, 200)
+          and "neu vorschlagen, mit neuem idempotency_key" in d_aus2["grund"], f"{c_aus2} {d_aus2} {c_aus3} {d_aus3} {c_alt} {c_weg}")
 
     ereignisse = [e.get("event") for e in g2.lese_audit_log()]
     check("N14 Auslösen, Aufheben und Abweisungen stehen im Audit-Log",

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import daten
+from klick_test import LUECKE
 
 HIER = Path(__file__).resolve().parent
 REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_luecken.py", "test_pruefer.py", "test_not_aus.py", "test_fremdpruefer.py", "test_offene_punkte.py", "test_behauptungen.py", "test_live_knoepfe.py", "test_probelauf.py", "test_eingaenge.py", "test_fliesstext.py", "test_technikpruefer.py", "test_zufall.py")
@@ -224,6 +226,20 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      '            "dedupliziert": False,\n', '            "dedupliziert": False, "gruppe": len(self.liste_stichproben()),\n'),
     ("ST6", "„Stimmt“ geht ohne die gezeigte Karte", "gate_core.py",
      "        _, abweisung = self._pruefe_gezeigte_karte(", "        _, abweisung = None, None and self._pruefe_gezeigte_karte("),
+    ("RB1", "Der eigene Grund kommt schon am selben Tag wieder", "gate_core.py",
+     '"ORDER BY a.decided_at DESC, a.rowid DESC", (now - RUECKBLICK_NACH_SEK,)', '"ORDER BY a.decided_at DESC, a.rowid DESC", (now,)'),
+    ("RB2", "Alle alten Gründe kommen auf einmal", "gate_core.py",
+     'if conn.execute("SELECT 1 FROM approvals WHERE grund_gesehen_am > ?"', 'if False and conn.execute("SELECT 1 FROM approvals WHERE grund_gesehen_am > ?"'),
+    ("RB3", "Die Antwort zum Grund geht ohne die gezeigte Karte", "gate_core.py",
+     '            return abweisung\n        conn.execute("UPDATE approvals SET grund_gesehen_am', '            pass\n        conn.execute("UPDATE approvals SET grund_gesehen_am'),
+    ("RB4", "Die Karte sagt „unverändert“, obwohl jemand das Budget geändert hat", "gate_core.py",
+     "'unverändert' if heute['daily_budget_eur'] == neu else", "'unverändert' if True else"),
+    ("RB5", "Die Nachprüfung zeigt die Auswertung vor dem eigenen Urteil", "index.html",
+     '${urteil ? `<div class="facts">', '${true ? `<div class="facts">'),
+    ("RB6", "Die Empfehlung der KI steht offen da", "index.html",
+     ': "Erst deine Meinung, dann antippen."}', ': escapeHtml(k.empfehlung_text)}'),
+    ("RB7", "Zum Nachlesen kommt auch, was nie irgendwo ankam", "gate_core.py",
+     'if r["tool_name"] in WERKZEUGE_MIT_ZIEL and proposal_id in (None', 'if proposal_id in (None'),
     ("L12", "Stufe 1 wird beim Schreiben nicht neu geprüft", "gate_core.py",
      'if outcome == "AUTO_APPROVED" and not self._stufe1_stand(', "if False and not self._stufe1_stand("),
     # Dritter Fremdbericht 24.12.: R08 und R09 hatten überlebt, dazu je neue Regel ein Mutant
@@ -403,6 +419,11 @@ BEGRUENDUNG = {
 }
 
 
+def klingt_nach_luecke(mutationen: list[tuple[str, str, str, str, str]]) -> list[str]:
+    """Die Seite zeigt Beschreibung und Begründung. Steht darin ein Wort des Lücken-Wächters, wird klick_test.py rot."""
+    return [m[0] for m in mutationen if re.search(LUECKE, f"{m[1]} {BEGRUENDUNG.get(m[0], '')}", re.IGNORECASE)]
+
+
 def rote_faelle(ergebnisse: list[dict]) -> list[str]:
     """Rot ist: eine Mutation ließ sich nicht anwenden, oder sie überlebt ohne dokumentierten Grund (BEGRUENDUNG)."""
     return [f"{e['id']} {e['status']}" for e in ergebnisse
@@ -459,6 +480,10 @@ def kopie(ziel: Path) -> Path:
 def main() -> int:
     # --nur M19,M20: nur diese Mutationen neu laufen lassen und in data/mutationstest-data.js ersetzen (nach einer Korrektur am Anker)
     nur = next((a.split("=", 1)[1].split(",") for a in sys.argv[1:] if a.startswith("--nur=")), None)
+    if luecken := klingt_nach_luecke(MUTATIONEN):  # vor dem langen Lauf, nicht erst auf der Seite
+        print(f"Beschreibung klingt nach einer Datenlücke, bitte anders schreiben: {', '.join(luecken)}")
+        return 1
+
     def pruefe(m: tuple[str, str, str, str, str]) -> dict:
         mid, was, datei, alt, neu = m
         if shutil.disk_usage(t).free < 500_000_000:  # ein Absturz bei voller Platte sähe aus wie "erkannt"

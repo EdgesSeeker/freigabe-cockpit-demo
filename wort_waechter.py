@@ -72,7 +72,7 @@ ERLAUBT: list[tuple[str, str]] = [
     ("Für echten Betrieb alle fünf Variablen setzen", "Starthinweis im Terminal"),
     ("sind es wirklich, jeden Tag", "Startseite: Tagesbudget, 140 statt 80 Euro fallen an jedem Tag an"),
     # heute
-    ("Heute, bei derselben App:", "Startseite: 46 und 9 aus dem Peec-Lauf zu Loadcast, data/peec-cockpit-data.js zaehlung"),
+    ("Heute entscheide ich bei derselben App Karte für Karte.", "Startseite: in der App des Betreibers liegt jede Entscheidung als eigene Karte, docs/PEEC_SPEC.md"),
 ]
 
 

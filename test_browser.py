@@ -93,11 +93,10 @@ def pruefe_laden() -> None:
             const zahl = document.getElementById('cnt-offen'), meldung = document.getElementById('view-container');
             return {knopf: da(document.getElementById('fall-ja')) && da(document.getElementById('fall-nein')), offen: da(zahl) ? zahl.textContent : null, meldung: da(meldung) ? meldung.innerText.trim() : ''};
           });
-          for (const k of ['#fall-ja', '#schritt-weiter', '#schritt-weiter', '#schritt-weiter', '#schritt-weiter']) { await seite.click(k); await seite.waitForTimeout(450); }
-          await seite.waitForTimeout(1500);
-          ergebnis.%s.tour = await seite.textContent('#start-zeile');
-          await seite.click('#start-knopf');
-          await seite.waitForTimeout(900);
+          for (const k of ['#fall-ja', '#schritt-weiter', '#schritt-weiter']) { await seite.click(k); await seite.waitForTimeout(450); }
+          ergebnis.%s.tor = await seite.textContent('#vier-text');
+          await seite.click('#schritt-weiter');
+          await seite.waitForTimeout(2300);
           ergebnis.%s.faehrt = await seite.evaluate(() => new DOMMatrix(getComputedStyle(document.getElementById('tuer')).transform).m42 < -20);
           await seite.unrouteAll({behavior: "ignoreErrors"});
     """
@@ -123,12 +122,12 @@ def pruefe_laden() -> None:
         server.server_close()
     a, b, c = (r.get(k, {}) for k in ("json_haengt", "script_fehlt", "script_haengt"))
     fehler = r.get("fehler", "")
-    spielt = [d.get("knopf") is True and d.get("tour") == "Das sehen Kunden. Also fragt er dich." and d.get("faehrt") is True for d in (a, b, c)]
-    check("S5 JSON-Abrufe hängen: nach 2 s steht die Startseite da, die Tour geht und 13 steht am Reiter Offene Freigaben",
+    spielt = [d.get("knopf") is True and d.get("tor") == "Der Agent hat fünf Vorschläge." and d.get("faehrt") is True for d in (a, b, c)]
+    check("S5 JSON-Abrufe hängen: nach 2 s steht die Startseite da, die Geschichte geht und 13 steht am Reiter Offene Freigaben",
           spielt[0] and a.get("offen") == "13" and a.get("meldung") == "", f"{a} {fehler}")
-    check("S5 Daten-Skripte fehlen: eine lesbare Meldung sagt, was zu tun ist, die Tour geht trotzdem",
+    check("S5 Daten-Skripte fehlen: eine lesbare Meldung sagt, was zu tun ist, die Geschichte geht trotzdem",
           spielt[1] and b.get("offen") is None and "neu laden" in b.get("meldung", "") and "python" not in b.get("meldung", ""), f"{b} {fehler}")
-    check("S5 Daten-Skripte hängen: die Tour geht, keine Fehlermeldung, keine falsche Zahl am Reiter",
+    check("S5 Daten-Skripte hängen: die Geschichte geht, keine Fehlermeldung, keine falsche Zahl am Reiter",
           spielt[2] and c.get("offen") is None and c.get("meldung") == "", f"{c} {fehler}")
 
 
@@ -278,6 +277,65 @@ def pruefe_stichprobe() -> None:
         check("„War falsch“ geht nur mit Grund, und wer schreibt, behält die Karte, auch wenn ein Vorschlag eintrifft",
               "was falsch war" in r.get("ohneGrund", "") and r.get("neu") == 202 and r.get("beimSchreiben") == [1, 1] and r.get("ende") == [1, 0], str(r))
         check("Danach steht der Bereich auf Stufe 2", entwurf(gate, "danach", int(time.time()))[0] == 202 and not gate.liste_probelauf()[0]["aktiv"])
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def pruefe_rueckblick() -> None:
+    """27.12.: der Grund von vor einer Woche. Er kommt zuletzt, sagt „dein“ nur zu dem, der ihn schrieb, und ein Nein ändert nichts am Ziel."""
+    import time
+    from gate_core import RUECKBLICK_NACH_SEK
+    from test_probelauf import GRUND, ja_auf_stufe_3
+
+    tmp = Path(tempfile.mkdtemp(prefix="browser-rueckblick-"))
+    gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl", weitere_reviewer_tokens={"kollegin-token-1234567890": "kollegin"})
+    jetzt = int(time.time())
+    ja_auf_stufe_3(gate, "a", jetzt - RUECKBLICK_NACH_SEK - 60)
+    gate.erstelle_proposal(DEMO_AGENT_TOKEN, {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page", "vorschlag_id": "s", "idempotency_key": "s",
+                                              "args": {"slug": "winter", "titel": "Winter", "inhalt": "Text"}})
+    server = erstelle_server(gate, port=freier_port())
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        r = browser_lauf(port, """
+          await seite.setViewportSize({width: 390, height: 900});
+          const karten = seite.locator("#proposals-list [data-proposal-id]");
+          const knopf = (t) => karten.first().getByRole("button", {name: t, exact: true});
+          const herein = async (s, token) => { await s.goto(basis + "/live"); await s.fill("#token-input", token); await s.press("#token-input", "Enter"); };
+          await herein(seite, reviewer);
+          await knopf("Freigeben und ausführen").waitFor({timeout: 10000});
+          ergebnis.erst = [await karten.count(), await seite.locator("h2", {has: seite.locator("#open-count")}).textContent()];
+          await seite.waitForTimeout(1300);
+          await knopf("Freigeben und ausführen").click();
+          await knopf("Ja, stimmte").waitFor({timeout: 10000});
+          ergebnis.karte = await karten.first().innerText();
+          ergebnis.felder = await karten.first().locator("textarea, input").count();
+          ergebnis.breit = await seite.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          // Wechsel im selben Fenster: die Karte von eben darf nicht stehen bleiben
+          await seite.click("#logout-btn");
+          await seite.fill("#token-input", "kollegin-token-1234567890"); await seite.press("#token-input", "Enter");
+          await seite.locator("#proposals-list .grund").waitFor({timeout: 10000});
+          ergebnis.kollegin = await seite.locator("#proposals-list").innerText();
+          await seite.click("#logout-btn");
+          await seite.fill("#token-input", reviewer); await seite.press("#token-input", "Enter");
+          await knopf("Nein").waitFor({timeout: 10000});
+          await seite.waitForTimeout(1300);
+          await knopf("Nein").click();
+          await seite.waitForSelector("#banner:has-text('Der Grund stimmte nicht')", {timeout: 10000});
+          await seite.locator("#proposals-list .leer").waitFor({timeout: 10000});
+          ergebnis.ende = await seite.locator("#banner").innerText();
+        """)
+        karte = r.get("karte", "")
+        check("Der Rückblick wartet, bis der offene Vorschlag entschieden ist", r.get("erst") == [1, "Offene Vorschläge (1), danach noch einer"], str(r))
+        check("Die Karte zeigt den Grund von damals neben dem Stand von heute, ohne Feld zum Ausfüllen",
+              all(t in karte for t in ("Vor 7 Tagen freigegeben", "Hat dein Grund gestimmt?", GRUND, "Das hast du geschrieben.", "Budget 80 EUR auf 140 EUR", "140 EUR, unverändert"))
+              and r.get("felder") == 0 and r.get("breit") == 0, str(r))
+        check("Eine Kollegin liest, wer den Grund schrieb, und nicht „dein Grund“",
+              "Hat der Grund gestimmt?" in r.get("kollegin", "") and "Geschrieben von account-team@agentur.example." in r.get("kollegin", ""), str(r))
+        check("Ein Nein kommt ins Protokoll, das Budget bleibt, die Karte ist weg",
+              "Am Ziel hat sich nichts geändert" in r.get("ende", "") and gate.lese_ziel_zustand("alpenblick-hotel", "skiurlaub-tirol")["daily_budget_eur"] == 140
+              and gate.liste_rueckblick() == [], str(r))
     finally:
         server.shutdown()
         server.server_close()
@@ -853,6 +911,8 @@ def main() -> int:
     pruefe_probelauf()
     print("Stichprobe in /live")
     pruefe_stichprobe()
+    print("Rückblick in /live")
+    pruefe_rueckblick()
     print("Laden: index.html bei hängenden und fehlenden Daten")
     pruefe_laden()
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)

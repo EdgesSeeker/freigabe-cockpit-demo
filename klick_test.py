@@ -7,11 +7,11 @@ Je Aktion bei 390 (iPhone 13) und 1440 geprüft:
 Dazu: alle Text-Felder bleiben hell mit dunkler Schrift, auch mit dunklem Farbschema des Browsers (Demo- und Peec-Karten).
 Ein Postfach (F20): Peec-Karten werden unter Offene Freigaben entschieden, der KI-Reiter hat keinen Freigabe-Knopf und springt zur Karte.
 Und die Demo-Kennzahlen: zugeklappt im Protokoll, nicht auf der Übersicht, vier Werte mit Ziel und Verlauf, Enter öffnet und schließt.
-Und der Fall nach der Tour (S10): Freigabe mit Begründung, Knopf am Unterrand, die Bestätigung beginnt mindestens 4 px unter der Reiterleiste.
+Und der Fall nach der Geschichte (S10): Freigabe mit Begründung, Knopf am Unterrand, die Bestätigung beginnt mindestens 4 px unter der Reiterleiste.
 Und Rücknahmen: Das Protokoll behält beide Zeilen, die Kennzahlen gehen zurück, der Fokus steht auf der Karte, Zurücksetzen führt nach oben.
-Und die Demo-Marke: In jedem Reiter und nach Entscheidungen steht kein erfundener Mandant ohne Marke, auch nicht aufgeklappt. Die Tour nennt keinen.
+Und die Demo-Marke: In jedem Reiter und nach Entscheidungen steht kein erfundener Mandant ohne Marke, auch nicht aufgeklappt. Die Geschichte auf der Startseite nennt keinen.
 Und der Lücken-Wächter: Kein sichtbarer Text sagt, dass Daten, Werte oder Prüfungen fehlen oder ausfallen. Geprüft in allen Reitern, auf jeder
-Karte, nach Entscheidungen und in der Tour, alles aufgeklappt. Die Regel selbst (rules.pruefe_messwert, Lücke nie als 0) prüft eval_check D1 bis D3.
+Karte, nach Entscheidungen und in der Geschichte, alles aufgeklappt. Die Regel selbst (rules.pruefe_messwert, Lücke nie als 0) prüft eval_check D1 bis D3.
 Und der Doppelklick: Der zweite Klick trifft nie die nachgerückte Karte. Dazu zwei Sätze der Demo, gegen das echte Gate geprüft.
 Läuft mit Playwright (node) gegen einen lokalen Server auf freiem Port, wie tour_test.py.
 """
@@ -29,9 +29,16 @@ import threading
 
 HIER = pathlib.Path(__file__).resolve().parent
 
+# Die einzige Liste des Lücken-Wächters. mutationstest.py prüft damit seine Beschreibungen, die auf der Seite stehen.
+LUECKE = (
+    r"daten fehlen|fehlende[nr]? (daten|werte?|tage|messung|prüfung)|datenlücke|lückenhaft|ausfall|ausgefallen|\bfehl(t|en)\b"
+    r"|lieg(t|en) (noch )?nicht vor|noch nicht da|noch keine? (daten|werte?|läufe|gemessene|messung|prüfung|deutsche)"
+    r"|kein(e|en)? (wert|daten|messwert|testlauf|lauf) (gespeichert|vorhanden|archiviert)|ohne daten|keine daten|\bohne text\b"
+)
+
 SKRIPT = r"""
 const { chromium, devices } = require('playwright');
-const url = process.argv[1];
+const url = process.argv[1], luecke = process.argv[2];
 (async () => {
   const b = await chromium.launch(); const out = { faelle: [], fehler: [] };
   const groessen = [['390', devices['iPhone 13']], ['1440', { viewport: { width: 1440, height: 900 } }]];
@@ -69,7 +76,7 @@ const url = process.argv[1];
       });
       const luecken = new Set(); let gelesen = 0;
       const suche = async () => { const s = await sucheRoh(); s.luecken.forEach((x) => luecken.add(x)); gelesen += s.zeichen; return s; };
-      const sucheRoh = () => m.evaluate((mandanten) => {
+      const sucheRoh = () => m.evaluate(([mandanten, luecke]) => {
         document.querySelectorAll('details').forEach((d) => { d.open = true; });
         const sicht = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }); };
         const marke = (e) => !!e && [...e.querySelectorAll('.herkunft.demo')].some((x) => sicht(x) && x.textContent.trim() === 'Demo');
@@ -82,10 +89,9 @@ const url = process.argv[1];
           const traeger = e.closest('article, .q-zeile, .log-zeile');
           if (!marke(traeger || document.querySelector('#view-container h1'))) ohne.push(n.data.trim().slice(0, 50));
         }
-        const LUECKE = /daten fehlen|fehlende[nr]? (daten|werte?|tage|messung|prüfung)|datenlücke|lückenhaft|ausfall|ausgefallen|\bfehl(t|en)\b|lieg(t|en) (noch )?nicht vor|noch nicht da|noch keine? (daten|werte?|läufe|gemessene|messung|prüfung|deutsche)|kein(e|en)? (wert|daten|messwert|testlauf|lauf) (gespeichert|vorhanden|archiviert)|ohne daten|keine daten|\bohne text\b/gi;
         const text = document.body.innerText + ' ' + [...document.querySelectorAll('#view-container [aria-label], #view-container [title], #view-container [placeholder]')].map((e) => [e.ariaLabel, e.title, e.placeholder].join(' ')).join(' ');
-        return { stellen, ohne, zeichen: text.length, luecken: [...text.matchAll(LUECKE)].map((x) => text.slice(Math.max(0, x.index - 40), x.index + 40).replace(/\s+/g, ' ')) };
-      }, mandanten);
+        return { stellen, ohne, zeichen: text.length, luecken: [...text.matchAll(new RegExp(luecke, 'gi'))].map((x) => text.slice(Math.max(0, x.index - 40), x.index + 40).replace(/\s+/g, ' ')) };
+      }, [mandanten, luecke]);
       const zeige = async (t) => { await m.evaluate((t) => document.querySelector(`.tab[data-tab="${t}"]`).click(), t); await m.waitForTimeout(150); };
       const melde = (name, s, erwartet) => out.faelle.push({ gr, name: 'demo-marke ' + name, reiter_bleibt: mandanten.length >= 2, bestaetigung: !s.ohne.length, naechstes: !erwartet || s.stellen > 0, ohne: s.ohne.slice(0, 4), stellen: s.stellen });
       const mitMandant = ['offen', 'nachpruefung', 'routine', 'protokoll'];
@@ -95,27 +101,25 @@ const url = process.argv[1];
       await zeige('offen'); const karten = await m.evaluate(() => [...document.querySelectorAll('.q-zeile')].map((q) => q.dataset.fokus));
       for (const k of karten) { await m.evaluate((k) => document.getElementById('q-' + k).click(), k); await m.waitForTimeout(60); await suche(); }
       // dieselben Reiter nach Entscheidungen: Nachprüfung bestätigt, Notbremse gezogen, eine Karte abgelehnt
-      await zeige('nachpruefung'); await m.locator('button[data-review-id][data-keep="true"]').first().click(); await m.waitForTimeout(150);
+      await zeige('nachpruefung'); await m.locator('button[data-grund="ja"]').first().click(); await m.locator('button[data-review-id][data-keep="true"]').first().click(); await m.waitForTimeout(150);
       await zeige('routine'); await suche(); await m.locator('button[data-breaker="regel-broken-links"]').first().click(); await m.waitForTimeout(150);
       await zeige('offen'); await m.click('#q-geo-faq-bergwerk'); await m.waitForTimeout(150); await m.click('#card-geo-faq-bergwerk button[data-action="abgelehnt"]'); await m.waitForTimeout(150);
       const danach = { stellen: 0, ohne: [] };
       for (const t of reiter) { await zeige(t); const s = await suche(); danach.stellen += s.stellen; danach.ohne.push(...s.ohne.map((x) => t + ': ' + x)); }
       melde('nach Entscheidungen', danach, true);
-      // jeder Schritt der Tour, es gibt nur einen Weg. Sie nennt keinen Mandanten mehr, darum trägt sie keine Marke:
+      // jeder Schritt der Geschichte, beide Antworten. Sie nennt keinen Mandanten, darum trägt sie keine Marke:
       // Steht doch einer da, ist das ein Fehler. Dass sie erfunden ist, sagt der sichtbare Satz am Fuß der Seite.
       await m.evaluate(() => localStorage.clear()); await m.goto(url); await m.waitForTimeout(250);
-      const tour = { stellen: 0, ohne: [] }; let schritte = 0, satz = true;
-      const merke = async () => { const s = await suche(); schritte += 1; tour.stellen += s.stellen; tour.ohne.push(...s.ohne.map((x) => 'Schritt ' + schritte + ': ' + x)); satz = satz && await m.locator('footer', { hasText: 'Werbebudget und Tour sind erfunden' }).isVisible(); };
-      const am = (knopf) => m.waitForFunction((k) => { const e = document.getElementById('start-knopf'); return e.textContent === k && !e.hasAttribute('aria-disabled'); }, knopf, { timeout: 20000 });
+      const gesch = { stellen: 0, ohne: [] }; let schritte = 0, satz = true;
+      const merke = async () => { const s = await suche(); schritte += 1; gesch.stellen += s.stellen; gesch.ohne.push(...s.ohne.map((x) => 'Schritt ' + schritte + ': ' + x)); satz = satz && await m.locator('footer', { hasText: 'Werbebudget und Vorschläge am Tor sind erfunden' }).isVisible(); };
+      const am = (knopf) => m.waitForFunction((k) => { const e = document.getElementById('schritt-weiter'); return e.textContent === k && !e.hasAttribute('aria-disabled'); }, knopf, { timeout: 20000 });
       await merke(); // der Fall
-      for (const k of ['#fall-nein', '#schritt-zurueck', '#fall-ja', '#schritt-weiter', '#schritt-weiter', '#schritt-weiter', '#schritt-weiter']) { await m.waitForTimeout(430); await m.click(k); await merke(); } // die Geschichte, beide Antworten, dann die Tour
-      for (const knopf of ['Freigeben', 'Grund eintragen', 'Mit Begründung freigeben', 'Zu den offenen Freigaben']) {
-        await am(knopf); await merke(); if (knopf === 'Zu den offenen Freigaben') break; // der führt aus der Tour hinaus
-        await m.click('#start-knopf'); await merke();
-        if (knopf === 'Mit Begründung freigeben') { await m.waitForFunction(() => document.getElementById('schild').textContent === 'Läuft allein', null, { timeout: 20000 }); await merke(); }
+      for (const k of ['#fall-nein', '#schritt-zurueck', '#fall-ja', '#schritt-weiter', '#schritt-weiter']) { await m.waitForTimeout(430); await m.click(k); await merke(); } // beide Antworten, dann bis an das Tor
+      for (const knopf of ['Vorschläge prüfen', 'Freigeben', 'Vorschlag prüfen', 'Zurück an den Agenten', 'Mit Begründung freigeben', 'Weiter']) { // Schritt 4 mit allen drei Stufen, danach Schritt 5
+        await am(knopf); await merke(); await m.waitForTimeout(430); await m.click('#schritt-weiter'); await m.waitForTimeout(150); await merke();
       }
       await m.click('#reset-btn'); await m.waitForTimeout(150); await merke();
-      melde('Tour', tour, false); if (schritte !== 17 || tour.stellen || !satz) out.fehler.push(gr + ' marke: Tour ' + JSON.stringify([schritte, tour, satz]));
+      melde('Geschichte', gesch, false); if (schritte !== 19 || gesch.stellen || !satz) out.fehler.push(gr + ' marke: Geschichte ' + JSON.stringify([schritte, gesch, satz]));
       out.faelle.push({ gr, name: 'luecken-waechter', reiter_bleibt: karten.length >= 10, bestaetigung: luecken.size === 0, naechstes: gelesen > 20000, luecken: [...luecken].slice(0, 25) });
       await mctx.close();
     } catch (e) { out.faelle.push({ gr, name: 'demo-marke', abbruch: String(e).slice(0, 200) }); }
@@ -148,7 +152,7 @@ const url = process.argv[1];
     await fall('ablehnen', 'offen', zeile('geo-faq-bergwerk'), '#card-geo-faq-bergwerk button[data-action="abgelehnt"]', '#card-geo-faq-bergwerk.bestaetigung', '#view-container article.card:not(.card-done)');
     await fall('rueckgaengig', 'offen', async () => { await zeile('geo-faq-bergwerk')(); await p.click('#approve-geo-faq-bergwerk'); await p.waitForTimeout(200); }, '[data-undo="geo-faq-bergwerk"]', '#approve-geo-faq-bergwerk', '#approve-geo-faq-bergwerk');
     await fall('notbremse', 'routine', async () => { await p.evaluate(() => { document.querySelector('#card-regel-broken-links').open = true; }); }, 'button[data-breaker="regel-broken-links"]', '#card-regel-broken-links .breaker-notice', '#card-regel-broken-links .breaker-notice .inline-link');
-    await fall('nachpruefung', 'nachpruefung', async () => {}, 'button[data-review-id]', '#view-container .card-done.bestaetigung', '.leer-zustand .btn-primary');
+    await fall('nachpruefung', 'nachpruefung', async () => { await p.click('button[data-grund="ja"]'); }, 'button[data-review-id]', '#view-container .card-done.bestaetigung', '.leer-zustand .btn-primary');
     // Ein Postfach (F20): Peec-Vorschläge sind Karten unter Offene Freigaben, mit derselben Bestätigung an der Karte
     await fall('peec-freigeben', 'offen', zeile('peec-a07'), '#approve-peec-a07', '#card-peec-a07.bestaetigung', '#view-container article.card:not(.card-done)');
     await fall('peec-ablehnen', 'offen', zeile('peec-a07'), '#card-peec-a07 button[data-action="abgelehnt"]', '#card-peec-a07.bestaetigung', '#view-container article.card:not(.card-done)');
@@ -180,7 +184,7 @@ const url = process.argv[1];
       const leer = await p.evaluate(() => { const l = document.querySelector('.leer-zustand'); return l ? l.querySelectorAll('.btn-primary').length : -1; });
       out.faelle.push({ gr, name: 'leerzustand', reiter_bleibt: (await tab()) === 'offen', bestaetigung: leer === 1, naechstes: await sichtbar('.leer-zustand .btn-primary') || leer === 1 });
     } catch (e) { out.faelle.push({ gr, name: 'leerzustand', abbruch: String(e).slice(0, 140) }); }
-    // Nach der Tour eine eigene Freigabe mit Begründung, der Knopf liegt unten am Rand.
+    // Nach der Geschichte eine eigene Freigabe mit Begründung, der Knopf liegt unten am Rand.
     // Die Bestätigung muss ganz zu sehen sein, mit Luft unter der Reiterleiste.
     const ganz = (sel) => p.evaluate((sel) => {
       const el = document.querySelector(sel); if (!el) return false;
@@ -188,23 +192,24 @@ const url = process.argv[1];
       const r = el.getBoundingClientRect();
       return r.height > 0 && r.top >= oben + 4 && r.top < innerHeight - 40;
     }, sel);
-    const nachTour = async () => {
+    const nachStart = async () => {
       await start('uebersicht');
-      for (const k of ['#fall-ja', '#schritt-weiter', '#schritt-weiter', '#schritt-weiter', '#schritt-weiter']) { await p.waitForTimeout(430); await p.click(k); } await p.click('#start-knopf'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+      for (const k of ['#fall-ja', '#schritt-weiter', '#schritt-weiter', '#schritt-weiter']) { await p.waitForTimeout(430); await p.click(k); } await p.waitForTimeout(300); // mitten in Schritt 4 steigt der Leser aus
+      await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     };
     const amUnterrand = (sel) => p.evaluate((sel) => { document.querySelector(sel).scrollIntoView({ block: 'end' }); }, sel);
     try {
-      await nachTour();
+      await nachStart();
       await p.evaluate(() => document.querySelector('[data-tab="offen"]').click()); await p.waitForTimeout(250);
       await p.click('#q-ads-budget-alpenblick').catch(() => {}); await p.waitForTimeout(150);
       await p.fill('#note-ads-budget-alpenblick', 'Budget-Deckel für 7 Tage ok');
       await amUnterrand('#approve-ads-budget-alpenblick'); await p.waitForTimeout(100);
       await p.click('#approve-ads-budget-alpenblick'); await p.waitForTimeout(500);
-      out.faelle.push({ gr, name: 'nach-tour-offen', reiter_bleibt: (await tab()) === 'offen',
+      out.faelle.push({ gr, name: 'nach-start-offen', reiter_bleibt: (await tab()) === 'offen',
         bestaetigung: await ganz('#card-ads-budget-alpenblick.bestaetigung'), naechstes: true });
-    } catch (e) { out.faelle.push({ gr, name: 'nach-tour-offen', abbruch: String(e).slice(0, 140) }); }
+    } catch (e) { out.faelle.push({ gr, name: 'nach-start-offen', abbruch: String(e).slice(0, 140) }); }
     try {
-      await nachTour();
+      await nachStart();
       await p.evaluate(() => document.querySelector('[data-tab="offen"]').click()); await p.waitForTimeout(250);
       // Stufe-3-Klickdemo ohne Peec: peec-a10 ist gesperrt, bis die genaue Änderung vorliegt
       await p.click('#q-ads-budget-alpenblick').catch(() => {}); await p.waitForTimeout(150);
@@ -225,9 +230,9 @@ const url = process.argv[1];
         // keine Karte sagt zugleich "Lässt sich zurücknehmen." und "nicht mehr zurückholt"
         && await p.evaluate(() => [...document.querySelectorAll('[id^="card-"]')].every((c) => {
           const t = c.textContent; return !(t.includes('Lässt sich zurücknehmen.') && t.includes('nicht mehr zurückholt')); }));
-      out.faelle.push({ gr, name: 'nach-tour-stufe3', reiter_bleibt: (await tab()) === 'offen',
+      out.faelle.push({ gr, name: 'nach-start-stufe3', reiter_bleibt: (await tab()) === 'offen',
         bestaetigung: bestaetigt3, naechstes: gesperrt3 });
-    } catch (e) { out.faelle.push({ gr, name: 'nach-tour-stufe3', abbruch: String(e).slice(0, 140) }); }
+    } catch (e) { out.faelle.push({ gr, name: 'nach-start-stufe3', abbruch: String(e).slice(0, 140) }); }
     // Kennzahlen: Demo, zugeklappt im Protokoll, nicht auf der Übersicht. Tastatur öffnet und schließt, vier Werte mit Ziel und Verlauf
     try {
       await start('uebersicht');
@@ -421,7 +426,7 @@ def pruefe_klicks() -> dict:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
-        lauf = subprocess.run(["node", "-e", SKRIPT, url], capture_output=True, text=True, timeout=300)
+        lauf = subprocess.run(["node", "-e", SKRIPT, url, LUECKE], capture_output=True, text=True, timeout=300)
         d = json.loads(lauf.stdout.strip().splitlines()[-1]) if lauf.stdout.strip() else {"abbruch": lauf.stderr[-300:]}
     finally:
         server.shutdown()

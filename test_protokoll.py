@@ -3,7 +3,7 @@
 F2  Verwerfen über /v1/live/discard steht mit dem Reviewer im Protokoll, nicht als system/gate, dazu live.discard.
 F6  Ein abgelaufener Vorschlag lässt sich ablehnen, die Ablehnung sperrt den Inhalt. Freigeben bleibt 410.
 F4  Ein Absturz zwischen Speichern und Protokoll lässt keinen Zustandswechsel ohne Eintrag zurück (Outbox, Abgleich beim Start).
-Jeder Fall hat eine Gegenprobe: ohne den Fix ist er rot (siehe docs/PEEC_SPEC.md, Runde 17.12. o).
+Jeder Fall hat eine Gegenprobe: ohne den Fix ist er rot (warum es so gebaut ist: docs/PEEC_SPEC.md, Entscheidungen am Kern).
 Läuft ohne Zusatzpakete: python test_protokoll.py
 """
 

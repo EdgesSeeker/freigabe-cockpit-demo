@@ -38,7 +38,7 @@ from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import UNKNOWN_FRIST_SEK, FreigabeGate
 
-ERWARTETE_ANZAHL = 45
+ERWARTETE_ANZAHL = 46
 MANDANT, KAMPAGNE, ANDERE = "alpenblick-hotel", "skiurlaub-tirol", "winter-spa-tirol"
 T0 = 1_800_000_000
 WARTEZEIT = getattr(gate_core, "ABGLEICH_MINDESTWARTE_SEK", 0)
@@ -443,6 +443,13 @@ def m_altes_behaelt_sein_datum() -> tuple[bool, Any]:
     zeit = mutationstest.aelteste_zeit(aus)
     soll = {"A": ("erkannt", "2026-12-01T00:00Z"), "B": ("erkannt", "2026-12-26T00:00Z"), "C": ("erkannt", "2026-12-26T00:00Z")}
     return je_id == soll and zeit == "2026-12-01T00:00Z", f"{je_id} {zeit}"
+
+
+def m_beschreibung_klingt_nicht_nach_luecke() -> tuple[bool, Any]:
+    """26.12.: „… fehlt in der Liste Ungeklärt“ stand auf der Seite, und der Lücken-Wächter in klick_test.py wurde erst nach dem Veröffentlichen rot."""
+    alt = ("T11", "Ein abgebrochener Aufruf fehlt in der Liste Ungeklärt", "gate_server.py", "a", "b")
+    heute = mutationstest.klingt_nach_luecke(mutationstest.MUTATIONEN)
+    return mutationstest.klingt_nach_luecke([alt]) == ["T11"] and heute == [], heute
 
 
 # --- Eingebaute Fehler, die am 26.12. noch niemand bemerkte (T02 bis T05) -------------------------------------------
@@ -851,7 +858,7 @@ def f8_freigabe_mittendrin() -> tuple[bool, Any]:
 
 
 def f8_alte_datenbank() -> tuple[bool, Any]:
-    """Eine Datenbank von vor dem 26.12. hat den Stempel nicht. Gab es dort je einen Not-Aus, gilt kein offenes Ticket mehr, sonst alle."""
+    """Eine Datenbank vom 21.12. hat den Stempel und sechs weitere Spalten nicht. Gab es dort je einen Not-Aus, gilt kein offenes Ticket mehr, sonst alle."""
     aus = []
     for mit_not_aus in (True, False):
         ordner = Path(tempfile.mkdtemp(prefix="technik-alt-"))
@@ -861,9 +868,13 @@ def f8_alte_datenbank() -> tuple[bool, Any]:
             an_und_aus(g, T0 - 200)
         with g._connect() as conn:
             if "vor_not_aus" in {r[1] for r in conn.execute("PRAGMA table_info(approvals)")}:
-                conn.execute("ALTER TABLE approvals DROP COLUMN vor_not_aus")
-        aus.append(ausfuehren(neues_gate(ordner), d)[0])
-    return aus == [409, 200], aus
+                for spalte in ("approvals DROP COLUMN vor_not_aus", "approvals DROP COLUMN aufgehoben_am", "dispatches DROP COLUMN ohne_ziel",
+                               *(f"proposals DROP COLUMN {s}" for s in ("auto_nr", "stichprobe", "gesehen_am", "wartet_auf_stichprobe"))):
+                    conn.execute(f"ALTER TABLE {spalte}")
+                conn.execute("DROP TABLE stufe1_regeln")
+        g = neues_gate(ordner)
+        aus.append((ausfuehren(g, d)[0], g.nur_protokolliert(d["pid"])))
+    return aus == [(409, False), (200, False)], aus
 
 
 def f9_vor_dem_aufruf_klemmt_alles() -> tuple[bool, Any]:
@@ -911,6 +922,7 @@ def main() -> int:
         ("B4 Die Seite hat die Liste Ungeklärt, den Not-Aus-Knopf und die Rückfrage vor dem Not-Aus", b4_seite),
         ("Mutationstest: Ein Absturz zählt nicht als Fund einer Prüfung", m_absturz_ist_kein_fund),
         ("Mutationstest: --nur lässt alten Ergebnissen ihr Datum", m_altes_behaelt_sein_datum),
+        ("Mutationstest: keine Beschreibung klingt auf der Seite nach einer Datenlücke", m_beschreibung_klingt_nicht_nach_luecke),
         ("T02 Ziel von außen geändert, der Mensch ändert den Betrag: abgelehnt, bitte neu vorschlagen", t_aendern_nach_bewegung),
         ("T03 Ziel ändert sich kurz vor dem Schreiben: Es lehnt ab, die fremde Änderung bleibt", t_bewegt_vor_dem_schreiben),
         ("T04 Eine zu große Anfrage wird abgewiesen, ohne sie zu lesen", t_zu_grosse_anfrage),

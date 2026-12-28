@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -28,7 +30,7 @@ from peec_mapping import fuehre_aus, mappe_aktion  # noqa: E402
 from peec_pipeline import baue_peec_daten  # noqa: E402
 from peec_regeln import _BELEG, pruefe_live_text, pruefe_verbotsliste, gesamt_status  # noqa: E402
 
-ERWARTETE_ANZAHL = 1 + 1 + 5 + 37 + 29 + 6 + 1 + 5 + 4 + 1 + 3 + 4 + 4 + 1 + 1 + 1 + 2 + 1 + 1 + 4 + 4 + 1  # 1 Kleinigkeiten allein, 1 Warum vor dem Startknopf der Tour, 4 Wiederholung beim Lesen, 4 Inhaltsrunde (Fragen, Änderungen, andere Apps, Studienzahlen), 1 Beleg-Muster, 1 Stufe-3-Sperre, 2 Peec-Kartenmuster, 1 Wort-Wächter, 5 Ein Postfach (F20), 4 Design-Runde, 1 Heute zuerst, 1 Klick-Test, 1 Vorgehen; 1 Spar-Rechner entfernt (vorher 2 Rechner-Prüfungen), 3 Lesertest-Funde, 4 Tour und statisches Hosting; 37 Kriterien- und UI-Prüfungen, 29 Angriffe aus dem Senior-Review, 6 Funde aus dem zweiten Code-Review, 1 Fund aus einer zweiten Prüfung, 5 Sammelbericht-Prüfungen, 4 Stempel-Alarm-Prüfungen
+ERWARTETE_ANZAHL = 118
 HAUPTFRAGE_A = "Welche App eignet sich am besten für hybrides Training, bei dem Laufen und Kraftsport gleichermaßen wichtig sind?"
 BELEG = {"beleg": "https://example.org/testbericht-11-2026", "freigegeben_von": "Prüferin Demo"}
 GEHEIM = "peec-test-token-" + uuid.uuid4().hex
@@ -564,16 +566,31 @@ def main() -> int:
           "Echte Daten" not in marke and ">Demo<" in marke and "karte-echt" not in index and index.count("${herkunftMarke(k)}") >= 3
           and "herkunftMarke(k, true)" in index and "herkunftMarke(p, true)" in index, "Karte, Warteschlange, Protokoll")
     fakten = index[index.index("function renderPeecFakten"):index.index("function peecBelegFuer")]
-    reihe = [fakten.index(x) for x in (">Wirkung<", "renderPruefungenZeile", ">Empfehlung<", 'class="karte-alles"', "Einzelvorschläge</span>")]
-    check("PF Peec-Karte nach derselben Vorlage, ohne Zeile für das, was Peec nicht liefert, Einzelliste hinter Alles ansehen", reihe == sorted(reihe)
-          and fakten.index(">Änderung<") < reihe[0] and "fehlt(" not in fakten and "Fehlt" not in fakten,
-          "Änderung, Wirkung, Prüfungen, Empfehlung, dann karte-alles mit Einzelvorschlägen")
+    reihe = [fakten.index(x) for x in ("Wirkung laut Peec:", 'class="karte-alles"', "Einzelvorschläge</span>", ">Änderung<", "renderPruefungenZeile", ">Empfehlung<")]
+    check("PF Peec-Karte nach derselben Vorlage: offen steht nur die Wirkung, alles andere hinter einem Tipp, ohne Zeile für das, was Peec nicht liefert", reihe == sorted(reihe)
+          and "fehlt(" not in fakten and "Fehlt" not in fakten, "Wirkung, dann karte-alles mit Einzelvorschlägen, Änderung, Prüfungen, Empfehlung")
+    # Karten-Konzept 28.12.: Was man zum Entscheiden braucht, steht offen. Alles andere liegt hinter genau einem Tipp, eine rote Prüfung nie.
+    demo_karte = index[index.index("<!-- Karten-Konzept 28.12."):index.index('data-auflage-toggle="${')]
+    offen, dahinter = demo_karte.split('<details class="karte-alles">', 1)
+    check("Auf der Karte steht eine rote Prüfung offen da, nur grüne liegen hinter „Alles ansehen“",
+          '${allesGruen(k.pruefungen) ? "" : `<div class="facts">${renderPruefungenZeile(k.pruefungen)}</div>`}' in offen and '${allesGruen(k.pruefungen) ? renderPruefungenZeile(' in dahinter
+          and all(x in dahinter for x in ("renderDiffZeile", ">Befund<", ">Empfehlung<", "renderPrVerlauf", "pruefungenKurz(")) and "empfehlung_text" not in offen, "offen und dahinter")
+    zu = index[index.index("zuletzt die Empfehlung."):index.index("renderPrVerlauf(k, null)", index.index("zuletzt die Empfehlung."))]
+    kopf, innen = zu[zu.index('<span class="fact-label">Empfehlung</span>'):].split("</summary>", 1)
+    check("Die Empfehlung der KI steht zu, bis man sie antippt. Offen nur, wo ohnehin nichts zu entscheiden ist",
+          '${gesperrt ? escapeHtml(k.empfehlung_text) : "Erst deine Meinung, dann antippen."}' in kopf and kopf.count("empfehlung_text") == 1
+          and '<p class="empfehlung-text">${escapeHtml(k.empfehlung_text)}</p>' in innen, "Kopf der Zeile und Inhalt")
+    pruefung = index[index.index("function renderNachpruefungen"):index.index("// Vertrauenszahl je Stufe-1-Regel")]
+    frage = pruefung.split('` : `<h3 class="np-frage">Hat dein Grund gestimmt?</h3>', 1)
+    check("In der Nachprüfung kommt erst der eigene Grund, danach Auswertung und Knöpfe", len(frage) == 2
+          and frage[0].index("${urteil ? `") < frage[0].index(">Auswertung<") < frage[0].index("data-review-id=") and "data-review-id=" not in frage[1],
+          "ohne Urteil keine Auswertung und kein Knopf zum Behalten")
     # Kartenmuster vom 20.12. auch für die Peec-Karte. Satz und Zählung kommen aus den Teilen, nicht aus festem Text
     karte_code = index[index.index("const PEEC_REGEL_KURZ"):index.index("function renderPeecFakten")]
     check("PF Peec-Karte: card-satz und Kern nach Grund aus den Daten, Satz warum eine Karte",
           "Peec schlägt ${n} Änderungen an einer Seite vor" in karte_code and "abgelehnt (${" in karte_code
           and "brauchen erst einen Entwurf" in karte_code and "wartet auf Beleg" in karte_code
-          and "alle Teile ändern dieselbe öffentliche Seite" in karte_code and "die höchste Stufe der Teile" in karte_code
+          and "alle Teile ändern dieselbe öffentliche Seite" in fakten and "die höchste Stufe der Teile" in fakten
           and "Peec schlägt 8" not in index, "")
     knopf = index[index.index("const keinTeilFrei"):index.index("const fokusKarte = alleKarten.find")]
     check("PF Peec-Karte ohne freigebbaren Teil: kein Begründungsfeld, kein Hauptknopf, Ablehnen bleibt",
@@ -655,11 +672,11 @@ def main() -> int:
           all(a in studie and b in recherche for a, b in (("97 Prozent", "approve 97%"), ("143 von 1.053", "143 of 1,053"), ("rund 5 Prozent", "about 5%"), ("rund 17 Prozent", "about 17%")))
           and "auto-mode-default-in-claude-code" in index and "auto-mode-default-in-claude-code" in recherche and "86,4" not in index
           # Startseite: dieselbe Zahl mit Quelle in Schritt 3 der Geschichte. Welcher Befehl es war, sagt die Quelle nicht, nur dass er eingeschoben war
-          and all(t in index[index.index('data-bei="3"'):index.index('data-bei="4"', index.index('data-bei="3"'))] for t in ("1.053 Menschen", "mit Absicht ein gefährlicher Befehl", "Nur 143 stoppten", "auto-mode-default-in-claude-code"))
+          and all(t in index[index.index('data-bei="3"'):index.index('data-bei="4"', index.index('data-bei="3"'))] for t in ("1.053 Menschen", "Ein Befehl darunter war mit Absicht gefährlich.", "143 Menschen</b> stoppten den Befehl", "auto-mode-default-in-claude-code"))
           and "swapped for a clearly dangerous command" in recherche, "vier Zahlen")
-    # Wer nach der Tour weitertippt, landet in den Freigaben und liest nichts mehr, was darunter steht (Fund 25.12.). Darum erst Fall, Auflösung, Problem, Idee, Beweis
+    # Wer am Ende weitertippt, landet in den Freigaben und liest nichts mehr, was darunter steht (Fund 25.12.). Darum erst Fall, Auflösung, Problem, Idee, Beweis
     start = index[index.index('<section id="start"'):index.index("<footer>")]
-    check("K6 das Warum steht vor dem Startknopf der Tour", 0 < start.find("Von 120 € auf 140 € am Tag") < start.find("Bisher waren es aber nur 80 €.") < start.find("Nur 143 stoppten ihn.") < start.find("bevor es dich fragt.") < start.find("Ich habe selbst schon durchgewunken.") < start.find("Beim Ausprobieren passiert nichts Echtes") < start.find('id="schritt-weiter"')
+    check("K6 das Warum steht vor dem Weg zu den Freigaben", 0 < start.find("Von 120 € auf 140 € am Tag") < start.find("Bisher waren es aber nur 80 €.") < start.find("143 Menschen</b> stoppten den Befehl") < start.find("bevor es dich fragt.") < start.find("Ich habe selbst schon durchgewunken.") < start.find("Beim Ausprobieren passiert nichts Echtes") < start.find('id="schritt-weiter"')
           and 'danach.textContent = n === 5 ? "Selbst ausprobieren" : "Weiter";' in index, "Reihenfolge der Geschichte")
     kurz_ids = re.findall(r'"(peec-a\d+)": \[', index[index.index("const VORSCHLAG_KURZ"):index.index("const ZAHLWORT")])
     check("K6 die drei genannten Änderungen sind die obersten drei der Warteliste", kurz_ids == [h["id"] for h in daten["heute_zuerst"]][:3], f"{kurz_ids}")
@@ -681,9 +698,7 @@ def main() -> int:
 
     angriffe(check)
 
-    # ---------- Stempel-Alarm (pruefer_gesundheit.py und dieselbe Logik in index.html) ----------
-    import pruefer_gesundheit as pg
-
+    # ---------- Stempel-Alarm (steht nur in index.html, getestet wird genau dieser Code) ----------
     schnell = lambda n: [{"entscheidung": "freigegeben", "dauer_s": 0.8} for _ in range(n)]
     faelle_st = {
         "an nach 3 schnellen": (schnell(3), True),
@@ -694,32 +709,18 @@ def main() -> int:
         "ungemessen zählt nicht als schnell": ([{"entscheidung": "freigegeben", "dauer_s": None}] * 5, False),
         "genau an der Schwelle ist nicht schnell": ([{"entscheidung": "freigegeben", "dauer_s": 2.0}] * 3, False),
     }
-    py_erg = {k: pg.bewerte_klasse(v)["alarm"] for k, (v, _) in faelle_st.items()}
-    check("ST Stempel-Alarm geht an und wieder aus", all(py_erg[k] == soll for k, (_, soll) in faelle_st.items()),
-          f"{py_erg}")
     js_quelle = index[index.index("const PRUEFER_ANNAHME"):index.index("function prueferAlarme")]
-    annahme = re.search(r"schwelle_s: ([0-9.]+), mindest: (\d+), fenster: (\d+)", js_quelle)
-    check("ST Oberfläche nutzt dieselben Annahmen wie pruefer_gesundheit.py",
-          annahme is not None and (float(annahme.group(1)), int(annahme.group(2)), int(annahme.group(3)))
-          == (pg.SCHWELLE_SEKUNDEN, pg.MINDEST_ANZAHL, pg.FENSTER), f"{annahme.groups() if annahme else None}")
-    import shutil as _sh
-    import subprocess as _sp
-
-    if _sh.which("node"):
+    if shutil.which("node"):
         skript = js_quelle + f"\nconst F = {json.dumps({k: v for k, (v, _) in faelle_st.items()})};\n" \
             "const out = {}; for (const k in F) out[k] = bewerteKlasse(F[k]).alarm; console.log(JSON.stringify(out));"
-        lauf = _sp.run(["node", "-e", skript], capture_output=True, text=True, timeout=30)
+        lauf = subprocess.run(["node", "-e", skript], capture_output=True, text=True, timeout=30)
         js_erg = json.loads(lauf.stdout or "{}")
-        check("ST Oberfläche rechnet wie Python (node)", js_erg == py_erg, f"{js_erg}")
+        check("ST Stempel-Alarm geht an und wieder aus", js_erg == {k: soll for k, (_, soll) in faelle_st.items()}, f"{js_erg} {lauf.stderr[-300:]}")
     else:
-        check("ST Oberfläche rechnet wie Python (node fehlt, Quelltext-Vergleich)", "e.dauer_s >= PRUEFER_ANNAHME.schwelle_s" in js_quelle, "ohne node")
-    text_py = pg.alarm_text("Stufe 2", pg.bewerte_klasse(schnell(3)))
-    text_leer = pg.alarm_text("Stufe 2", pg.bewerte_klasse(schnell(3)), offen=False)
-    check("ST Alarmtext gleich, ohne Studienzahl, eigener Satz ohne offene Karte", "kamen in unter ${schwelle} Sekunden, keine abgelehnt. ${rat}" in index
-          and f'"{pg.RAT_OFFEN}"' in index and f'"{pg.RAT_LEER}"' in index
-          and text_py == "Die letzten 3 Freigaben auf Stufe 2 kamen in unter 2 Sekunden, keine abgelehnt. Schau dir die nächste genauer an."
-          and text_leer.endswith("Schau dir die nächsten genauer an, wenn neue kommen.")
-          and "Annahme" in index and "keine Studie" in index, text_py)
+        check("ST Stempel-Alarm geht an und wieder aus (node fehlt, nur Quelltext)", "e.dauer_s >= PRUEFER_ANNAHME.schwelle_s" in js_quelle, "ohne node")
+    check("ST Alarmtext ohne Studienzahl, eigener Satz ohne offene Karte", "kamen in unter ${schwelle} Sekunden, keine abgelehnt. ${rat}" in index
+          and '"Schau dir die nächste genauer an."' in index and '"Schau dir die nächsten genauer an, wenn neue kommen."' in index
+          and "Annahme" in index and "keine Studie" in index, "")
 
     # ---------- Sammelbericht: Vertrauenszahl nur aus der Historie ----------
     import stufe1_historie as sh
@@ -774,27 +775,27 @@ def main() -> int:
           "gelten für die ganze Woche" in np2["kontrolle_hinweis"] and "zeigt diese Messung nicht" in np2["kontrolle_hinweis"] and "kontrolle_hinweis" in index
           and "sind wenig" in index[index.index("<h2>Öfter genannt, aber noch kein Trend"):index.index('<div class="ki-entscheiden">')], np2["kontrolle_hinweis"][:60])
 
-    # Die Tour zeigt zwei Dinge über das Gate: Kundensichtbares geht mit einem Klick, der Bericht nur mit Grund. Hier antwortet das Gate
-    # selbst, mit dem Grund, den die Tour in die Zeile schreibt.
+    # Schritt 4 zeigt drei Dinge über das Gate: Geld geht nur mit Grund, Kundensichtbares mit einem Klick, Kleines allein. Hier antwortet das Gate
+    # selbst, mit dem Grund, den Schritt 4 in das Feld schreibt.
     grund = re.search(r'const GRUND = "([^"]+)";', ueb_code).group(1)
     erlaubt = {fall: rules.pruefe_freigabe_entscheidung(stufe, "freigegeben", notiz)["erlaubt"]
                for fall, stufe, notiz in (("Stufe 3 nur Klick", 3, ""), ("Stufe 3 mit Grund", 3, grund), ("Stufe 2 nur Klick", 2, ""))}
-    # Und die falsche Zahl: „bisher 120“ kommt nicht bis zum Menschen, „bisher 80“ schon. Beide Zahlen liest der Test aus der Tour.
+    # Und die falsche Zahl: „bisher 120“ kommt nicht bis zum Menschen, „bisher 80“ schon. Beide Zahlen liest der Test aus der Startseite.
     from test_behauptungen import neues_gate, sagt, vorschlag
     gesagt = [int(n) for n in re.findall(r"Agent sagt: (?:<mark>)?bisher (\d+) €", ueb_code)]
     neu_budget = int(re.search(r"Budget auf (\d+) €", ueb_code).group(1))
     antwort = [vorschlag(neues_gate(), f"tour-{w}", [sagt("budget_ist", "skiurlaub-tirol", wert=w)], args={"campaign_id": "skiurlaub-tirol", "daily_budget_eur": neu_budget})
                for w in gesagt]
-    check("TR die falsche Zahl der Tour weist das Gate ab, die richtige geht zum Menschen",
+    check("TR die falsche Zahl am Tor weist das Gate ab, die richtige geht zum Menschen",
           gesagt == [120, 80] and f"Von {gesagt[0]} € auf {neu_budget} € am Tag" in ueb_code and antwort[0][0] == 409 and antwort[0][1].get("code") == "behauptung_widerlegt" and antwort[1][0] < 300, f"{gesagt} {antwort}")
     faelle = {int(n) for n in re.findall(r"(\d+) (?:fehlerfreien )?Fällen", index)}
-    check("TR was die Tour über das Gate zeigt, hält das Gate: Großes nur mit Grund, Stufe 2 mit einem Klick, die 20 Fälle im Reiter Bauweg",
-          "Geld geht nur mit einem Grund raus." in ueb_code and erlaubt == {"Stufe 3 nur Klick": False, "Stufe 3 mit Grund": True, "Stufe 2 nur Klick": True}
+    check("TR was das Tor zeigt, hält das Gate: Geld nur mit Grund, Stufe 2 mit einem Klick, die 20 Fälle im Reiter Bauweg",
+          'stufe(3, "Jetzt stimmt die Zahl. Jetzt fragt es dich.");\n        await klick("Mit Begründung freigeben");\n        schreib(`<span class="feld"><span>${GRUND}</span></span>`)' in ueb_code and erlaubt == {"Stufe 3 nur Klick": False, "Stufe 3 mit Grund": True, "Stufe 2 nur Klick": True}
           and faelle == {PROBELAUF_FAELLE}, f"{erlaubt}, Grund {grund}, Fälle {faelle}")
-    # Was allein läuft: der Kern verlangt 20 Fälle ohne Abweichung und dann einen Menschen, der einschaltet. Mehr sagt die Tour nicht.
+    # Was allein läuft: der Kern verlangt 20 Fälle ohne Abweichung und dann einen Menschen, der einschaltet. Mehr sagt die Startseite nicht.
     g = neues_gate()
     zu_frueh = g.stelle_automatik(DEMO_REVIEWER_TOKEN, {"aktion": "einschalten", "mandant_id": "alpenblick-hotel", "agent_id": "claude-code", "tool_name": "cms.save_draft", "grund": "Bitte ab jetzt allein laufen lassen."})
-    satz_20 = re.search(r'"Von dir erlaubt, nach (\d+) Mal ohne Fehler\."', ueb_code)
+    satz_20 = re.search(r'"Klein und (\d+) Mal ohne Fehler\. Läuft allein\."', ueb_code)
     check("TR warum Kleinigkeiten allein laufen, steht so im Kern: 20 Mal ohne Fehler, und ein Mensch schaltet ein",
           satz_20 and int(satz_20.group(1)) == PROBELAUF_FAELLE and zu_frueh[0] == 409 and zu_frueh[1].get("error") == "nicht_reif", f"{satz_20 and satz_20.group(0)} {zu_frueh}")
     try:
@@ -802,7 +803,7 @@ def main() -> int:
         tour_erg = {} if ohne_browser else tt.pruefe_tour()
     except Exception as fehler:  # Playwright oder Browser fehlen: ehrlich als nicht geprüft melden
         tour_erg = {"ok": False, "grund": f"nicht ausführbar: {fehler}"}
-    check_browser("TR die ganze Tour im Browser, stur getippt, gebremst geladen (390, 1440, ohne Bewegung, 320, quer)", tour_erg.get("ok") is True,
+    check_browser("TR die ganze Startseite im Browser, stur getippt, gebremst geladen (390, 1440, ohne Bewegung, 320, quer)", tour_erg.get("ok") is True,
           tour_erg.get("grund", ""))
     vercel = json.loads((HIER / "vercel.json").read_text(encoding="utf-8"))
     pfade = re.findall(r'(?:src|href)="(/[^"]*)"', index)

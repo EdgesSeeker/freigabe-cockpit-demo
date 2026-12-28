@@ -28,7 +28,7 @@ import weakref
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from handoff import erzeuge_payload_hash, erzeuge_state_witness, pruefe_ticket, signiere_ticket
+from handoff import erzeuge_payload_hash, erzeuge_sha256_hash, erzeuge_state_witness, pruefe_ticket, signiere_ticket
 from protokoll import DEMO_AUDIT_SECRET, Protokoll
 from rules import (
     OHNE_QUELLE,
@@ -86,6 +86,10 @@ PROPOSAL_FELDER = frozenset({"mandant_id", "tool_name", "args", "vorschlag_id", 
 ENTSCHEID_FELDER = frozenset({"decision", "notiz", "display_hash", "edited_args", "reichweite", "ticket_ttl_seconds"})
 # Freigaben, aus denen (noch) keine Abweichung folgt: läuft noch, nie ausgeführt oder angekommen. Alles andere ist eine.
 _OHNE_ABWEICHUNG = frozenset({"APPROVED", "EXPIRED", "EXECUTING", "EXECUTED", "LOGGED_ONLY", "RECONCILED_OK"})
+# Rückblick (27.12.): ein Pflichtgrund hilft erst, wenn ihn später jemand liest.
+RUECKBLICK_NACH_SEK = 7 * 86_400  # so lange nach dem Ja steht der eigene Grund neben dem, was heute im Ziel steht
+RUECKBLICK_PAUSE_SEK = 86_400  # höchstens einer am Tag. Kämen alle auf einmal, würde auch das nur weggeklickt.
+GRUND_URTEILE = {"grund_stimmte": 1, "grund_stimmte_nicht": 0}
 PROBELAUF_FAELLE = 20  # Lücke 3 (24.12.): so viele fehlerfreie Fälle mit verschiedenem Inhalt, bevor ein Mensch Stufe 1 einschalten darf
 STICHPROBE_BLOCK = 10  # 25.12.: aus so vielen allein gelaufenen Fällen geht genau einer an einen Menschen zum Nachsehen
 
@@ -311,7 +315,10 @@ class FreigabeGate:
                     decided_by TEXT NOT NULL,
                     decided_at INTEGER NOT NULL,
                     consumed_at INTEGER,
-                    vor_not_aus INTEGER NOT NULL DEFAULT 0
+                    aufgehoben_am INTEGER,
+                    vor_not_aus INTEGER,
+                    grund_gesehen_am INTEGER,
+                    grund_stimmte INTEGER
                 );
 
                 CREATE TABLE IF NOT EXISTS blocked_ids (
@@ -369,7 +376,7 @@ class FreigabeGate:
                     seit INTEGER NOT NULL,
                     von TEXT NOT NULL,
                     grund TEXT NOT NULL,
-                    bekannt_json TEXT,
+                    bekannt_json TEXT NOT NULL,
                     PRIMARY KEY (mandant_id, agent_id, tool_name)
                 );
 
@@ -428,22 +435,14 @@ class FreigabeGate:
                     """,
                     (s_key, s_mandant, json.dumps(s_state), int(time.time())),
                 )
-            # Alte Datenbanken ohne den Stempel (vor dem 26.12.): Gab es je einen Not-Aus, gilt im Zweifel kein offenes Ticket mehr
-            if "vor_not_aus" not in {r[1] for r in conn.execute("PRAGMA table_info(approvals)")}:
-                conn.execute("ALTER TABLE approvals ADD COLUMN vor_not_aus INTEGER NOT NULL DEFAULT 0")
-                conn.execute("UPDATE approvals SET vor_not_aus = 1 WHERE status = 'APPROVED' AND EXISTS (SELECT 1 FROM not_aus)")
-            # 25.12.: auto_nr zählt allein gelaufene Fälle je Bereich. Fälle von früher haben keine Nummer, der erste Block beginnt danach.
-            da = {r[1] for r in conn.execute("PRAGMA table_info(proposals)")}
-            for spalte in ("auto_nr", "stichprobe", "gesehen_am", "wartet_auf_stichprobe"):
-                if spalte not in da:
-                    conn.execute(f"ALTER TABLE proposals ADD COLUMN {spalte} INTEGER")
-            if "ohne_ziel" not in {r[1] for r in conn.execute("PRAGMA table_info(dispatches)")}:
-                conn.execute("ALTER TABLE dispatches ADD COLUMN ohne_ziel INTEGER")
-            # Ohne Liste der bekannten Abweichungen (vor dem 24.12.) gilt jede als neu, der Bereich geht im Zweifel zurück auf Stufe 2
-            if "bekannt_json" not in {r[1] for r in conn.execute("PRAGMA table_info(stufe1_regeln)")}:
-                conn.execute("ALTER TABLE stufe1_regeln ADD COLUMN bekannt_json TEXT")
-            if "aufgehoben_am" not in {r[1] for r in conn.execute("PRAGMA table_info(approvals)")}:  # ein zurückgenommenes Nein (Alltag 3)
-                conn.execute("ALTER TABLE approvals ADD COLUMN aufgehoben_am INTEGER")
+            # Datenbanken des öffentlichen Stands vom 21.12. kennen diese Spalten noch nicht. auto_nr bleibt bei alten Fällen leer, der erste Block beginnt danach.
+            for tabelle, spalte in (("proposals", "auto_nr"), ("proposals", "stichprobe"), ("proposals", "gesehen_am"), ("proposals", "wartet_auf_stichprobe"),
+                                    ("dispatches", "ohne_ziel"), ("approvals", "aufgehoben_am"), ("approvals", "vor_not_aus"),
+                                    ("approvals", "grund_gesehen_am"), ("approvals", "grund_stimmte")):
+                if spalte not in {r[1] for r in conn.execute(f"PRAGMA table_info({tabelle})")}:
+                    conn.execute(f"ALTER TABLE {tabelle} ADD COLUMN {spalte} INTEGER")
+                    if spalte == "vor_not_aus":  # Gab es je einen Not-Aus, gilt im Zweifel kein offenes Ticket mehr
+                        conn.execute("UPDATE approvals SET vor_not_aus = 1 WHERE status = 'APPROVED' AND EXISTS (SELECT 1 FROM not_aus)")
             # Ändert sich sperr_form, trägt eine alte Ablehnung noch die alte Form. Hier bekommt sie die neue dazu.
             for r in conn.execute("SELECT p.mandant_id, p.tool_name, p.args_json, p.vorschlag_id, a.notiz, a.decided_at FROM proposals p "
                                   "JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.status = 'REJECTED' AND a.aufgehoben_am IS NULL").fetchall():
@@ -1337,7 +1336,7 @@ class FreigabeGate:
         regel = conn.execute("SELECT * FROM stufe1_regeln WHERE mandant_id = ? AND agent_id = ? AND tool_name = ?",
                              (mandant_id, agent_id, tool_name)).fetchone()
         treffer, gesamt, abweichungen = self._stufe1_faelle(conn, mandant_id, agent_id, tool_name)
-        bekannt = set(json.loads(regel["bekannt_json"] or "[]")) if regel else set()
+        bekannt = set(json.loads(regel["bekannt_json"])) if regel else set()
         eingeschaltet = bool(regel and regel["aktiv"])
         aktiv = eingeschaltet and set(abweichungen) <= bekannt
         return {
@@ -1447,9 +1446,71 @@ class FreigabeGate:
         self._leere_outbox()
         return 200, {"status": "AUTO_APPROVED", "proposal_id": proposal_id, "stichprobe": "stimmt"}
 
-    def _pruefe_gezeigte_karte(self, prop: sqlite3.Row, gezeigt: Any, akteur: tuple[str, str], now: int) -> tuple[str, tuple[int, dict[str, Any]] | None]:
+    # Rückblick (27.12.): eine Woche nach einem Ja auf Stufe 3 liest ein Mensch den Grund von damals noch einmal.
+    def _faelliger_rueckblick(self, conn: sqlite3.Connection, now: int, proposal_id: str | None = None) -> dict[str, Any] | None:
+        """Der jüngste Grund, der alt genug und noch ungelesen ist, oder mit proposal_id genau dieser. None, wenn in den letzten 24 Stunden schon einer dran war.
+        Nur was wirklich am Ziel ankam. Sonst gäbe es nichts, womit sich der Grund vergleichen lässt."""
+        if conn.execute("SELECT 1 FROM approvals WHERE grund_gesehen_am > ?", (now - RUECKBLICK_PAUSE_SEK,)).fetchone():
+            return None
+        for r in conn.execute(
+            "SELECT p.*, a.notiz, a.final_args_json, a.decided_by, a.decided_at, d.zustand_vorher_json FROM approvals a "
+            "JOIN proposals p ON p.proposal_id = a.proposal_id JOIN dispatches d ON d.proposal_id = a.proposal_id "
+            "WHERE p.stufe >= 3 AND p.status IN ('EXECUTED', 'RECONCILED_OK') AND a.decided_at <= ? AND a.grund_gesehen_am IS NULL "
+            "ORDER BY a.decided_at DESC, a.rowid DESC", (now - RUECKBLICK_NACH_SEK,)).fetchall():
+            # Einträge von vor dem 26.12. heißen EXECUTED, auch wenn es gar kein Ziel gab.
+            if r["tool_name"] in WERKZEUGE_MIT_ZIEL and proposal_id in (None, r["proposal_id"]) and pruefe_mandanten_allowlist(r["mandant_id"], self.erlaubte_mandanten)["erlaubt"]:
+                return self._baue_rueckblick(conn, r)
+        return None
+
+    def _baue_rueckblick(self, conn: sqlite3.Connection, r: sqlite3.Row) -> dict[str, Any]:
+        """Der Grund im Wortlaut, was freigegeben wurde und was das Ziel heute sagt."""
+        args, tool = json.loads(r["final_args_json"]), r["tool_name"]
+        heute = self._lese_ziel_zustand_in_conn(conn, r["mandant_id"], str(args["campaign_id"]))
+        if tool == "google_ads.set_budget":
+            # Der Stand direkt vor dem Schreiben, nicht der aus dem Antrag: beim Freigeben kann jemand die Kampagne geändert haben.
+            neu, vorher = args["daily_budget_eur"], json.loads(r["zustand_vorher_json"])
+            freigegeben = f"Budget {neu} EUR" if vorher.get("campaign_status") == "NEW" else f"Budget {vorher['daily_budget_eur']} EUR auf {neu} EUR"
+            stand = f"{heute['daily_budget_eur']} EUR, {'unverändert' if heute['daily_budget_eur'] == neu else 'inzwischen geändert'}"
+        else:
+            freigegeben, stand = "Kampagne pausieren", "pausiert, unverändert" if heute["campaign_status"] == "PAUSED" else "läuft wieder"
+        felder = [("Kampagne", str(args["campaign_id"])), ("Freigegeben", freigegeben), ("Heute im Ziel", stand)]
+        karte = {"proposal_id": r["proposal_id"], "mandant_id": r["mandant_id"], "tool_name": tool, "grund": r["notiz"], "von": r["decided_by"],
+                 "felder": [{"label": label, "wert": wert} for label, wert in felder]}
+        return {**karte, "decided_at": int(r["decided_at"]), "rueckblick": True, "display_hash": erzeuge_sha256_hash(karte)}
+
+    def liste_rueckblick(self, *, jetzt_ts: float | None = None) -> list[dict[str, Any]]:
+        """Höchstens ein Eintrag."""
+        with self._connect() as conn:
+            r = self._faelliger_rueckblick(conn, int(time.time() if jetzt_ts is None else jetzt_ts))
+        return [r] if r else []
+
+    def _beantworte_rueckblick(self, conn: sqlite3.Connection, prop: sqlite3.Row, daten: dict[str, Any], art: str, akteur: tuple[str, str], now: int) -> tuple[int, dict[str, Any]]:
+        """„Hat dein Grund gestimmt?“ Ja oder Nein kommt ins Protokoll, sonst ändert sich nichts. Rolle und Not-Aus sind schon geprüft."""
+        proposal_id = prop["proposal_id"]
+        if set(daten) - {"decision", "display_hash"}:
+            grund = f"Bei '{art}' geht nur display_hash."
+            return self._abweisen("decision.rejected_bad_request", 400, *akteur, {"proposal_id": proposal_id, "grund": grund}, now,
+                                  {"error": "bad_request", "grund": grund})
+        karte = self._faelliger_rueckblick(conn, now, proposal_id)
+        if not karte:
+            grund = "Dieser Grund steht gerade nicht zum Nachlesen an."
+            return self._abweisen("decision.already_decided", 409, *akteur, {"proposal_id": proposal_id, "status": prop["status"], "grund": grund}, now,
+                                  {"error": "already_decided", "grund": grund})
+        abweisung = self._pruefe_gezeigte_karte(prop, daten.get("display_hash"), akteur, now, karte["display_hash"])[1]
+        if abweisung:
+            return abweisung
+        conn.execute("UPDATE approvals SET grund_gesehen_am = ?, grund_stimmte = ? WHERE proposal_id = ?", (now, GRUND_URTEILE[art], proposal_id))
+        self._vormerken(conn, event=f"rueckblick.{art}", status_code=200, akteur_rolle=akteur[0], akteur_id=akteur[1], jetzt_ts=now,
+                        details={"proposal_id": proposal_id, "mandant_id": prop["mandant_id"], "tool_name": prop["tool_name"], "notiz": karte["grund"],
+                                 "heute_im_ziel": karte["felder"][-1]["wert"]})
+        conn.commit()
+        self._leere_outbox()
+        return 200, {"status": prop["status"], "proposal_id": proposal_id, "rueckblick": art}
+
+    def _pruefe_gezeigte_karte(self, prop: sqlite3.Row, gezeigt: Any, akteur: tuple[str, str], now: int,
+                               display_hash: str | None = None) -> tuple[str, tuple[int, dict[str, Any]] | None]:
         """Vergleicht den display_hash des Klicks mit dem der Karte, zeitkonstant. Gibt den Hash und, wenn er nicht passt, die Abweisung zurück."""
-        display_hash = berechne_display_hash(prop["mandant_id"], prop["tool_name"], json.loads(prop["args_json"]), json.loads(prop["validate_only_json"]))
+        display_hash = display_hash or berechne_display_hash(prop["mandant_id"], prop["tool_name"], json.loads(prop["args_json"]), json.loads(prop["validate_only_json"]))
         if not isinstance(gezeigt, str) or not gezeigt:
             grund = "display_hash fehlt. Freigeben geht nur mit dem Hash der angezeigten Karte."
             return display_hash, self._abweisen("decision.display_hash_missing", 400, *akteur, {"proposal_id": prop["proposal_id"], "grund": grund}, now,
@@ -1616,7 +1677,7 @@ class FreigabeGate:
         jetzt_ts: float | None = None,
     ) -> tuple[int, dict[str, Any]]:
         """POST /v1/proposals/{id}/decide — Nur REVIEWER_TOKEN erlaubt; approve, edit oder reject.
-        Bei einer Stichprobe von Stufe 1 auch stimmt, das Gegenstück ist reject."""
+        Bei einer Stichprobe von Stufe 1 auch stimmt, das Gegenstück ist reject. Beim Rückblick grund_stimmte oder grund_stimmte_nicht."""
         akteur = self.identifiziere_akteur(token)
         now = int(time.time() if jetzt_ts is None else jetzt_ts)
         if not akteur:
@@ -1658,7 +1719,7 @@ class FreigabeGate:
                                   {"error": "bad_request", "grund": form_fehler})
 
         with self._connect() as conn:
-            if art in ("approve", "edit", "stimmt"):
+            if art in ("approve", "edit", "stimmt", *GRUND_URTEILE):
                 # Fremdprüfer 21.12.: Not-Aus in derselben Schreib-Transaktion wie die Freigabe prüfen
                 conn.execute("BEGIN IMMEDIATE")
                 stand = self._not_aus_in_conn(conn)
@@ -1679,6 +1740,8 @@ class FreigabeGate:
 
             if art == "stimmt":
                 return self._hake_stichprobe_ab(conn, prop, daten, akteur, now)
+            if art in GRUND_URTEILE:
+                return self._beantworte_rueckblick(conn, prop, daten, art, akteur, now)
 
             entscheidung = art
             # Fund F6 (17.12.): eine Ablehnung zählt auch nach Fristende und sperrt den Inhalt. Freigeben bleibt dann 410.
@@ -2166,7 +2229,7 @@ class FreigabeGate:
                 return self._abweisen(
                     "execute.ticket_vor_not_aus", 409, rolle, akteur_id,
                     {"mandant_id": mandant_id, "proposal_id": str(ticket.get("proposal_id"))}, now,
-                    {"error": "ticket_vor_not_aus", "grund": "Das Ticket stammt von vor dem letzten Not-Aus. Bitte neu freigeben."},
+                    {"error": "ticket_vor_not_aus", "grund": "Das Ticket stammt von vor dem letzten Not-Aus. Bitte neu vorschlagen, mit neuem idempotency_key."},
                 )
             aktueller_zustand = self._lese_ziel_zustand_in_conn(conn, mandant_id, campaign_id)
 

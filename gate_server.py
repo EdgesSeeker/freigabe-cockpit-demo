@@ -9,7 +9,7 @@ Endpunkte:
     GET  /health
     GET  /live                                  (lokale Live-Freigabe-Ansicht, ohne Token im HTML)
     GET  /v1/live/overview                      (nur REVIEWER_TOKEN: offene Vorschläge, Zielzustand, Audit)
-    POST /v1/live/decide                        (nur REVIEWER_TOKEN: Entscheidung + 1x Auto-Worker /v1/execute, oder „stimmt“ zu einer Stichprobe)
+    POST /v1/live/decide                        (nur REVIEWER_TOKEN: Entscheidung + 1x Auto-Worker /v1/execute, „stimmt“ zu einer Stichprobe oder die Antwort im Rückblick)
     POST /v1/live/retry                         (nur REVIEWER_TOKEN: hängende Freigabe erneut ausführen)
     POST /v1/live/discard                       (nur REVIEWER_TOKEN: hängende Freigabe verwerfen)
     GET  /fonts/<datei>.woff2                   (feste Liste lokaler Schriften für /live)
@@ -479,6 +479,8 @@ def _ereignis_zeile(pfad: str, status_code: int, payload: dict[str, Any]) -> Non
             text, farbe = "Abgelehnt  Vorschlag gesperrt", "2"
         elif (payload.get("entscheidung") or {}).get("stichprobe"):
             text, farbe = "Stichprobe nachgesehen  stimmt", "2"
+        elif urteil := (payload.get("entscheidung") or {}).get("rueckblick"):
+            text, farbe = f"Rückblick  der Grund stimmte{'' if urteil == 'grund_stimmte' else ' nicht'}", "2"
         else:
             grund = (payload.get("entscheidung") or {}).get("grund") or (payload.get("ausfuehrung") or {}).get("grund") or payload.get("grund", "")
             unklar = (payload.get("ausfuehrung") or {}).get("error") == "outcome_unknown" or payload.get("error") == "internal_error"
@@ -547,6 +549,8 @@ def _baue_live_html(nonce: str = "") -> str:
     .card details { margin-bottom: -12px; }
     .card details[open] { margin-bottom: 0; }
     .felder dt { color: var(--mute); }
+    .grund { margin: 14px 0 0; padding: 14px 16px; border-radius: 12px; background: #EFF0F4; font-size: 17px; line-height: 1.45; overflow-wrap: anywhere; }
+    .grund .muted { display: block; margin-top: 4px; font-size: 14px; }
     .felder dd { margin: 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9.5em; overflow-y: auto; }
     .felder dt:first-of-type + dd { font-weight: 600; }
     .pruefstand { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; font-size: 14px; color: var(--ink2); overflow-wrap: anywhere; }
@@ -672,6 +676,7 @@ def _baue_live_html(nonce: str = "") -> str:
   const bekannteBudgets = new Map();
   const bekannteEntscheidungen = new Set();
   let ersterLauf = true;
+  let ich = "";
   let notAus = false, notAusLaeuft = false;
   let notAusOffen = false;
   let ohneKlickZahl = 50, neinZahl = 50;
@@ -781,9 +786,40 @@ def _baue_live_html(nonce: str = "") -> str:
     return card;
   }
 
+  // Rückblick: der Grund von damals neben dem, was heute im Ziel steht. Kein Pflichtfeld, sonst wäre es wieder eins, das keiner liest.
+  function baueRueckblick(p) {
+    const card = document.createElement("div");
+    card.className = ersterLauf ? "card" : "card karte-neu";
+    card.dataset.proposalId = p.proposal_id;
+    card.dataset.rueckblick = p.display_hash;
+    const tage = Math.floor((Date.now() / 1000 - p.decided_at) / 86400), du = p.von === ich;
+    card.innerHTML = `
+      <div class="row between">
+        <div style="overflow-wrap:anywhere;min-width:0"><strong>${esc(p.mandant_id)}</strong>${marke(p.mandant_id)} <span class="mono">${esc(p.tool_name)}</span></div>
+        <span class="pill">Vor ${tage} Tagen freigegeben</span>
+      </div>
+      <div style="margin-top:12px;font-size:20px;font-weight:600">Hat ${du ? "dein" : "der"} Grund gestimmt?</div>
+      <div class="grund">„${esc(p.grund)}“<span class="muted">${du ? "Das hast du geschrieben." : `Geschrieben von ${esc(p.von)}.`}</span></div>
+      <dl class="felder">${(p.felder || []).map((f) => `<dt>${esc(f.label)}</dt><dd>${esc(f.wert)}</dd>`).join("")}</dl>
+      <div class="row">
+        <button type="button" class="btn-approve" data-act="grund_stimmte">Ja, stimmte</button>
+        <button type="button" class="btn-reject" data-act="grund_stimmte_nicht">Nein</button>
+      </div>`;
+    card.querySelectorAll("button[data-act]").forEach((btn) => btn.addEventListener("click", (e) => {
+      if (!geradeVerrutscht(card, e)) siehNach(p, btn.dataset.act, card);
+    }));
+    return card;
+  }
+
+  const GESEHEN_TEXT = {
+    stimmt: "Danke. Im Protokoll steht: Der Fall stimmt.",
+    grund_stimmte: "Danke. Im Protokoll steht: Der Grund stimmte.",
+    grund_stimmte_nicht: "Danke. Im Protokoll steht: Der Grund stimmte nicht. Am Ziel hat sich nichts geändert.",
+  };
+
   async function siehNach(p, decision, card) {
     if (beschaeftigt.has(p.proposal_id)) return;
-    const ta = card.querySelector("textarea"), notiz = ta.value.trim();
+    const ta = card.querySelector("textarea"), notiz = ta?.value.trim();
     if (decision === "reject" && notiz.length < 5) {
       ta.classList.remove("fehlt"); void ta.offsetWidth; ta.classList.add("fehlt");
       ta.focus();
@@ -797,8 +833,8 @@ def _baue_live_html(nonce: str = "") -> str:
       const { status, daten } = await api("/v1/live/decide", { method: "POST", body: JSON.stringify({ proposal_id: p.proposal_id, decision, notiz, display_hash: p.display_hash }) });
       if (status === 200) {
         notizen.delete(p.proposal_id);
-        ta.blur();
-        zeigeBanner(decision === "stimmt" ? "Danke. Im Protokoll steht: Der Fall stimmt." : falschGemeldet(p), "info");
+        ta?.blur();
+        zeigeBanner(GESEHEN_TEXT[decision] || falschGemeldet(p), "info");
       } else {
         zeigeBanner(status === 0 ? "Keine Antwort, der Ausgang ist offen. Klick noch einmal. War es schon gespeichert, sagt das Gate es." : `Nicht gespeichert: ${daten.entscheidung?.grund || daten.grund || "HTTP " + status}`, false);
         knoepfe.forEach((b) => { b.disabled = false; });
@@ -902,16 +938,16 @@ def _baue_live_html(nonce: str = "") -> str:
   }
 
   // Eine Stichprobe steht immer allein im Eingang: vor den Vorschlägen nur, wenn sie einen Schritt aufhält, sonst erst nach ihnen.
-  // Wer gerade in einer Karte schreibt, behält sie.
-  function renderEingang(proposals, stichproben) {
+  // Der Rückblick kommt zuletzt, wenn sonst nichts wartet. Wer gerade in einer Karte schreibt, behält sie.
+  function renderEingang(proposals, stichproben, rueckblick) {
     const feld = document.activeElement?.closest?.("#proposals-list textarea");
     const offen = feld?.closest("[data-proposal-id]").dataset.proposalId;
     const probe = stichproben.find((s) => s.proposal_id === offen)
       || (proposals.some((p) => p.proposal_id === offen) ? null : stichproben.find((s) => s.haelt_auf) || (proposals.length ? null : stichproben[0]));
-    const sichtbar = probe ? [probe] : proposals;
+    const sichtbar = probe ? [probe] : proposals.length ? proposals : rueckblick;
     renderOffene(sichtbar);
     $("open-count").textContent = String(sichtbar.length);  // die Zahl passt zu dem, was man sieht
-    const danach = proposals.length + stichproben.length - sichtbar.length;
+    const danach = proposals.length + stichproben.length + rueckblick.length - sichtbar.length;
     $("open-danach").textContent = danach ? `, danach noch ${danach === 1 ? "einer" : danach}` : "";
   }
 
@@ -924,14 +960,16 @@ def _baue_live_html(nonce: str = "") -> str:
       return;
     }
     list.querySelector(".leer")?.remove();
-    const neueIds = new Set(proposals.map((p) => p.proposal_id));
+    const neu = new Map(proposals.map((p) => [p.proposal_id, p.display_hash]));
     Array.from(list.children).forEach((el) => {
-      if (!el.dataset?.proposalId || !neueIds.has(el.dataset.proposalId)) el.remove();
+      const { proposalId: id, rueckblick } = el.dataset;
+      // Ändert sich beim Rückblick der Stand im Ziel, wird die Karte neu gezeichnet. Sonst wiese das Gate jeden Klick darauf ab.
+      if (!id || !neu.has(id) || (rueckblick && rueckblick !== neu.get(id))) el.remove();
     });
     const vorhanden = new Map(Array.from(list.children).map((el) => [el.dataset.proposalId, el]));
     proposals.forEach((p) => {
-      if (!vorhanden.has(p.proposal_id)) vorhanden.set(p.proposal_id, list.appendChild(p.stichprobe ? baueStichprobe(p) : baueKarte(p)));
-      if (!p.stichprobe) zeigeHinweise(vorhanden.get(p.proposal_id), p);  // auch bei Karten, die schon standen
+      if (!vorhanden.has(p.proposal_id)) vorhanden.set(p.proposal_id, list.appendChild(p.stichprobe ? baueStichprobe(p) : p.rueckblick ? baueRueckblick(p) : baueKarte(p)));
+      if (!p.stichprobe && !p.rueckblick) zeigeHinweise(vorhanden.get(p.proposal_id), p);  // auch bei Karten, die schon standen
     });
   }
 
@@ -1262,7 +1300,8 @@ def _baue_live_html(nonce: str = "") -> str:
     pill.className = "pill " + (!kette.gueltig ? "pill-err" : luecken ? "pill-warn" : "pill-ok");
     pill.title = kette.fehler || (luecken ? "Das Schreiben brach mitten in einer Zeile ab. Der nächste Eintrag nennt die Stelle." : "Prüfung der hash-verketteten Audit-Kette");
 
-    renderEingang(daten.proposals || [], daten.stichproben || []);
+    ich = daten.ich;  // vor den Karten: der Rückblick sagt „dein Grund“ nur zu dem, der ihn schrieb
+    renderEingang(daten.proposals || [], daten.stichproben || [], daten.rueckblick || []);
     renderZiele(daten.ziel_zustaende || []);
     renderLetzte(daten.letzte || []);
     renderHaengend(daten.haengend || []);
@@ -1273,7 +1312,7 @@ def _baue_live_html(nonce: str = "") -> str:
     renderSperren(daten.ziel_sperren || []);
     renderNeins(daten.inhalts_sperren || { gesamt: 0, faelle: [] });
     zeigeNotAus(daten.not_aus || {});
-    $("auth-titel").textContent = `Verbunden als ${daten.ich}`;
+    $("auth-titel").textContent = `Verbunden als ${ich}`;
     ersterLauf = false;
   }
 
@@ -1341,6 +1380,7 @@ def _baue_live_html(nonce: str = "") -> str:
     $("logout-btn").style.display = aktiv ? "inline-block" : "none";
     $("auth-titel").textContent = aktiv ? "Verbunden als Reviewer" : "Reviewer-Token";
     if (!aktiv) {
+      $("proposals-list").replaceChildren();  // Halb getippte Gründe und „Das hast du geschrieben“ gehören der Person, die gerade geht
       $("audit-pill").textContent = "Nicht verbunden";
       $("audit-pill").className = "pill pill-idle";
       if (timerId) { clearInterval(timerId); timerId = null; }
@@ -1564,6 +1604,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                         "ich": akteur[1],
                         "proposals": liste_offene_proposals(gate),
                         "stichproben": gate.liste_stichproben(),
+                        "rueckblick": gate.liste_rueckblick(),
                         "ziel_zustaende": liste_ziel_zustaende(gate),
                         "letzte": liste_letzte_entscheidungen(gate),
                         "haengend": liste_haengende_freigaben(gate),

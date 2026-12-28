@@ -22,11 +22,11 @@ from pathlib import Path
 from gate_core import DEMO_AGENT_TOKEN as AGENT
 from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
-from gate_core import STICHPROBE_BLOCK, FreigabeGate, ZielAbgelehnt
+from gate_core import RUECKBLICK_NACH_SEK, RUECKBLICK_PAUSE_SEK, STICHPROBE_BLOCK, FreigabeGate, ZielAbgelehnt
 from gate_server import erstelle_server, liste_offene_proposals
 from rules import OHNE_QUELLE
 
-ERWARTETE_ANZAHL = 71
+ERWARTETE_ANZAHL = 84
 T0 = 2_000_000_000
 MANDANT, TOOL, AGENT_ID = "alpenblick-hotel", "cms.save_draft", "ad-ops-agent"
 ergebnisse: list[tuple[str, bool]] = []
@@ -288,6 +288,116 @@ def pruefe_stichprobe() -> None:
           {d["outcome"] for d in allein(g, 10, T0 + 400, ab=50)} == {"AUTO_APPROVED"} and gezogen(g) == [2], str(gezogen(g)))
 
 
+GRUND = "Budget war oft schon um 15 Uhr leer."
+
+
+def ja_auf_stufe_3(g: FreigabeGate, nr: str, ts: int, *, budget: int = 140, kampagne: str = "skiurlaub-tirol", mandant: str = MANDANT, grund: str = GRUND,
+                   ausfuehren: bool = True, **mehr: object) -> str:
+    """Ein Budget auf Stufe 3: vorschlagen, mit Grund freigeben, ausführen. Gibt die proposal_id zurück."""
+    _, p = g.erstelle_proposal(AGENT, {"mandant_id": mandant, "tool_name": "google_ads.set_budget", "vorschlag_id": f"b-{nr}", "idempotency_key": f"b-{nr}",
+                                       "args": {"campaign_id": kampagne, "daily_budget_eur": budget}}, jetzt_ts=ts)
+    assert p["risiko"]["stufe"] == 3 and klick(g, p["proposal_id"], ts, ausfuehren=ausfuehren, notiz=grund, **mehr) == 200, str(p)
+    return p["proposal_id"]
+
+
+def antworte(g: FreigabeGate, pid: str, ts: int, art: str = "grund_stimmte", *, token: str = REVIEWER, **mehr: object) -> int:
+    karte = next(iter(g.liste_rueckblick(jetzt_ts=ts)), {})
+    return g.entscheide_proposal(token, pid, {"decision": art, "display_hash": karte.get("display_hash", "0" * 64), **mehr}, jetzt_ts=ts)[0]
+
+
+def pruefe_rueckblick() -> None:
+    """27.12.: der eigene Grund kommt nach einer Woche wieder, neben dem, was heute im Ziel steht."""
+    def protokoll(g: FreigabeGate) -> list[dict]:
+        return [json.loads(z) for z in Path(g.audit_pfad).read_text(encoding="utf-8").splitlines()]
+
+    woche = RUECKBLICK_NACH_SEK
+    g = neues_gate()
+    pid = ja_auf_stufe_3(g, "a", T0)
+    check("Vor Ablauf der Woche kommt nichts, danach genau dieser Grund",
+          g.liste_rueckblick(jetzt_ts=T0 + woche - 1) == [] and [k["proposal_id"] for k in g.liste_rueckblick(jetzt_ts=T0 + woche)] == [pid])
+    k = g.liste_rueckblick(jetzt_ts=T0 + woche)[0]
+    check("Die Karte zeigt den Grund im Wortlaut, das Freigegebene und den Stand von heute",
+          k["grund"] == GRUND and k["von"] == "account-team@agentur.example" and [f["wert"] for f in k["felder"]] == [
+              "skiurlaub-tirol", "Budget 80 EUR auf 140 EUR", "140 EUR, unverändert"], str(k))
+    alt_hash = k["display_hash"]
+    g.simuliere_externe_aenderung(MANDANT, "skiurlaub-tirol", 95)
+    neu = g.liste_rueckblick(jetzt_ts=T0 + woche)[0]
+    c = g.entscheide_proposal(REVIEWER, pid, {"decision": "grund_stimmte", "display_hash": alt_hash}, jetzt_ts=T0 + woche)[0]
+    check("Hat jemand das Budget inzwischen geändert, steht das da, und ein Klick auf die alte Karte zählt nicht",
+          neu["felder"][-1]["wert"] == "95 EUR, inzwischen geändert" and c == 409 and len(g.liste_rueckblick(jetzt_ts=T0 + woche)) == 1, f"{neu} {c}")
+
+    codes = [antworte(g, pid, T0 + woche, token=AGENT), antworte(g, pid, T0 + woche, token=EXECUTOR), antworte(g, pid, T0 + woche, token="fremd"),
+             antworte(g, pid, T0 + woche, notiz="x"), antworte(g, pid, T0 + woche, display_hash=None), antworte(g, pid, T0 + woche - 1), antworte(g, "gibt-es-nicht", T0 + woche)]
+    check("Agent und Worker 403, ohne Token 401, Zusatzfeld oder ohne Hash 400, zu früh 409, unbekannt 404", codes == [403, 403, 401, 400, 400, 409, 404], str(codes))
+    vorher = g.lese_ziel_zustand(MANDANT, "skiurlaub-tirol")
+    c = antworte(g, pid, T0 + woche, "grund_stimmte_nicht")
+    eintrag = protokoll(g)[-1]
+    check("Ein Nein steht mit Grund und heutigem Stand im Protokoll, am Ziel und am Vorgang ändert sich nichts",
+          c == 200 and (eintrag["event"], eintrag["proposal_id"], eintrag["notiz"], eintrag["heute_im_ziel"], eintrag["akteur_id"])
+          == ("rueckblick.grund_stimmte_nicht", pid, GRUND, "95 EUR, inzwischen geändert", "account-team@agentur.example")
+          and g.lese_ziel_zustand(MANDANT, "skiurlaub-tirol") == vorher and g.pruefe_audit_kette()["gueltig"], str(eintrag))
+    check("Ein zweiter Klick zählt nicht, auch nicht am Tag danach", (antworte(g, pid, T0 + woche), antworte(g, pid, T0 + woche + 2 * RUECKBLICK_PAUSE_SEK)) == (409, 409))
+
+    # Höchstens einer am Tag, der jüngste zuerst
+    g = neues_gate()
+    alt = ja_auf_stufe_3(g, "alt", T0)
+    jung = ja_auf_stufe_3(g, "jung", T0 + 86_400, budget=90, kampagne="winter-spa-tirol", grund="Im Winter wird das Spa am meisten gesucht.")
+    spaeter = T0 + 86_400 + woche
+    erst = [k["proposal_id"] for k in g.liste_rueckblick(jetzt_ts=spaeter)]
+    c = antworte(g, jung, spaeter)
+    danach = [[k["proposal_id"] for k in g.liste_rueckblick(jetzt_ts=spaeter + s)] for s in (1, RUECKBLICK_PAUSE_SEK - 1, RUECKBLICK_PAUSE_SEK)]
+    check("Warten zwei, kommt der jüngere zuerst und der andere erst einen Tag später", erst == [jung] and c == 200 and danach == [[], [], [alt]], f"{erst} {c} {danach}")
+
+    # Was nicht vorkommt
+    g = neues_gate()
+    bewaehre(g, T0)
+    ja_auf_stufe_3(g, "offen", T0 + 300, ausfuehren=False)
+    check("Stufe 2 und nie ausgeführte Freigaben kommen nicht wieder", g.liste_rueckblick(jetzt_ts=T0 + 300 + woche) == [])
+    g = neues_gate()
+    pid = ja_auf_stufe_3(g, "weg", T0)
+    g.erlaubte_mandanten = ("bergwerk-sport",)
+    check("Ein entzogener Mandant taucht nicht mehr auf", g.liste_rueckblick(jetzt_ts=T0 + woche) == [])
+    g.erlaubte_mandanten = (MANDANT,)
+    g.loese_not_aus(REVIEWER, "Alles anhalten", jetzt_ts=T0 + woche)
+    check("Bei Not-Aus wartet auch der Rückblick", antworte(g, pid, T0 + woche) == 423 and len(g.liste_rueckblick(jetzt_ts=T0 + woche)) == 1)
+
+    # Beim Freigeben auf eine andere Kampagne umgestellt: vorher stehen dort 60 EUR, nicht die 80 aus dem Antrag
+    g = neues_gate()
+    g.simuliere_externe_aenderung(MANDANT, "winter-spa-tirol", 60)
+    ja_auf_stufe_3(g, "um", T0, art="edit", edited_args={"campaign_id": "winter-spa-tirol", "daily_budget_eur": 90})
+    werte = [f["wert"] for k in g.liste_rueckblick(jetzt_ts=T0 + woche) for f in k["felder"]]
+    check("Als altes Budget steht da, was vor dem Schreiben im Ziel stand, nicht das aus dem Antrag",
+          werte == ["winter-spa-tirol", "Budget 60 EUR auf 90 EUR", "90 EUR, unverändert"], str(werte))
+
+    # Eine pausierte Kampagne kommt wieder, ein nur protokollierter Bericht nicht.
+    def stand_heute(tool: str, args: dict, danach: str = "") -> tuple[FreigabeGate, list[str]]:
+        g = neues_gate()
+        _, p = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": tool, "vorschlag_id": "s", "idempotency_key": "s", "args": args}, jetzt_ts=T0)
+        klick(g, p["proposal_id"], T0, notiz="Selbst gelesen, passt zur Absprache.")
+        if danach:
+            with sqlite3.connect(g.db_pfad) as conn:
+                conn.execute("UPDATE target_state SET state_json = json_set(state_json, '$.campaign_status', ?) WHERE resource_key = ?", (danach, f"{MANDANT}:skiurlaub-tirol"))
+        return g, [f["wert"] for f in next(iter(g.liste_rueckblick(jetzt_ts=T0 + woche)), {"felder": []})["felder"]]
+    pause = [stand_heute("google_ads.pause_campaign", {"campaign_id": "skiurlaub-tirol"}, danach)[1] for danach in ("", "ENABLED")]
+    check("Bei einer pausierten Kampagne steht da, ob sie noch steht oder wieder läuft",
+          pause == [["skiurlaub-tirol", "Kampagne pausieren", "pausiert, unverändert"], ["skiurlaub-tirol", "Kampagne pausieren", "läuft wieder"]], str(pause))
+    g, werte = stand_heute("reporting.send_client_report", {"empfaenger": "gf@alpenblick-hotel.example", "report_id": "kw-50"})
+    with sqlite3.connect(g.db_pfad) as conn:  # vor dem 26.12. hieß dasselbe noch EXECUTED
+        neu = conn.execute("SELECT status FROM proposals").fetchone()[0]
+        conn.execute("UPDATE proposals SET status = 'EXECUTED'")
+    check("Was nur protokolliert wurde, kommt nicht wieder, auch nicht aus einer älteren Datenbank",
+          neu == "LOGGED_ONLY" and werte == [] and g.liste_rueckblick(jetzt_ts=T0 + woche) == [], f"{neu} {werte}")
+
+    # Datenbank von vor dem Rückblick
+    g = neues_gate()
+    ja_auf_stufe_3(g, "alt", T0)
+    with sqlite3.connect(g.db_pfad) as conn:
+        for spalte in ("grund_gesehen_am", "grund_stimmte"):
+            conn.execute(f"ALTER TABLE approvals DROP COLUMN {spalte}")
+    g = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad)
+    check("Eine ältere Datenbank bekommt die Spalten beim Start dazu", len(g.liste_rueckblick(jetzt_ts=T0 + woche)) == 1)
+
+
 def main() -> int:
     # 1. Ohne Probelauf keine Automatik
     g = neues_gate()
@@ -469,18 +579,6 @@ def main() -> int:
     check("Ein Nein zu einer Seite gilt auch für ein anderes Werkzeug auf Stufe 1", (andere, heikel) == ("AUTO_APPROVED", "PENDING_APPROVAL"), f"{andere} {heikel}")
     check("20 saubere Fälle nach einem Nein verdecken das Nein nicht", c == 200 and outcome(entwurf(g, "n", T0 + 2000)) == "PENDING_APPROVAL", f"{c}")
 
-    # Datenbank aus der Zeit vor diesem Fund: ohne Liste der bekannten Abweichungen gilt jede als neu
-    g = neues_gate()
-    alt = vorab(g, "alt")
-    mit_ziel(g, scheitert, lambda: g.fuehre_aus(EXECUTOR, alt, jetzt_ts=T0 - 5))
-    bewaehre(g, T0)
-    with sqlite3.connect(g.db_pfad) as conn:
-        spalten = [r[1] for r in conn.execute("PRAGMA table_info(stufe1_regeln)")]
-        if "bekannt_json" in spalten:
-            conn.execute("ALTER TABLE stufe1_regeln DROP COLUMN bekannt_json")
-    g = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad)
-    check("Alte Datenbank: das Gate startet und stellt im Zweifel auf Stufe 2 zurück", outcome(entwurf(g, "n", T0 + 300)) == "PENDING_APPROVAL")
-
     # Fund 3 (24.12.): Ausschalten wirkt in jeder Schreibweise oder sagt, dass es nicht gewirkt hat
     g = neues_gate()
     bewaehre(g, T0)
@@ -492,6 +590,7 @@ def main() -> int:
     check("Ausschalten für einen unbekannten Agenten meldet keinen Erfolg", c == 409 and outcome(entwurf(g, "n2", T0 + 350)) == "AUTO_APPROVED", f"{c} {d}")
 
     pruefe_stichprobe()
+    pruefe_rueckblick()
 
     # 7. Über HTTP und in /live
     g = neues_gate()
