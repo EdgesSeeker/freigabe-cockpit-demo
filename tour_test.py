@@ -470,7 +470,7 @@ const HELFER = () => {
         bloecke: da('p').filter((e) => e.textContent.trim() && !e.closest('.menschen, .leise')).length, groessen: [...new Set([...s.querySelectorAll('*')].filter((e) => T.sicht(e) && !e.closest('.weg, button, .buehne, .leise') && [...e.childNodes].some((x) => x.nodeType === 3 && x.data.trim())).map((e) => getComputedStyle(e).fontSize))],
         fuss: T.fuss(), stand: T.el('weg-stand').getAttribute('aria-label'), balken: s.querySelectorAll('.weg i.da').length };
     });
-    const laeuft = () => p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+    const laeuft = () => p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime > 1 /* 0,01 ms bei reduzierter Bewegung */).length);
     const eins = async (n, wahl, x, haupt = HAUPT[n - 1]) => {
       const schlecht = []; const soll = (ok, w) => { if (!ok) schlecht.push(w); };
       soll(x.schritt === String(n) && x.stand === `Schritt ${n} von 5` && x.balken === n, 'Schritt ' + [x.schritt, x.stand, x.balken]); soll(x.h1.length === 1 && x.h1[0] === (n === 4 ? VIER.find((v) => v[2] === haupt)[1] : UEBER[wahl][n - 1]), 'Überschrift ' + x.h1);
@@ -680,6 +680,7 @@ KAPUTT = [
     ('Ein Klick auf den unsichtbaren Knopf überspringt Schritt 4', 'schritte', 'if (danach.hasAttribute("aria-disabled")) return;', '', 'inaktiven Knopf'),
     ('Ein Klick auf den unsichtbaren Knopf überspringt den Rest', 'stur', 'if (danach.hasAttribute("aria-disabled")) return;', '', 'jede Karte, jede Überschrift'),
     ('Die kleinen Karten warten auf einen Klick', 'schritte', 'await warte(1300);\n        await raus();\n        for', 'await warte(1300); await klick("Weiter");\n        await raus();\n        for', 'fahren die drei kleinen Karten'),
+    ("Ohne Bewegung baut sich der neue Schritt trotzdem auf", "geschichte", ".geht .dunkle { animation: none !important; } }", ".geht .dunkle { animation-duration: .6s !important; } }", "ohne Bewegung steht der neue Schritt sofort da"),
     ('Ohne Bewegung hängt das Tor ein Bild hinter der Karte', 'schritte', '.tuer, .fahrt { transition: none !important; }', '', 'fahren die drei kleinen Karten durch'),
     ('Eine kleine Karte fehlt', 'schritte', '"Defekter Link", "Tippfehler", "Alter Bildtext"', '"Defekter Link", "Tippfehler"', 'die drei kleinen Karten'),
     ('Die Bühne fährt ohne Klick weiter', 'schritte', 'await klick("Freigeben");', 'await Promise.race([klick("Freigeben"), warte(3000)]);', 'bleibt die Bühne bei Freigeben'),
