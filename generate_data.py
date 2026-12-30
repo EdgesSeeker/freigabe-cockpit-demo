@@ -9,6 +9,7 @@ Alle Mandanten, Pakete, Zahlen und Berichte sind vollständig erfunden.
 
 
 import daten
+from gate_core import PROBELAUF_FAELLE
 from rules import (
     berechne_agenten_score,
     berechne_cockpit_kpis,
@@ -18,6 +19,12 @@ from rules import (
     pruefe_karte_vorpruefungen,
     pruefe_messwert,
 )
+
+
+# Die Demo-Regel steht einen Fall vor dem Ende ihres Probelaufs.
+BISHER = PROBELAUF_FAELLE - 1
+VOLL = f"{PROBELAUF_FAELLE} von {PROBELAUF_FAELLE}"
+FAST = f"{BISHER} von {BISHER}"
 
 
 def baue_demo_daten() -> dict:
@@ -253,7 +260,7 @@ def baue_demo_daten() -> dict:
             "was_getan": "Sechs neu hochgeladene Zimmerfotos der Winter-Galerie im CMS-Entwurf geprüft und beschreibende Alt-Texte für Barrierefreiheit und Bildsuche vorgeschlagen.",
             "was_freizugeben": "Sechs Alt-Texte im Entwurfs-Ordner speichern. Keine Live-Schaltung ohne Redaktions-Check.",
             "empfehlung": "freigeben",
-            "empfehlung_text": "Freigeben. 19 von 19 ohne Abweichung, das ist Fall 20 im Probelauf. Danach kann die Regel auf Stufe 1.",
+            "empfehlung_text": f"Freigeben. {FAST} ohne Abweichung, das ist Fall {PROBELAUF_FAELLE} im Probelauf. Danach kann die Regel auf Stufe 1.",
             "risiko_faktoren": {
                 "kostet_geld": False,
                 "unumkehrbar": False,
@@ -264,10 +271,10 @@ def baue_demo_daten() -> dict:
                 "regel_id": "regel-bild-alt-texte-hotel",
                 "regel_name": "Bild-Alt-Texte im CMS-Entwurf ergänzen",
                 "schatten_urteil": "Hätte ohne Klick (Stufe 1) durchgewunken",
-                "uebereinstimmungen": 19,
-                "gesamt": 19,
-                "schwelle": 20,
-                "status_info": bewerte_observe_status(19, 19, schwelle=20),
+                "uebereinstimmungen": BISHER,
+                "gesamt": BISHER,
+                "schwelle": PROBELAUF_FAELLE,
+                "status_info": bewerte_observe_status(BISHER, BISHER, schwelle=PROBELAUF_FAELLE),
             },
             "diff": {
                 "datei": "cms/alpenblick-winter-galerie-alt.json",
@@ -304,13 +311,13 @@ def baue_demo_daten() -> dict:
                 {"label": "Regeltests des Gates (49/49)", "bestanden": True, "dauer_s": 0.1, "detail": "Die 49 Regeltests aus eval_check.py sind grün. Sie prüfen die Regeln des Gates, nicht diesen Vorschlag."},
                 {"label": "Alt-Länge & A11y", "bestanden": True, "dauer_s": 0.2, "detail": "Alle 6 Bildtexte unter 125 Zeichen und beschreibend"},
                 {"label": "Markenregeln", "bestanden": True, "dauer_s": 0.2, "detail": "Ton und Begriffe passen zu Alpenblick Hotel"},
-                {"label": "Probelauf", "bestanden": True, "dauer_s": 0.1, "detail": "19 von 19 ohne Abweichung, das ist Fall 20"},
+                {"label": "Probelauf", "bestanden": True, "dauer_s": 0.1, "detail": f"{FAST} ohne Abweichung, das ist Fall {PROBELAUF_FAELLE}"},
                 {"label": "Nur Entwurf", "bestanden": True, "dauer_s": 0.1, "detail": "Schreibt ausschließlich in den CMS-Entwurfs-Ordner"},
             ],
             "verlauf": {
                 "auftrag_zeit": "14.12., 09:10",
                 "auftrag_kurz": "6 neue Zimmerfotos ohne Alt-Text im CMS-Entwurf erkannt",
-                "auftrag_details": "Mediathek-Prüfung für die Winter-Galerie von Alpenblick Hotel. Regel „regel-bild-alt-texte-hotel“ läuft im Probelauf (19 von 19 ohne Abweichung).",
+                "auftrag_details": f"Mediathek-Prüfung für die Winter-Galerie von Alpenblick Hotel. Regel „regel-bild-alt-texte-hotel“ läuft im Probelauf ({FAST} ohne Abweichung).",
                 "analyse_zeit": "14.12., 09:11",
                 "analyse_kurz": "6 beschreibende Alt-Texte für Barrierefreiheit und Bildsuche entworfen",
                 "analyse_quelle": "CMS-Mediathek Alpenblick Hotel (Entwurfs-Ordner, 6 Bilder, erfunden)",
@@ -329,9 +336,9 @@ def baue_demo_daten() -> dict:
                 "schritte": [
                     "09:10 Sechs neue Zimmerfotos ohne Alt-Text im Entwurfs-Ordner erkannt.",
                     "09:11 Beschreibende Alt-Texte gegen Längen- und Markenregeln geprüft.",
-                    "09:12 Regel 'regel-bild-alt-texte-hotel' steht im Probelauf (19 von 19 ohne Abweichung vom Menschen). Ohne Klick hätte sie freigegeben, zur Sicherheit noch ein Klick bis Fall 20.",
+                    f"09:12 Regel 'regel-bild-alt-texte-hotel' steht im Probelauf ({FAST} ohne Abweichung vom Menschen). Ohne Klick hätte sie freigegeben, zur Sicherheit noch ein Klick bis Fall {PROBELAUF_FAELLE}.",
                 ],
-                "begruendung_lang": "Neue Regeln laufen zuerst 20 Fälle im Probelauf auf Stufe 2. Erst bei 20 von 20 ohne Abweichung schlägt das Cockpit vor, die Regel auf Stufe 1 (läuft allein, erscheint im Sammelbericht) zu stellen.",
+                "begruendung_lang": f"Neue Regeln laufen zuerst {PROBELAUF_FAELLE} Fälle im Probelauf auf Stufe 2. Erst bei {VOLL} ohne Abweichung schlägt das Cockpit vor, die Regel auf Stufe 1 (läuft allein, erscheint im Sammelbericht) zu stellen.",
             },
         },
         {
@@ -554,7 +561,7 @@ def baue_demo_daten() -> dict:
                 "modus": "stufe_1_auto",
                 "auftrag_zeit": "09.12., 14:26",
                 "auftrag_kurz": "6 neue Produktbilder ohne Alt-Text in Sport-Mediathek erkannt",
-                "auftrag_details": "Aktive Stufe-1-Regel für Bergwerk Sport (nach bestandenem Probelauf, 20 von 20).",
+                "auftrag_details": f"Aktive Stufe-1-Regel für Bergwerk Sport (nach bestandenem Probelauf, {VOLL}).",
                 "analyse_zeit": "09.12., 14:29",
                 "analyse_kurz": "6 beschreibende Alt-Texte gegen Marken- und A11y-Regeln erstellt",
                 "analyse_quelle": "WordPress Entwurfs-Mediathek Bergwerk Sport, 6 Bilder (erfunden)",

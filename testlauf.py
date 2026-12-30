@@ -1,7 +1,8 @@
 """Führt alle Testreihen je als eigenen Prozess aus und schreibt Ergebnis und Exit-Code nach data/testlauf-data.js.
 
 Aufruf: python testlauf.py
-        python testlauf.py --zahlen  (führt nichts aus, vergleicht nur, ob README, TECHNIK.md, CI und beide Aufzeichnungen dieselben Zahlen nennen)
+        python testlauf.py --zahlen  (führt nichts aus, vergleicht nur, ob README, TECHNIK.md, CI und beide Aufzeichnungen dieselben Zahlen nennen
+                                 und ob jeder Text die Zahl der Probelauf-Fälle aus gate_core.py nennt)
 Die Architektur-Ansicht zeigt nur, was in dieser Datei steht. Keine Zahl wird von Hand eingetragen.
 Exit 0 nur, wenn alle Reihen mit Exit 0 enden.
 """
@@ -19,6 +20,27 @@ import daten
 HIER = Path(__file__).resolve().parent
 REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_luecken.py", "test_pruefer.py", "test_not_aus.py", "test_fremdpruefer.py", "test_offene_punkte.py", "test_behauptungen.py", "test_live_knoepfe.py", "test_probelauf.py", "test_eingaenge.py", "test_fliesstext.py", "test_technikpruefer.py", "test_zufall.py")
 ERGEBNIS = re.compile(r"(\d+)/(\d+)")
+# So nennen die Texte die Zahl der Probelauf-Fälle. Andere Zahlen (20 Euro, 20 Millisekunden, 49 Fälle in eval_check.py) passen nicht.
+PROBELAUF_IM_TEXT = re.compile(
+    r"(\d+) (?:(?:solche|neuen|fehlerfreien?|sauberen?|verschiedenen|jüngsten|übereinstimmenden) )+(?:Fällen?|Klicks|Entscheidungen)"
+    r"|(\d+) Fällen?,? (?:die ein Mensch|ohne Abweichung|mit deiner Entscheidung)|sind (\d+) Fälle\b"
+    r"|(\d+) (?:Mal ohne Fehler|Läufe im Probelauf|Entwürfe, die sich nur im Seitennamen)"
+    r"|(\d+)(?: von |/)(\d+) (?:Übereinstimmungen|Treffern|im Probelauf|ohne Abweichung|ohne Fehler|bestätigt)"
+)
+TEXTSTELLEN = 34  # so viele findet die Suche. Weicht das ab, kam ein Satz dazu oder ist umformuliert: ansehen, dann hier ändern.
+
+
+def probelauf_im_text(noetig: int) -> tuple[int, list[str]]:
+    """Sucht jede Stelle, an der ein Text die Zahl nennt. Gibt ihre Anzahl zurück und jede Zeile, die etwas anderes sagt als der Kern."""
+    dateien = [*sorted(HIER.glob("*.md")), *sorted(HIER.glob("docs/*.md")), HIER / "index.html", HIER / ".github/workflows/ci.yml", HIER / "generate_data.py", HIER / "stufe1_historie.py"]
+    stellen, falsch = 0, []
+    for datei in dateien:
+        for nummer, zeile in enumerate(datei.read_text(encoding="utf-8").splitlines(), 1):
+            for treffer in PROBELAUF_IM_TEXT.finditer(zeile):
+                stellen += 1
+                if {int(z) for z in treffer.groups() if z} != {noetig}:
+                    falsch.append(f"{datei.relative_to(HIER)}:{nummer} sagt „{treffer.group(0)}“, der Kern verlangt {noetig}")
+    return stellen, falsch
 
 
 def ordnung_der_angriffe(text: str) -> list[str]:
@@ -34,6 +56,7 @@ def ordnung_der_angriffe(text: str) -> list[str]:
 def pruefe_zahlen() -> list[str]:
     """Fund 11 (24.12.): die Aufzeichnung war einen Tag alt und nannte 15 Reihen, das README 18. Gibt jede Abweichung zurück."""
     import mutationstest
+    from gate_core import PROBELAUF_FAELLE
 
     def lies(pfad: str) -> str:
         return (HIER / pfad).read_text(encoding="utf-8")
@@ -43,6 +66,7 @@ def pruefe_zahlen() -> list[str]:
     zeilen = {l["befehl"].split()[-1]: l["ergebnis_zeile"] for l in lauf["laeufe"]}
     eval_gesamt = next((l["gesamt"] for l in lauf["laeufe"] if l["befehl"].endswith("eval_check.py")), None)
     summe = sum(l["gesamt"] or 0 for l in lauf["laeufe"])  # die eine Zahl, die überall steht
+    stellen, falsch = probelauf_im_text(PROBELAUF_FAELLE)
     for name, ok in (
         (f"TECHNIK.md nennt {len(REIHEN)} Python-Testreihen", f"führt die {len(REIHEN)} Python-Testreihen aus" in technik),
         (f"TECHNIK.md nennt {summe} Prüfungen zusammen", f"zusammen {summe} Prüfungen" in technik),
@@ -56,10 +80,14 @@ def pruefe_zahlen() -> list[str]:
         ("jeder eingebaute Fehler findet seine Stelle im Code genau einmal", all(lies(m[2]).count(m[3]) == 1 for m in mutationstest.MUTATIONEN)),
         ("die Aufzeichnung der Mutationen hat keinen ungeklärten Überlebenden", not mutationstest.rote_faelle(mut["mutationen"])),
         ("beide Läufe nennen je Reihe dasselbe Ergebnis", {o["reihe"]: o["zeile"] for o in mut["original"]} == zeilen),
+        (f"jeder Text nennt für den Probelauf dieselbe Zahl wie der Kern: {PROBELAUF_FAELLE}", not falsch),
+        (f"die Suche danach findet {TEXTSTELLEN} Textstellen, gefunden sind {stellen}", stellen == TEXTSTELLEN),
     ):
         print(f"  {'ok    ' if ok else 'FEHLER'}  {name}")
         if not ok:
             fehler.append(name)
+    for zeile in falsch:
+        print(f"          {zeile}")
     return fehler
 
 

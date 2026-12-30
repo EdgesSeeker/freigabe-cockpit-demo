@@ -674,7 +674,7 @@ def pruefe_freigabe_entscheidung(
 def bewerte_observe_status(
     uebereinstimmungen: int,
     gesamt: int,
-    schwelle: int = 20,
+    schwelle: int,
 ) -> dict[str, Any]:
     """Prüft für eine Regel im Schattenmodus (Observe Mode), ob sie reif für Stufe 1 ist.
 

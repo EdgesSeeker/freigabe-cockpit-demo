@@ -1437,7 +1437,7 @@
         live: true,
         zeitpunkt: jetztString(),
         diff_kurz: `regeln.${regelId}: status observe -> aktiv (Stufe 1)`,
-        messwert_vorher: "Probelauf, 19 von 19",
+        messwert_vorher: `Probelauf, ${karte.observe.schwelle - 1} von ${karte.observe.schwelle - 1}`,
         messwert_nachher: "20/20 bestätigt, Stufe 1 aktiv",
         messwert_verbessert: null,
         wiedervorlage: "Laufende Outer-Loop-Wache",

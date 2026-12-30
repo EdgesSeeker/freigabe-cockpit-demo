@@ -90,6 +90,7 @@ _OHNE_ABWEICHUNG = frozenset({"APPROVED", "EXPIRED", "EXECUTING", "EXECUTED", "L
 RUECKBLICK_NACH_SEK = 7 * 86_400  # so lange nach dem Ja steht der eigene Grund neben dem, was heute im Ziel steht
 RUECKBLICK_PAUSE_SEK = 86_400  # höchstens einer am Tag. Kämen alle auf einmal, würde auch das nur weggeklickt.
 GRUND_URTEILE = {"grund_stimmte": 1, "grund_stimmte_nicht": 0}
+# Diese Zahl steht auch in README, docs und auf der Startseite. Nach dem Ändern zeigt „python testlauf.py --zahlen“ jede Zeile, die noch die alte nennt.
 PROBELAUF_FAELLE = 20  # Lücke 3 (24.12.): so viele fehlerfreie Fälle mit verschiedenem Inhalt, bevor ein Mensch Stufe 1 einschalten darf
 STICHPROBE_BLOCK = 10  # 25.12.: aus so vielen allein gelaufenen Fällen geht genau einer an einen Menschen zum Nachsehen
 
