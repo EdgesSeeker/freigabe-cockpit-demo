@@ -90,6 +90,9 @@ jobs:
       - name: Zufallsfolgen (200 Abläufe mit festem Startwert gegen das echte Gate)
         run: python test_zufall.py
 
+      - name: Varianten (jedes Versprechen an jedem Eingang mit erzeugten Schreibweisen)
+        run: python test_varianten.py
+
       - name: Messung des Fließtext-Prüfers (Aufzeichnung ohne Netz, rot bei übersehener falscher Aussage)
         run: python pruefsatz/messen.py
 

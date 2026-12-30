@@ -18,7 +18,7 @@ from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
 from rules import FLIESSTEXT_FELDER, WERKZEUG_ARG_SCHEMA, ziel_einer_aktion
 
-ERWARTETE_ANZAHL = 34
+ERWARTETE_ANZAHL = 36
 ergebnisse: list[tuple[str, bool, str]] = []
 
 
@@ -259,6 +259,22 @@ def gleiche_id() -> None:
     check("Ein Leerzeichen, ein leeres Zeichen oder ein fremder Buchstabe macht aus einer ID keine zweite", set(codes.values()) <= {400, 403}, str(codes))
 
 
+def nur_was_gemeint_ist() -> None:
+    """30.12., aus erzeugten Fehlern: Eine Sperre und ihr Zurücknehmen treffen genau das Gemeinte, nicht mehr."""
+    g = neues_gate()
+    _, p = vorschlag(g, "ja-1", 90)
+    _, ja = entscheide(g, p["proposal_id"], "approve")
+    c, d = g.hebe_inhalts_sperre_auf(REVIEWER, {"proposal_id": p["proposal_id"], "grund": "War ein Fehlklick"})
+    check("Zurücknehmen geht nur bei einem Nein: Eine Freigabe bleibt, was sie ist", (c, d.get("error"), fuehre_aus(g, ja)[0], budget(g)) == (409, "nicht_gesperrt", 200, 90), f"{c} {d}")
+    g = neues_gate()
+    andere = {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "vorschlag_id": "b", "args": {"campaign_id": "winter-spa-tirol", "daily_budget_eur": 90}}
+    _, fremd = entscheide(g, g.erstelle_proposal(AGENT, andere)[1]["proposal_id"], "approve")
+    _, eigen = entscheide(g, vorschlag(g, "a", 95)[1]["proposal_id"], "approve")
+    entscheide(g, vorschlag(g, "a2", 90)[1]["proposal_id"], "reject", "Kunde will das nicht", reichweite="ziel")
+    codes = (fuehre_aus(g, eigen)[0], fuehre_aus(g, fremd)[0])
+    check("Ein Nein für eine ganze Kampagne verwirft nur deren Freigaben, die der anderen Kampagne läuft", codes == (403, 200), str(codes))
+
+
 def alte_datenbank() -> None:
     """Sperren von vor dem 30.12. stehen in der alten Schreibweise in der Datenbank. Nach dem Neustart hält jede von ihnen weiter."""
     g = neues_gate()
@@ -364,6 +380,7 @@ def main() -> int:
     nein_zuruecknehmen()
     kennungen()
     gleiche_id()
+    nur_was_gemeint_ist()
     alte_datenbank()
 
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)

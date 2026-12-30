@@ -26,7 +26,7 @@ from gate_core import RUECKBLICK_NACH_SEK, RUECKBLICK_PAUSE_SEK, STICHPROBE_BLOC
 from gate_server import erstelle_server, liste_offene_proposals
 from rules import OHNE_QUELLE
 
-ERWARTETE_ANZAHL = 84
+ERWARTETE_ANZAHL = 85
 T0 = 2_000_000_000
 MANDANT, TOOL, AGENT_ID = "alpenblick-hotel", "cms.save_draft", "ad-ops-agent"
 ergebnisse: list[tuple[str, bool]] = []
@@ -399,6 +399,23 @@ def pruefe_rueckblick() -> None:
     check("Eine ältere Datenbank bekommt die Spalten beim Start dazu", len(g.liste_rueckblick(jetzt_ts=T0 + woche)) == 1)
 
 
+def pruefe_zaehlung() -> None:
+    """30.12., aus erzeugten Fehlern: Für jeden Stand, in dem eine unveränderte Freigabe enden kann, steht hier, ob er zählt und ob er eine Abweichung ist."""
+    soll = {"APPROVED": (0, 0, 0), "EXPIRED": (0, 0, 0), "EXECUTING": (0, 0, 0), "EXECUTED": (1, 1, 0), "LOGGED_ONLY": (1, 1, 0), "RECONCILED_OK": (1, 1, 0),
+            "FAILED_DEFINITE": (0, 1, 1), "OUTCOME_UNKNOWN": (0, 1, 1), "RECONCILED_NOT_EXECUTED": (0, 1, 1), "ESCALATED_MANUAL": (0, 1, 1)}
+    g = neues_gate()
+    pid = entwurf(g, "zaehlt", T0)[1]["proposal_id"]
+    klick(g, pid, T0 + 1)
+    ist = {}
+    for stand in soll:
+        with sqlite3.connect(g.db_pfad) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("UPDATE proposals SET status = ? WHERE proposal_id = ?", (stand, pid))
+            sauber, gezaehlt, abweichungen = g._stufe1_faelle(conn, MANDANT, AGENT_ID, TOOL)
+            ist[stand] = (sauber, gezaehlt, len(abweichungen))
+    check("Je Stand einer Freigabe steht fest, ob er im Probelauf zählt und ob er eine Abweichung ist", ist == soll, str({k: (v, soll[k]) for k, v in ist.items() if v != soll[k]}))
+
+
 def main() -> int:
     # 1. Ohne Probelauf keine Automatik
     g = neues_gate()
@@ -592,6 +609,7 @@ def main() -> int:
 
     pruefe_stichprobe()
     pruefe_rueckblick()
+    pruefe_zaehlung()
 
     # 7. Über HTTP und in /live
     g = neues_gate()

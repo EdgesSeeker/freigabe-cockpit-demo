@@ -24,8 +24,7 @@ from rules import zeige_unsichtbares
 # Fund H (21.12.): eigener Schlüssel für die Audit-Kette, getrennt vom Ticket-Schlüssel
 DEMO_AUDIT_SECRET = "demo-audit-kette-schluessel-21"
 # Abgewiesene Aufrufe mit gültigem Token, die ein Agent in Schleife schicken kann: wie .unauthorized höchstens einmal pro Minute
-_GEDROSSELT = frozenset({"execute.forbidden_role", "execute.reconcile_forbidden", "execute.reconcile_unauthorized",
-                         "execute.resolve_forbidden", "execute.resolve_unauthorized", "http.internal_error"})
+_GEDROSSELT = frozenset({"execute.forbidden_role", "execute.reconcile.forbidden_role", "execute.resolve.forbidden_role", "http.internal_error"})
 ABWEISUNGEN_PRO_MINUTE = 10
 LUECKE = "protokoll.luecke"  # Eintrag direkt nach einer Zeile, die beim Schreiben abbrach
 LOG_TEXT_MAX = 500  # längere Texte einer Abweisung kommen gekürzt ins Protokoll
@@ -130,7 +129,7 @@ class Protokoll:
             elif event.endswith(".unauthorized") or event in _GEDROSSELT:
                 jetzt = int(time.time() if jetzt_ts is None else jetzt_ts)
                 letzter, unterdrueckt = self._fehlversuche.get(event, (None, 0))
-                if letzter is not None and jetzt - letzter < 60:
+                if letzter is not None and 0 <= jetzt - letzter < 60:  # springt die Uhr zurück, zählt eine neue Minute
                     self._fehlversuche[event] = (letzter, unterdrueckt + 1)
                     return
                 if unterdrueckt:
@@ -140,7 +139,7 @@ class Protokoll:
                 jetzt = int(time.time() if jetzt_ts is None else jetzt_ts)
                 schluessel = (event, akteur_id)
                 start, anzahl, unterdrueckt = self._abweisungen.get(schluessel, (jetzt, 0, 0))
-                if jetzt - start >= 60:
+                if not 0 <= jetzt - start < 60:
                     if unterdrueckt:
                         details = {**details, "zusammengefasst_vorher": unterdrueckt}
                     start, anzahl, unterdrueckt = jetzt, 0, 0

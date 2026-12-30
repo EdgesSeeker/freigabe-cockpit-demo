@@ -19,7 +19,7 @@ from pathlib import Path
 import daten
 
 HIER = Path(__file__).resolve().parent
-REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_luecken.py", "test_pruefer.py", "test_not_aus.py", "test_fremdpruefer.py", "test_offene_punkte.py", "test_behauptungen.py", "test_live_knoepfe.py", "test_probelauf.py", "test_eingaenge.py", "test_fliesstext.py", "test_technikpruefer.py", "test_zufall.py")
+REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_luecken.py", "test_pruefer.py", "test_not_aus.py", "test_fremdpruefer.py", "test_offene_punkte.py", "test_behauptungen.py", "test_live_knoepfe.py", "test_probelauf.py", "test_eingaenge.py", "test_fliesstext.py", "test_technikpruefer.py", "test_zufall.py", "test_varianten.py")
 ERGEBNIS = re.compile(r"(\d+)/(\d+)")
 # Grenzen, die im Code einmal stehen und in Texten von Hand. Je Zeile: Name der Konstante, wie die Texte sie nennen, wie viele
 # Textstellen die Suche findet. § steht für die Zahl, als Ziffern oder Wort. Weicht die Anzahl ab, kam ein Satz dazu oder ist
@@ -143,6 +143,9 @@ def wege_ins_ziel() -> list[str]:
                 vorher = gate.lese_ziel_zustand("alpenblick-hotel", kampagne)
                 if not gate._trockenlauf(name, vorher, args)["validate_only_ok"]:
                     continue
+                if vorher["campaign_status"] == "NEW" and name != "google_ads.set_budget":  # nur ein Budget legt eine Kampagne an
+                    fehler.append(f"{name}: der Trockenlauf lässt eine Kampagne durch, die es nicht gibt (_trockenlauf)")
+                    continue
                 try:
                     neu = gate._schreibe_simuliertes_ziel(mandant_id="alpenblick-hotel", tool_name=name, args=args, campaign_id=kampagne,
                                                           zustand_vorher=vorher, proposal_id="weg", jetzt_ts=1)
@@ -150,7 +153,7 @@ def wege_ins_ziel() -> list[str]:
                     fehler.append(f"{name}: {err} (_schreibe_simuliertes_ziel)")
                     break
                 if vorher["campaign_status"] == "NEW" and neu["campaign_status"] != "PAUSED":
-                    fehler.append(f"{name}: legt eine unbekannte Kampagne an, die sofort läuft (_trockenlauf)")
+                    fehler.append(f"{name}: legt eine Kampagne an, die sofort läuft (_schreibe_simuliertes_ziel)")
                 if neu == vorher:
                     continue
                 geaendert = True

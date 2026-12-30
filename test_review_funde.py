@@ -21,7 +21,7 @@ HIER = Path(__file__).resolve().parent  # Senior-Review n6: unabhängig vom Arbe
 from gate_core import DEMO_AGENT_TOKEN, DEMO_EXECUTOR_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 from klick_test import laufe_node
 
-ERWARTETE_ANZAHL = 31
+ERWARTETE_ANZAHL = 32
 
 
 def _neu(tmp: Path) -> FreigabeGate:
@@ -546,8 +546,6 @@ def main() -> int:
             "Felder": ("rules.py", 'WERKZEUG_ARG_SCHEMA: dict[str, dict[str, tuple[type, bool]]] = {\n', f'    "{n}": {{"campaign_id": (str, True)}},\n'),
             "Karte": ("rules.py", 'KARTEN_FELDER: dict[str, tuple[tuple[str, str], ...]] = {\n', f'    "{n}": (("campaign_id", "Kampagne"),),\n'),
             "Zielsystem": ("rules.py", 'WERKZEUGE_MIT_ZIEL = (', f'"{n}", '),
-            "Trockenlauf": ("gate_core.py", '        if tool_name == "google_ads.set_budget":\n            return self._google_ads_validate_only(ziel_zustand, args)\n',
-                            f'        if tool_name == "{n}" and ziel_zustand.get("campaign_status") == "NEW":\n            return {{"validate_only_ok": False, "grund": "Gibt es nicht."}}\n'),
             "Schreiben": ("gate_core.py", '            elif tool_name == "google_ads.pause_campaign":\n                neuer_zustand["campaign_status"] = "PAUSED"\n',
                           f'            elif tool_name == "{n}":\n                neuer_zustand["campaign_status"] = "ENABLED"\n'),
             "Abgleich": ("gate_core.py", '        """Was der Lese-Abgleich im Ziel sieht: angekommen, unveraendert oder unklar."""\n',
@@ -556,8 +554,8 @@ def main() -> int:
             "Ausnahme": ("testlauf.py", 'OHNE_TEXT_ZUM_LESEN = {', f'"{n}", '),
         }
 
-        def mit_werkzeug(ohne: str | None) -> tuple[int, str]:
-            ordner = tmp / f"werkzeug-{ohne}"
+        def mit_werkzeug(ohne: str | None, kern: tuple[str, str] = ("", "")) -> tuple[int, str]:
+            ordner = tmp / f"werkzeug-{ohne}-{len(kern[0])}"
             ordner.mkdir()
             for datei in HIER.glob("*.py"):
                 text = datei.read_text(encoding="utf-8")
@@ -565,7 +563,7 @@ def main() -> int:
                     if wo == datei.name and schritt != ohne:
                         assert text.count(anker) == 1, (schritt, text.count(anker))
                         text = text.replace(anker, anker + neu)
-                (ordner / datei.name).write_text(text, encoding="utf-8")
+                (ordner / datei.name).write_text(text.replace(*kern) if datei.name == "gate_core.py" and kern[0] else text, encoding="utf-8")
             lauf = subprocess.run([sys.executable, "-c", "import sys, testlauf; f = testlauf.vergessene_eintraege(); print(*f, sep='\\n'); sys.exit(bool(f))"],
                                   capture_output=True, cwd=ordner, timeout=60)
             return lauf.returncode, (lauf.stdout + lauf.stderr).decode("utf-8", "replace").strip()[-300:]
@@ -573,6 +571,10 @@ def main() -> int:
         check("Neues Werkzeug nach der Anleitung in TECHNIK.md: mit allen Einträgen meldet der Zahlenabgleich nichts", code == 0, text)
         still = [schritt for schritt in schritte if (lauf_w := mit_werkzeug(schritt))[0] == 0 or n not in lauf_w[1] and "RuntimeError" not in lauf_w[1]]
         check("Fehlt beim neuen Werkzeug ein einziger Eintrag, wird er rot", not still, f"still blieb: {still}")
+        # So stand es bis zum 30.12. im Kern: abgewiesen wurde nur das Pausieren. „Einschalten“ hätte eine Kampagne angelegt, die es nicht gibt.
+        anker = 'if tool_name in WERKZEUGE_MIT_ZIEL and ziel_zustand.get("campaign_status") == "NEW":'
+        code, text = mit_werkzeug(None, (anker, anker.replace("in WERKZEUGE_MIT_ZIEL", '== "google_ads.pause_campaign"')))
+        check("Lässt der Trockenlauf bei einem neuen Werkzeug eine Kampagne durch, die es nicht gibt, wird er rot", code == 1 and n in text and "_trockenlauf" in text, text)
 
     bestanden = sum(ergebnisse)
     print(f"\nErgebnis (Review-Funde): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

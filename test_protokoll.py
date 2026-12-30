@@ -21,7 +21,7 @@ from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
 
-ERWARTETE_ANZAHL = 9
+ERWARTETE_ANZAHL = 13
 ergebnisse: list[tuple[str, bool, str]] = []
 
 
@@ -53,6 +53,24 @@ def post(port: int, pfad: str, daten: dict, token: str) -> tuple[int, dict]:
             return r.status, json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}")
+
+
+def drosselung() -> None:
+    """30.12.: Wer in Schleife abgewiesen wird, füllt das Protokoll nicht. Und eine Uhr, die zurückspringt, macht es nicht stumm."""
+    def zeilen(event: str, zeiten: list[int], code: int = 403, wer: str = "a", **details: object) -> list[dict]:
+        g = neues_gate()
+        for t in zeiten:
+            g._log_audit(event=event, status_code=code, akteur_rolle="agent", akteur_id=wer, details=dict(details), jetzt_ts=t)
+        return [{k: e.get(k) for k in ("ts", "zusammengefasst_vorher")} for e in g.lese_audit_log()]
+
+    einmal = ("proposal.unauthorized", "execute.forbidden_role", "execute.reconcile.forbidden_role", "execute.resolve.forbidden_role", "http.internal_error")
+    falsch = {e: z for e in einmal if (z := zeilen(e, [1000] * 30 + [1059, 1060])) != [{"ts": 1000, "zusammengefasst_vorher": None}, {"ts": 1060, "zusammengefasst_vorher": 30}]}
+    check("Ohne gültiges Token oder mit falscher Rolle: eine Zeile je Minute, der Rest wird gezählt", not falsch, str(falsch) if falsch else "")
+    z = zeilen("http.abgewiesen", [1000] * 30 + [1060])
+    check("Andere Abweisungen: zehn Zeilen je Minute, der Rest wird gezählt", len(z) == 11 and z[-1] == {"ts": 1060, "zusammengefasst_vorher": 20}, str(z[-1]))
+    check("Ein Zustandswechsel aus der Outbox wird nie gedrosselt", len(zeilen("approval.expired_unexecuted", [1000] * 30, code=410, outbox_id=1)) == 30)
+    zurueck = [len(zeilen(e, [5000] * 30 + [1000])) for e in ("proposal.unauthorized", "http.abgewiesen")]
+    check("Springt die Uhr zurück, schreibt das Protokoll weiter", zurueck == [2, 11], str(zurueck))
 
 
 def main() -> int:
@@ -181,6 +199,8 @@ def main() -> int:
     except (sqlite3.OperationalError, KeyError) as fehler:
         ok, ev = False, [f"ohne Outbox: {fehler}"]
     check("F4 schon geschrieben, aber noch in der Outbox: beim Start kein doppelter Eintrag", ok, f"{ev}")
+
+    drosselung()
 
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
     print(f"\nErgebnis (Protokoll): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

@@ -121,7 +121,7 @@ def teste_gate() -> None:
     ereignisse = [e.get("event") for e in g2.lese_audit_log()]
     check("N14 Auslösen, Aufheben und Abweisungen stehen im Audit-Log",
           {"not_aus.ausgeloest", "not_aus.aufgehoben", "execute.not_aus_aktiv", "decision.not_aus_aktiv",
-           "not_aus.forbidden"} <= set(ereignisse), str(sorted(set(ereignisse))))
+           "not_aus.forbidden_role"} <= set(ereignisse), str(sorted(set(ereignisse))))
     kette = g2.pruefe_audit_kette()
     check("N15 HMAC-Kette bleibt gültig", kette.get("gueltig") is True, str(kette))
 

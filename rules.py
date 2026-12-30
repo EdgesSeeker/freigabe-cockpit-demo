@@ -9,7 +9,7 @@ dieselbe Wahrheit, die auch Daten-Generator und HTTP-Gate nutzen.
 
 import re
 import unicodedata
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 PFLICHT_RISIKOFELDER = (
     "kostet_geld",
@@ -197,6 +197,7 @@ KARTEN_VORLAGE_VERSION = "karte-v4"  # v2 (24.12.): die Karte zeigt den Prüfsta
 # Lücke 1 (24.12.): was der Agent behauptet, liest das Gate selbst nach, soweit es eine Quelle hat. Heute ist das nur das
 # Zielsystem Google Ads (simuliert). Alles andere heißt auf der Karte „nicht geprüft“. Aus freiem Text kann fliesstext_pruefer.py Aussagen in diese Form ziehen.
 PRUEFBARE_QUELLE = "google_ads"
+QUELLEN = (PRUEFBARE_QUELLE, "cms")  # mehr Quellen gibt es nicht. In „cms“ kann das Gate nicht nachlesen, das steht dann auf der Karte.
 AUSSAGEN: dict[str, str] = {"gibt_es": "gibt es", "gibt_es_nicht": "gibt es nicht", "budget_ist": "hat ein Tagesbudget von"}
 MAX_BEHAUPTUNGEN = 5
 EINFACHER_NAME = re.compile(r"[a-z0-9äöüß._/-]+")  # für Aussagen. Im Ziel kann ein Name mit Umlaut stehen, den das Gate selbst nie anlegt.
@@ -225,7 +226,12 @@ def pruefe_behauptungen_form(roh: Any) -> tuple[list[dict[str, Any]], str | None
             if not EINFACHER_NAME.fullmatch(wert) or len(wert) > 100:
                 return [], f"Feld '{feld}' darf nur ein Name sein: Buchstaben, Ziffern und . _ - /, höchstens 100 Zeichen."
             eintrag[feld] = wert
+        if eintrag["quelle"] not in QUELLEN:  # „google-ads“ hieß bis zum 30.12. „eine andere Quelle“, und die falsche Aussage blieb ungeprüft
+            return [], f"Feld 'quelle' muss eine von {', '.join(QUELLEN)} sein."
         if aussage == "budget_ist":
+            # Fall W11 (24.12.): einmal nannte das Modell bei einem Tagesbudget die Quelle „cms“. Dort liest das Gate nicht nach, eine falsche Zahl
+            # wäre durchgegangen. Ein Tagesbudget gibt es nur bei Kampagnen, das entscheiden weder Modell noch Agent.
+            eintrag["quelle"] = PRUEFBARE_QUELLE
             if type(b["wert"]) is not int or not 0 <= b["wert"] <= BUDGET_MAX_EUR:
                 return [], f"Feld 'wert' muss eine ganze Zahl von 0 bis {BUDGET_MAX_EUR} sein."
             eintrag["wert"] = b["wert"]
@@ -488,6 +494,22 @@ def erzeuge_sperr_hash(mandant_id: str, tool_name: str, args: dict[str, Any]) ->
     return erzeuge_payload_hash(mandant_id, tool_name, {k: v for k, v in form.items() if v != ""})
 
 
+# Felder einer Anfrage, die kein Text sind. Jedes andere ist einer, auch ein neues.
+KEIN_TEXT = frozenset({"args", "edited_args", "risiko_faktoren", "behauptungen", "ticket", "proposal_ttl_seconds", "ticket_ttl_seconds"})
+
+
+def lies_anfrage(daten: dict[str, Any], erlaubt: Iterable[str]) -> tuple[dict[str, Any], str | None]:
+    """Eine Anfrage, an jedem Eingang gleich gelesen (30.12.): Ein unbekanntes Feld ist ein Fehler, null in einem Textfeld heißt nicht angegeben, und Text ist nur Text.
+    Vorher wurde aus null das Wort „None“ und aus einer Liste ein Satz mit Klammern, der als Begründung durchging. Gibt (Felder, None) oder ({}, Grund) zurück."""
+    if set(daten) - set(erlaubt):
+        return {}, f"Unbekannte Felder. Erlaubt sind {', '.join(sorted(erlaubt))}."
+    da = {k: v for k, v in daten.items() if v is not None or k in KEIN_TEXT}
+    for feld, wert in da.items():
+        if feld not in KEIN_TEXT and not isinstance(wert, str):
+            return {}, f"Feld '{feld}' muss ein Text sein."
+    return da, None
+
+
 def _normalisiere_texte(wert: Any) -> Any:
     """Schneidet Leerzeichen an Texten und Schlüsseln ab, damit 'Hallo' und 'Hallo ' denselben Inhalts-Hash haben.
     Texte kommen in NFC (Fund A): NFD und NFC sehen gleich aus und sollen auch gleich gespeichert werden."""
@@ -669,6 +691,32 @@ def pruefe_freigabe_entscheidung(
             "grund": "Stufe 3 verlangt eine kurze Begründung (mindestens 5 sichtbare Zeichen, mit Wörtern).",
         }
     return {"erlaubt": True, "grund": "Zulässig."}
+
+
+def stufe_heute(tool_name: str, gespeichert: int) -> int:
+    """Die Stufe einer Karte nach den Regeln von jetzt. Sie steigt mit, sie sinkt nie: Der Agent kann sie beim Vorschlagen erhöht haben."""
+    return max(gespeichert, bewerte_risiko(bestimme_server_risikofaktoren(tool_name))["stufe"])
+
+
+def pruefe_vorgang(mandant_id: str, tool_name: str, args: dict[str, Any], stufe: int = 0, notiz: str = "") -> tuple[dict[str, Any], str | None, str]:
+    """Schema, Ziel, Pflichtgrund und Pflichtinhalt in einer Funktion, immer nach den Regeln von jetzt (30.12.). Das Gate ruft sie beim Anlegen, beim
+    Freigeben und beim Ausführen auf. Vorher hielt ein gesenkter Höchstwert nur neue Vorschläge auf, die alte Karte mit 9.000 EUR ging noch durch.
+    Ohne stufe hat noch kein Mensch entschieden, dann fehlen Grund und Inhalt noch nicht. Gibt (args, None, "") oder ({}, Code, Grund) zurück."""
+    if stufe:
+        stufe = stufe_heute(tool_name, stufe)
+        if grund := pruefe_feldtext("notiz", notiz):
+            return {}, "note_required", grund
+        regel = pruefe_freigabe_entscheidung(stufe, "freigegeben", notiz)
+        if not regel["erlaubt"]:
+            return {}, "note_required", regel["grund"]
+    sauber, schema_fehler = pruefe_werkzeug_args(tool_name, args)
+    if schema_fehler or sauber is None:
+        return {}, "argumente", str(schema_fehler)
+    if grund := pruefe_ziel(mandant_id, tool_name, sauber):
+        return {}, "ziel_nicht_erlaubt", f"Ziel nicht erlaubt: {grund}"
+    if grund := pruefe_genaue_aenderung(tool_name, sauber, stufe):
+        return {}, "inhalt_fehlt", grund
+    return sauber, None, ""
 
 
 def bewerte_observe_status(

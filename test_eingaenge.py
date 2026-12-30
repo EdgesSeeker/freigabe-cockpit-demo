@@ -21,6 +21,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
+import gate_core
+import gate_server
 from gate_core import DEMO_AGENT_TOKEN as AGENT
 from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
@@ -172,7 +174,7 @@ GIFTE = {"Bidi": "ab\u202ecd", "Tags": "ab\U000e0041\U000e0042", "40 KB": "Lang"
 
 
 class Spion(dict):
-    """Merkt sich, welche Felder das Gate aus dem Body liest."""
+    """Merkt sich, welche Felder ein Weg aus dem rohen Body liest, an lies_anfrage vorbei."""
     felder: set[str]
 
     def get(self, k: Any, d: Any = None) -> Any:
@@ -188,11 +190,25 @@ class Spion(dict):
         return super().__contains__(k)
 
 
+_weg = threading.local()  # je Anfrage läuft ein Thread. Hier steht, welche Felder ihr Weg annimmt
+
+
+def _mit_notiz(echt: Callable[..., Any]) -> Callable[..., Any]:
+    def lies(daten: dict[str, Any], erlaubt: Any) -> Any:
+        getattr(_weg, "felder", set()).update(erlaubt)
+        return echt(daten, erlaubt)
+    return lies
+
+
+for modul in (gate_core, gate_server):
+    modul.lies_anfrage = _mit_notiz(modul.lies_anfrage)
+
+
 class Dienst:
     """Ein Gate mit echtem HTTP-Server."""
 
     def __init__(self, g: FreigabeGate) -> None:
-        self.g, self.gelesen = g, {}
+        self.g, self.gelesen, self.vorbei = g, {}, {}
         self.server = erstelle_server(g, port=0)
         echt = self.server.RequestHandlerClass._lese_json_body
 
@@ -200,7 +216,8 @@ class Dienst:
             daten, fehler = echt(h)
             if isinstance(daten, dict):
                 daten = Spion(daten)
-                daten.felder = self.gelesen.setdefault(h.path, set())
+                daten.felder = self.vorbei.setdefault(h.path, set())
+                _weg.felder = self.gelesen.setdefault(h.path, set())
             return daten, fehler
         self.server.RequestHandlerClass._lese_json_body = mit_spion
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -249,6 +266,7 @@ def klasse_b() -> None:
     check("Jede POST-Route in gate_server.py hat einen Fall in diesem Test", routen("_do_post") == {r for r, *_ in FAELLE},
           str(routen("_do_post") ^ {r for r, *_ in FAELLE}))
     gelesen: dict[str, set[str]] = {}
+    vorbei: dict[str, set[str]] = {}
     bekannt: dict[str, set[str]] = {}
     for route, name, token, aufbau in FAELLE:
         g = neues_gate()
@@ -269,10 +287,11 @@ def klasse_b() -> None:
         finally:
             d.zu()
         gelesen.setdefault(route, set()).update(d.gelesen.get(pfad, set()))
+        vorbei.setdefault(route, set()).update(d.vorbei.get(pfad, set()))
         bekannt.setdefault(route, set()).update(body)
         check(f"Gift in jedem Feld abgewiesen, nichts bleibt liegen: {route} {name}", not fehler, "; ".join(fehler))
     neu = {r: gelesen[r] ^ bekannt[r] for r in bekannt if gelesen[r] != bekannt[r]}
-    check("Jedes Feld, das eine Route liest, ist hier mit Gift geprüft", not neu, str(neu))
+    check("Jedes Feld, das eine Route annimmt, ist hier mit Gift geprüft, und keine liest eins an lies_anfrage vorbei", not neu and not any(vorbei.values()), f"{neu} {vorbei}")
 
     # R19 (24.12.): ohne die Textprüfung wiesen auch Allowlist und Schalter ab. Erst hier fällt auf, wenn sie fehlt:
     # 400 schon an der Form, und kein Stück der Kennung im Protokoll, auch nicht gekürzt oder als Code.

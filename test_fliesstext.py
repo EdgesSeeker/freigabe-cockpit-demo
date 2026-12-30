@@ -340,7 +340,7 @@ def main() -> int:
     check("Messung auf dem heutigen Stand: grün", c == 0, text[-400:])
     c, text = messung("rules.py", 'z.get("daily_budget_eur") == b["wert"]', "True")
     check("Mutationsprobe: vergleicht die Regel das Budget nicht mehr, wird die Messung rot", c == 1 and "als gelesen gezeigt" in text, text[-400:])
-    c, text = messung("fliesstext_pruefer.py", '{**b, "quelle": PRUEFBARE_QUELLE}', "b")
+    c, text = messung("rules.py", 'eintrag["quelle"] = PRUEFBARE_QUELLE', "pass")
     check("Mutationsprobe: ohne die feste Regel aus Fall W11 wird die Messung rot", c == 1 and "richtig war" in text, text[-400:])
     c, text = messung("pruefsatz/faelle.jsonl", "von 50 EUR", "von 51 EUR")
     check("Ein nachträglich geänderter Fall macht die Messung rot", c == 1 and "verändert" in text, text[-400:])

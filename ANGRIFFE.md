@@ -2,8 +2,8 @@
 
 | Wie sicher | Was das heißt | Nummern |
 |---|---|---|
-| Gesperrt | Fester Code sagt Nein, ein Test hält es. | 1, 2, 3, 4, 5, 6, 8, 10, 13, 15 |
-| Gesperrt, mit Rest | Der Weg ist zu. Was übrig bleibt, steht im Abschnitt. | 7, 11, 12, 16, 17, 18, 20, 21, 22, 23, 24, 25, 28, 29 |
+| Gesperrt | Fester Code sagt Nein, ein Test hält es. | 1, 2, 3, 4, 5, 6, 8, 10, 13, 15, 30, 32 |
+| Gesperrt, mit Rest | Der Weg ist zu. Was übrig bleibt, steht im Abschnitt. | 7, 11, 12, 16, 17, 18, 20, 21, 22, 23, 24, 25, 28, 29, 31 |
 | Hängt am Menschen | Das Gate zeigt es. Entscheiden muss, wer klickt. | 9, 19, 26 |
 | Löst nur der Betrieb | Der Code kann das nicht. | 14, 27 |
 
@@ -388,3 +388,35 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 **Das macht der Fix.** Der Filter prüft den Text zweimal: wie er kam und wie man ihn liest (`gelesener_text` in `rules.py`). Ein Treffer reicht.
 
 **Was offen bleibt.** Es ist ein Muster, kein Verständnis. Ausgeschriebene Zahlen („null fünf eins zwei“) und Namen erkennt es nicht.
+
+## 30. Alte Karte nach einer strengeren Regel (erzeugte Varianten, 30.12.)
+
+**So greift man an.** Der Agent schlägt 9.000 EUR am Tag vor. Der Betreiber senkt den Höchstwert danach auf 500 EUR. Die Karte von vorher liegt noch da.
+
+**Das passierte vorher.** Sie ließ sich freigeben und ausführen. Den Höchstwert prüfte das Gate nur beim Anlegen und beim Ändern. Genauso ging ein Bericht an eine Adresse, die inzwischen von der Liste gestrichen war.
+
+**Das fängt der Test.** `test_varianten.py` macht fünf Regeln strenger, während eine Karte und ein Ticket schon da sind: Empfänger, Höchstwert, Textlänge, Pflichtgrund und Pflichtinhalt. Beides muss danach scheitern.
+
+**Das macht der Fix.** Eine Funktion prüft alles zusammen, beim Anlegen, beim Freigeben und beim Ausführen (`pruefe_vorgang` in `rules.py`). Die Karte zeigt die Stufe, die heute gilt. Eine lockerere Regel senkt sie nicht.
+
+## 31. Die Quelle falsch schreiben (erzeugte Varianten, 30.12.)
+
+**So greift man an.** Der Agent behauptet, das Budget sei 120 EUR, und nennt als Quelle `google-ads` statt `google_ads`. In Wahrheit sind es 80.
+
+**Das passierte vorher.** Das Gate hielt `google-ads` für ein anderes System, in dem es nicht nachlesen kann. Die Karte kam an, mit „nicht geprüft“ statt mit 409.
+
+**Das fängt der Test.** `test_varianten.py` schreibt die Quelle in jeder Variante zu jeder Art von Aussage. Keine falsche darf ankommen.
+
+**Das macht der Fix.** Es gibt zwei Quellen, `google_ads` und `cms`. Alles andere ergibt 400. Ein Tagesbudget liest das Gate immer in `google_ads` nach, auch wenn dort `cms` steht.
+
+**Was offen bleibt.** Sagt der Agent über eine Webseite etwas Falsches, steht weiter „nicht geprüft“ auf der Karte (Punkt 19).
+
+## 32. Angaben, die still verschwinden (erzeugte Varianten, 30.12.)
+
+**So greift man an.** Vier Wege. Der Agent schickt seinen Vorschlag mit demselben Schlüssel noch einmal, diesmal mit der Angabe, dass er nicht umkehrbar ist. Jemand hebt den Not-Aus auf und schreibt `"gilt_nur_fuer": "bergwerk-sport"` dazu. Eine Begründung kommt als Liste oder als Zahl. Eine Anfrage ohne gültige ID wird abgewiesen.
+
+**Das passierte vorher.** Das gemeldete Risiko fiel weg, die alte Karte galt. Das unbekannte Feld übersah das Gate, der Not-Aus endete für alle. Aus der Liste wurde ein Text mit Klammern, und der ging als Begründung durch. In 24 Fällen stand die Abweisung nicht im Protokoll.
+
+**Das fängt der Test.** `test_varianten.py` schickt an jeden Weg ein unbekanntes Feld, in jedes Textfeld eine Liste, ein Objekt, eine Zahl und `true`, und schaut nach jeder Abweisung ins Protokoll. `test_eingaenge.py` wird rot, wenn ein Weg ein Feld an der gemeinsamen Prüfung vorbei liest.
+
+**Das macht der Fix.** Jede Anfrage geht durch dieselbe Funktion (`lies_anfrage` in `rules.py`). Unbekannte Felder und falsche Typen ergeben 400. Gleicher Schlüssel mit anderem Risiko oder anderen Aussagen ergibt 409. Den fehlenden Eintrag schreibt der Server an einer Stelle, gedrosselt wie alle anderen.

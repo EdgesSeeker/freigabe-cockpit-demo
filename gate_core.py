@@ -34,8 +34,10 @@ from rules import (
     OHNE_QUELLE,
     WERKZEUGE_MIT_ZIEL,
     abgeschrieben,
+    lies_anfrage,
+    pruefe_vorgang,
+    stufe_heute,
     _normalisiere_texte,
-    pruefe_werkzeug_args,
     baue_pruefstand,
     baue_text_pruefstand,
     pruefe_text_behauptungen,
@@ -48,7 +50,6 @@ from rules import (
     erzeuge_sperr_hash,
     gleiche_kennung,
     pruefe_feldtext,
-    pruefe_ziel,
     bestimme_server_risikofaktoren,
     bewerte_observe_status,
     bewerte_risiko,
@@ -57,8 +58,6 @@ from rules import (
     pruefe_ads_budget_cooldown,
     baue_karte,
     pruefe_begruendung,
-    pruefe_freigabe_entscheidung,
-    pruefe_genaue_aenderung,
     pruefe_mandanten_allowlist,
     pruefe_validate_only_ergebnis,
 )
@@ -68,6 +67,7 @@ DEMO_REVIEWER_TOKEN = "demo-reviewer-approver-token-99"
 # Lücke 3 (21.12.): eigene Rolle zum Ausführen. Wer freigibt, löst das Ticket nicht selbst ein.
 DEMO_EXECUTOR_TOKEN = "demo-executor-worker-token-77"
 DEMO_HMAC_SECRET = "demo-server-only-hmac-secret-key-2026"
+AGENT_NAME, REVIEWER_NAME, EXECUTOR_NAME = "ad-ops-agent", "account-team@agentur.example", "ausfuehr-worker"  # zu den drei Token oben
 DEFAULT_ERLAUBTE_MANDANTEN = ("alpenblick-hotel", "bergwerk-sport")
 MIN_TTL_SEKUNDEN = 60
 MAX_TTL_SEKUNDEN = 86_400
@@ -77,7 +77,7 @@ UNKNOWN_FRIST_SEK = 900
 # Technik-Prüfer (26.12.): so lange nach einem unklaren Aufruf schließt der Lese-Abgleich nicht auf „nicht ausgeführt“.
 # 2 Minuten, weil ein Aufruf ohne Antwort noch unterwegs sein kann: doppelt so lange, wie der Worker selbst wartet (60 Sekunden).
 ABGLEICH_MINDESTWARTE_SEK = 120
-_PROPOSAL_ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+PROPOSAL_ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")  # auch der Server prüft damit
 # Fund E (21.12.): vorschlag_id und idempotency_key nur druckbares ASCII, höchstens 200 Zeichen. Seit 30.12. ohne Leerzeichen,
 # sonst wären „budget 1“ und „budget  1“ zwei IDs, die auf der Seite gleich aussehen.
 _KENNUNG_ANFRAGE = re.compile(r"[\x21-\x7e]{1,200}")
@@ -85,6 +85,7 @@ _KENNUNG_ANFRAGE = re.compile(r"[\x21-\x7e]{1,200}")
 PROPOSAL_FELDER = frozenset({"mandant_id", "tool_name", "args", "vorschlag_id", "idempotency_key", "risiko_faktoren",
                              "proposal_ttl_seconds", "behauptungen", "begruendung"})
 ENTSCHEID_FELDER = frozenset({"decision", "notiz", "display_hash", "edited_args", "reichweite", "ticket_ttl_seconds"})
+AUSFUEHR_FELDER = frozenset({"mandant_id", "tool_name", "args", "ticket"})
 # Freigaben, aus denen (noch) keine Abweichung folgt: läuft noch, nie ausgeführt oder angekommen. Alles andere ist eine.
 _OHNE_ABWEICHUNG = frozenset({"APPROVED", "EXPIRED", "EXECUTING", "EXECUTED", "LOGGED_ONLY", "RECONCILED_OK"})
 # Rückblick (27.12.): ein Pflichtgrund hilft erst, wenn ihn später jemand liest.
@@ -104,7 +105,12 @@ def _id_sperrschluessel(mandant_id: str, vorschlag_id: str) -> str:
 
 def _bereich(daten: dict[str, Any]) -> tuple[str, str]:
     """Mandant und Werkzeug aus einer Anfrage, an jedem Eingang in derselben Schreibweise (Fund 3, 24.12.)."""
-    return str(daten.get("mandant_id", "")).strip().lower(), str(daten.get("tool_name", "")).strip().lower()
+    return daten.get("mandant_id", "").strip().lower(), daten.get("tool_name", "").strip().lower()
+
+
+def _uhr(jetzt_ts: float | None) -> int:
+    """Nach einem BEGIN IMMEDIATE noch einmal fragen (30.12.): Das Warten auf die Datenbank dauert bis zu zehn Sekunden, und solange läuft eine Frist weiter."""
+    return int(time.time() if jetzt_ts is None else jetzt_ts)
 
 
 def _agent_schluessel(agent_id: str, idempotency_key: str) -> str:
@@ -271,6 +277,7 @@ class FreigabeGate:
         # 24.12.: FliesstextPruefer.lies oder nichts. Ohne Modell steht „Fließtext nicht geprüft“ auf der Karte.
         self.lies_fliesstext = lies_fliesstext or (lambda _text, _agent: {"grund": "Es ist kein Modell eingeschaltet.", "behauptungen": []})
         self._outbox_lock = threading.Lock()
+        self._zaehler = threading.local()  # wie oft dieser Thread etwas ins Protokoll gab, auch wenn die Drosselung es nur gezählt hat
         self._nie_gesendet: set[str] = set()  # hier steht fest, dass kein Aufruf rausging, es ließ sich nur noch nicht speichern
         self._laeuft: set[str] = set()  # Schreibaufrufe, die dieser Prozess gerade macht. EXECUTING ohne Eintrag hier ist verwaist.
         self.zufall = secrets.randbelow  # zieht die Stichprobe, nicht vorhersagbar. Austauschbar für Tests.
@@ -486,7 +493,12 @@ class FreigabeGate:
         return status_code, antwort
 
     def _log_audit(self, **eintrag: Any) -> None:
+        if "outbox_id" not in eintrag["details"]:  # die Outbox kann den Eintrag eines anderen Threads nachtragen
+            self._zaehler.stand = self.eintraege_dieses_threads() + 1
         self.protokoll.schreibe(**eintrag)
+
+    def eintraege_dieses_threads(self) -> int:
+        return getattr(self._zaehler, "stand", 0)
 
     def pruefe_audit_kette(self) -> dict[str, Any]:
         return self.protokoll.pruefe()
@@ -495,7 +507,8 @@ class FreigabeGate:
         return self.protokoll.lese()
 
     def _pruefe_tokens(self) -> None:
-        """Ein Token gehört zu genau einer Rolle und einem Menschen. Sonst könnte ein Agent sich selbst freigeben. Der Start scheitert laut."""
+        """Ein Token gehört zu genau einer Rolle und einem Menschen, und ein Name zu genau einem Token (30.12.). Sonst könnte ein Agent sich selbst
+        freigeben, oder im Protokoll stünde bei zweien dieselbe Person. Der Start scheitert laut."""
         weitere = [*self.weitere_agent_tokens.items(), *self.weitere_reviewer_tokens.items()]
         alle = [self.agent_token, self.reviewer_token, self.executor_token, *(t for t, _ in weitere)]
         if not all(alle) or len(set(alle)) != len(alle):
@@ -503,6 +516,9 @@ class FreigabeGate:
         for _, name in weitere:
             if not name.strip() or pruefe_feldtext("name", name):
                 raise ValueError("Zu jedem weiteren Token gehört ein Name ohne unsichtbare Zeichen.")
+        namen = [gleiche_kennung(n) for n in (AGENT_NAME, REVIEWER_NAME, EXECUTOR_NAME, *(n for _, n in weitere))]
+        if len(set(namen)) != len(namen):
+            raise ValueError("Zwei Token haben denselben Namen. Im Protokoll wäre nicht zu sehen, wer es war.")
 
     def identifiziere_akteur(self, token: str | None) -> tuple[str, str] | None:
         """Ermittelt Rolle und ID serverseitig anhand getrennter Demo-Tokens (zeitkonstant)."""
@@ -511,11 +527,11 @@ class FreigabeGate:
         # Als Bytes vergleichen: compare_digest wirft bei Nicht-ASCII-Strings einen TypeError
         token_bytes = token.encode("utf-8")
         if hmac.compare_digest(token_bytes, self.agent_token.encode("utf-8")):
-            return ("agent", "ad-ops-agent")
+            return ("agent", AGENT_NAME)
         if hmac.compare_digest(token_bytes, self.reviewer_token.encode("utf-8")):
-            return ("reviewer", "account-team@agentur.example")
+            return ("reviewer", REVIEWER_NAME)
         if hmac.compare_digest(token_bytes, self.executor_token.encode("utf-8")):
-            return ("executor", "ausfuehr-worker")
+            return ("executor", EXECUTOR_NAME)
         for weiteres, agent_id in self.weitere_agent_tokens.items():
             if hmac.compare_digest(token_bytes, weiteres.encode("utf-8")):
                 return ("agent", agent_id)
@@ -606,8 +622,8 @@ class FreigabeGate:
     def _trockenlauf(self, tool_name: str, ziel_zustand: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
         if tool_name == "google_ads.set_budget":
             return self._google_ads_validate_only(ziel_zustand, args)
-        if tool_name == "google_ads.pause_campaign" and ziel_zustand.get("campaign_status") == "NEW":
-            return {"validate_only_ok": False, "grund": "Diese Kampagne gibt es im Zielsystem nicht. Pausieren geht nur, was es gibt."}
+        if tool_name in WERKZEUGE_MIT_ZIEL and ziel_zustand.get("campaign_status") == "NEW":  # gilt auch für jedes neue Werkzeug
+            return {"validate_only_ok": False, "grund": "Diese Kampagne gibt es im Zielsystem nicht. Neu anlegen geht nur mit einem Budget."}
         return {"validate_only_ok": True, "hinweis": "Trockenlauf bestanden."}
 
     def _google_ads_validate_only(self, ziel_zustand: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
@@ -635,6 +651,7 @@ class FreigabeGate:
 
     def _vormerken(self, conn: sqlite3.Connection, **eintrag: Any) -> None:
         """Merkt einen Protokoll-Eintrag in derselben Transaktion wie den Zustandswechsel vor (Fund F4)."""
+        self._zaehler.stand = self.eintraege_dieses_threads() + 1
         if eintrag.get("jetzt_ts") is None:
             eintrag["jetzt_ts"] = int(time.time())
         conn.execute("INSERT INTO audit_outbox (eintrag_json) VALUES (?)", (json.dumps(eintrag, ensure_ascii=False),))
@@ -730,17 +747,18 @@ class FreigabeGate:
     def hebe_ziel_sperre_auf(self, token: str | None, daten: dict[str, Any], *, jetzt_ts: float | None = None) -> tuple[int, dict[str, Any]]:
         """POST /v1/ziel-sperre: nur ein Reviewer, mit Grund. Der abgelehnte Inhalt selbst bleibt gesperrt."""
         akteur = self.identifiziere_akteur(token)
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        now = _uhr(jetzt_ts)
         if not akteur or akteur[0] != "reviewer":
             grund = "Eine Sperre hebt nur ein Reviewer auf."
             return self._abweisen("ziel_sperre.forbidden" if akteur else "ziel_sperre.unauthorized", 403 if akteur else 401,
                                   akteur[0] if akteur else "unbekannt", akteur[1] if akteur else "unbekannt", {"grund": grund}, now,
                                   {"error": "forbidden" if akteur else "unauthorized", "grund": grund})
+        daten, fehler = lies_anfrage(daten, ("mandant_id", "tool_name", "ziel", "grund"))
         mandant_id, tool_name = _bereich(daten)
-        bereich = {"mandant_id": mandant_id, "tool_name": tool_name, "ziel": str(daten.get("ziel", ""))}
-        grund = str(daten.get("grund", "")).strip()
+        bereich = {"mandant_id": mandant_id, "tool_name": tool_name, "ziel": daten.get("ziel", "")}
+        grund = daten.get("grund", "").strip()
         # ziel wird nur nachgeschlagen, wie die Tabelle es hält. Dort steht die Vergleichsform, und die besteht pruefe_feldtext nicht immer (İ)
-        fehler = pruefe_feldtext("mandant_id", mandant_id) or pruefe_feldtext("tool_name", tool_name) or pruefe_feldtext("notiz", grund) or pruefe_begruendung(grund)
+        fehler = fehler or pruefe_feldtext("mandant_id", mandant_id) or pruefe_feldtext("tool_name", tool_name) or pruefe_feldtext("notiz", grund) or pruefe_begruendung(grund)
         if fehler:  # die Werte selbst kommen nicht ins Protokoll
             return self._abweisen("ziel_sperre.bad_request", 400, *akteur, {"grund": fehler}, now, {"error": "bad_request", "grund": fehler})
         with self._connect() as conn:
@@ -769,18 +787,20 @@ class FreigabeGate:
         """POST /v1/inhalts-sperre: ein Reviewer nimmt ein Nein zurück, mit Grund. Der Agent darf danach neu vorschlagen, das gibt eine neue Karte.
         Der alte Vorschlag bleibt abgelehnt, und Stufe 1 gilt für dieses Ziel weiter nicht."""
         akteur = self.identifiziere_akteur(token)
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        now = _uhr(jetzt_ts)
         if not akteur or akteur[0] != "reviewer":
             grund = "Ein Nein nimmt nur ein Reviewer zurück."
             return self._abweisen("inhalts_sperre.forbidden" if akteur else "inhalts_sperre.unauthorized", 403 if akteur else 401,
                                   akteur[0] if akteur else "unbekannt", akteur[1] if akteur else "unbekannt", {"grund": grund}, now,
                                   {"error": "forbidden" if akteur else "unauthorized", "grund": grund})
-        proposal_id, grund = str(daten.get("proposal_id", "")).strip(), str(daten.get("grund", "")).strip()
-        fehler = pruefe_feldtext("proposal_id", proposal_id) or pruefe_feldtext("notiz", grund) or pruefe_begruendung(grund)
+        daten, fehler = lies_anfrage(daten, ("proposal_id", "grund"))
+        proposal_id, grund = daten.get("proposal_id", "").strip(), daten.get("grund", "").strip()
+        fehler = fehler or pruefe_feldtext("proposal_id", proposal_id) or pruefe_feldtext("notiz", grund) or pruefe_begruendung(grund)
         if fehler:  # die Werte selbst kommen nicht ins Protokoll
             return self._abweisen("inhalts_sperre.bad_request", 400, *akteur, {"grund": fehler}, now, {"error": "bad_request", "grund": fehler})
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            now = _uhr(jetzt_ts)
             nein = conn.execute("SELECT p.* FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id "
                                 "WHERE p.proposal_id = ? AND p.status = 'REJECTED' AND a.aufgehoben_am IS NULL", (proposal_id,)).fetchone()
             if nein:
@@ -861,7 +881,7 @@ class FreigabeGate:
             )
 
         rolle, akteur_id = akteur
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        now = _uhr(jetzt_ts)
         if rolle != "agent":
             return self._abweisen(
                 "proposal.forbidden_role",
@@ -873,9 +893,12 @@ class FreigabeGate:
                 {"error": "forbidden", "grund": "Nur Agenten dürfen Vorschläge einreichen."},
             )
 
+        daten, form_fehler = lies_anfrage(daten, PROPOSAL_FELDER)
+        if form_fehler:
+            return self._abweisen("proposal.rejected_bad_request", 400, rolle, akteur_id, {"grund": form_fehler}, now, {"error": "bad_request", "grund": form_fehler})
         mandant_id, tool_name = _bereich(daten)
-        vorschlag_id = str(daten.get("vorschlag_id", "")).strip()
-        eigener_schluessel = str(daten.get("idempotency_key", "")).strip()
+        vorschlag_id = daten.get("vorschlag_id", "").strip()
+        eigener_schluessel = daten.get("idempotency_key", "").strip()
         idempotency_key = eigener_schluessel or f"idem-{uuid.uuid4().hex[:10]}"
         for name, wert in (("vorschlag_id", vorschlag_id), ("idempotency_key", idempotency_key)):
             if wert and not _KENNUNG_ANFRAGE.fullmatch(wert):
@@ -916,9 +939,9 @@ class FreigabeGate:
                 {"error": "bad_request", "grund": grund},
             )
 
-        args, schema_fehler = pruefe_werkzeug_args(tool_name, raw_args)
-        if schema_fehler or args is None:
-            grund = f"Ungültige Argumente: {schema_fehler}"
+        args, code, grund = pruefe_vorgang(mandant_id, tool_name, raw_args)
+        if code == "argumente":
+            grund = f"Ungültige Argumente: {grund}"
             return self._abweisen(
                 "proposal.rejected_bad_request",
                 400,
@@ -929,14 +952,11 @@ class FreigabeGate:
                 {"error": "bad_request", "grund": grund},
             )
 
+        gemeldet = sorted(k for k, v in (risiko_faktoren if isinstance(risiko_faktoren, dict) else {}).items() if v is True)  # false meldet nichts
         args = dict(sorted(args.items()))  # Feste Reihenfolge: gespeichert und verglichen wird der Text
         behauptungen, form_fehler = pruefe_behauptungen_form(daten.get("behauptungen"))
-        form_fehler = form_fehler or pruefe_risikofaktoren_form(risiko_faktoren)
-        begruendung = _normalisiere_texte(daten.get("begruendung") if daten.get("begruendung") is not None else "")
-        if not form_fehler:
-            form_fehler = "Feld 'begruendung' muss ein Text sein." if not isinstance(begruendung, str) else pruefe_feldtext("begruendung", begruendung)
-        if set(daten) - PROPOSAL_FELDER:
-            form_fehler = f"Unbekannte Felder. Erlaubt sind {', '.join(sorted(PROPOSAL_FELDER))}."
+        begruendung = _normalisiere_texte(daten.get("begruendung", ""))
+        form_fehler = form_fehler or pruefe_risikofaktoren_form(risiko_faktoren) or pruefe_feldtext("begruendung", begruendung)
         if form_fehler:
             return self._abweisen(
                 "proposal.rejected_bad_request", 400, rolle, akteur_id,
@@ -944,9 +964,7 @@ class FreigabeGate:
                 {"error": "bad_request", "grund": form_fehler},
             )
 
-        ziel_fehler = pruefe_ziel(mandant_id, tool_name, args)
-        if ziel_fehler:
-            grund = f"Ziel nicht erlaubt: {ziel_fehler}"
+        if code:
             return self._abweisen(
                 "proposal.denied_target",
                 400,
@@ -954,7 +972,7 @@ class FreigabeGate:
                 akteur_id,
                 {"vorschlag_id": vorschlag_id, "mandant_id": mandant_id, "grund": grund},
                 now,
-                {"error": "bad_request", "code": "ziel_nicht_erlaubt", "grund": grund},
+                {"error": "bad_request", "code": code, "grund": grund},
             )
 
         try:
@@ -1000,9 +1018,11 @@ class FreigabeGate:
                 )
                 alte_begruendung = next((z["text"] for z in json.loads(vorhanden["validate_only_json"]).get("pruefstand") or []
                                          if z["status"] == "zitat"), "")
-                gleicher_text = alte_begruendung == begruendung
-                if not hmac.compare_digest(vorhanden_hash, inhalt_hash) or not gleicher_text:
-                    grund_konflikt = "idempotency_key wurde bereits für einen inhaltlich anderen Vorschlag oder eine andere Begründung verwendet."
+                alt = json.loads(vorhanden["validate_only_json"])
+                # Risiko und Aussagen zählen mit (30.12.), sonst fiele eine nachgereichte Warnung still weg. Alte Datenbanken kennen das Risiko des Agenten nicht.
+                gleich = alte_begruendung == begruendung and (alt.get("behauptungen") or []) == behauptungen and alt.get("risiko_agent", gemeldet) == gemeldet
+                if not hmac.compare_digest(vorhanden_hash, inhalt_hash) or not gleich:
+                    grund_konflikt = "idempotency_key wurde bereits für einen anderen Vorschlag verwendet: anderer Inhalt, andere Begründung, andere Aussagen oder anderes Risiko."
                     return self._abweisen(
                         "proposal.idempotency_conflict",
                         409,
@@ -1140,6 +1160,7 @@ class FreigabeGate:
             kampagnen = self._kampagnen_in_conn(conn, mandant_id)
         dry_run["pruefstand"] = baue_pruefstand(tool_name, args, behauptungen, kampagnen)
         dry_run["behauptungen"] = behauptungen
+        dry_run["risiko_agent"] = gemeldet
         if korrektur:
             dry_run["korrektur"] = True  # daran erkennt _wert_vor_letzter_aenderung sie wieder: je Änderung nur eine
             dry_run["pruefstand"].insert(0, {"status": "korrektur", "text": f"Zurück auf {args['daily_budget_eur']} EUR, den Wert vor der letzten Änderung. Dafür gilt die Pause von 12 Stunden nicht."})
@@ -1450,7 +1471,7 @@ class FreigabeGate:
 
     def _hake_stichprobe_ab(self, conn: sqlite3.Connection, prop: sqlite3.Row, daten: dict[str, Any], akteur: tuple[str, str], now: int) -> tuple[int, dict[str, Any]]:
         """„Stimmt“: ein Reviewer hat nachgesehen. Rolle und Not-Aus sind schon geprüft, „War falsch“ ist das vorhandene Nein."""
-        proposal_id, notiz = prop["proposal_id"], str(daten.get("notiz") or "").strip()
+        proposal_id, notiz = prop["proposal_id"], daten.get("notiz", "").strip()
         mandant_check = pruefe_mandanten_allowlist(prop["mandant_id"], self.erlaubte_mandanten)
         if not mandant_check["erlaubt"]:
             return self._abweisen("decision.denied_tenant", 403, *akteur, {"proposal_id": proposal_id, "mandant_id": prop["mandant_id"], "grund": mandant_check["grund"]},
@@ -1503,7 +1524,7 @@ class FreigabeGate:
     def liste_rueckblick(self, *, jetzt_ts: float | None = None) -> list[dict[str, Any]]:
         """Höchstens ein Eintrag."""
         with self._connect() as conn:
-            r = self._faelliger_rueckblick(conn, int(time.time() if jetzt_ts is None else jetzt_ts))
+            r = self._faelliger_rueckblick(conn, _uhr(jetzt_ts))
         return [r] if r else []
 
     def _beantworte_rueckblick(self, conn: sqlite3.Connection, prop: sqlite3.Row, daten: dict[str, Any], art: str, akteur: tuple[str, str], now: int) -> tuple[int, dict[str, Any]]:
@@ -1567,7 +1588,7 @@ class FreigabeGate:
 
         Einschalten geht nur nach bestandenem Probelauf und nur für Werkzeuge, die von der Sache her Stufe 1 sind."""
         akteur = self.identifiziere_akteur(token)
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        now = _uhr(jetzt_ts)
         if not akteur or akteur[0] != "reviewer":
             return self._abweisen(
                 "stufe1.forbidden" if akteur else "stufe1.unauthorized", 403 if akteur else 401,
@@ -1576,12 +1597,13 @@ class FreigabeGate:
                 {"error": "forbidden" if akteur else "unauthorized", "grund": "Stufe 1 nur mit Reviewer-Token."},
             )
         rolle, akteur_id = akteur
-        aktion = str(daten.get("aktion", "")).strip().lower()
+        daten, form_fehler = lies_anfrage(daten, ("aktion", "mandant_id", "agent_id", "tool_name", "grund"))
+        aktion = daten.get("aktion", "").strip().lower()
         mandant_id, tool_name = _bereich(daten)
-        agent_id = str(daten.get("agent_id", "")).strip()
-        grund = str(daten.get("grund", "")).strip()
+        agent_id = daten.get("agent_id", "").strip()
+        grund = daten.get("grund", "").strip()
         bereich = {"mandant_id": mandant_id, "agent_id": agent_id, "tool_name": tool_name}
-        kennung_fehler = next(filter(None, (pruefe_feldtext(f, w) for f, w in bereich.items())), None)
+        kennung_fehler = form_fehler or next(filter(None, (pruefe_feldtext(f, w) for f, w in bereich.items())), None)
         if kennung_fehler:  # Fund 9 (24.12.): der Wert selbst kommt nicht ins Protokoll
             return self._abweisen("stufe1.bad_request", 400, rolle, akteur_id, {"grund": kennung_fehler}, now,
                                   {"error": "bad_request", "grund": kennung_fehler})
@@ -1597,6 +1619,7 @@ class FreigabeGate:
                                   {"error": mandant_check["code"], "grund": mandant_check["grund"]})
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            now = _uhr(jetzt_ts)
             stand = self._stufe1_stand(conn, mandant_id, agent_id, tool_name)
             not_aus = self._not_aus_in_conn(conn)
             intern = bewerte_risiko(bestimme_server_risikofaktoren(tool_name))["stufe"] == 1
@@ -1654,11 +1677,11 @@ class FreigabeGate:
 
     def _setze_not_aus(self, token: str | None, grund: str, aktiv: bool, jetzt_ts: float | None) -> tuple[int, dict[str, Any]]:
         akteur = self.identifiziere_akteur(token)
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        now = _uhr(jetzt_ts)
         aktion = "ausloesen" if aktiv else "aufheben"
         if not akteur or akteur[0] != "reviewer":
             return self._abweisen(
-                "not_aus.forbidden" if akteur else "not_aus.unauthorized",
+                "not_aus.forbidden_role" if akteur else "not_aus.unauthorized",
                 403 if akteur else 401,
                 akteur[0] if akteur else "unbekannt",
                 akteur[1] if akteur else "unbekannt",
@@ -1701,7 +1724,7 @@ class FreigabeGate:
         """POST /v1/proposals/{id}/decide — Nur REVIEWER_TOKEN erlaubt; approve, edit oder reject.
         Bei einer Stichprobe von Stufe 1 auch stimmt, das Gegenstück ist reject. Beim Rückblick grund_stimmte oder grund_stimmte_nicht."""
         akteur = self.identifiziere_akteur(token)
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        now = _uhr(jetzt_ts)
         if not akteur:
             return self._abweisen(
                 "decision.unauthorized",
@@ -1730,11 +1753,9 @@ class FreigabeGate:
             },
             )
 
-        art = str(daten.get("decision", "")).strip().lower()
-        form_fehler = None
-        if set(daten) - ENTSCHEID_FELDER:
-            form_fehler = f"Unbekannte Felder. Erlaubt sind {', '.join(sorted(ENTSCHEID_FELDER))}."
-        elif "edited_args" in daten and art != "edit":
+        daten, form_fehler = lies_anfrage(daten, ENTSCHEID_FELDER)
+        art = daten.get("decision", "").strip().lower()
+        if "edited_args" in daten and art != "edit":
             form_fehler = "edited_args geht nur mit decision='edit'. Sonst gälte der alte Wert, ohne dass es jemand merkt."
         if form_fehler:
             return self._abweisen("decision.rejected_bad_request", 400, rolle, akteur_id, {"proposal_id": proposal_id, "grund": form_fehler}, now,
@@ -1744,6 +1765,7 @@ class FreigabeGate:
             if art != "reject":  # nur Ablehnen geht im Not-Aus. Eine neue Entscheidungsart ist damit von selbst angehalten.
                 # Fremdprüfer 21.12.: Not-Aus in derselben Schreib-Transaktion wie die Freigabe prüfen
                 conn.execute("BEGIN IMMEDIATE")
+                now = _uhr(jetzt_ts)
                 stand = self._not_aus_in_conn(conn)
                 if stand["aktiv"]:
                     conn.rollback()
@@ -1813,7 +1835,7 @@ class FreigabeGate:
                     {"outcome": "DENY", "code": mandant_check["code"], "grund": mandant_check["grund"]},
                 )
 
-            notiz = str(daten.get("notiz") or "").strip()
+            notiz = daten.get("notiz", "").strip()
             original_args = json.loads(prop["args_json"])
             reichweite = daten.get("reichweite", "inhalt")
             ziel = ziel_einer_aktion(original_args)
@@ -1901,70 +1923,34 @@ class FreigabeGate:
                     {"error": "bad_request", "grund": grund},
                 )
 
-            # Stufe-3-Pflichtnotiz direkt ueber rules.py pruefen (eine Wahrheit!)
-            regel_check = pruefe_freigabe_entscheidung(int(prop["stufe"]), "freigegeben", notiz)
-            notiz_fehler = pruefe_feldtext("notiz", notiz)  # Fremdprüfer 21.12.: keine unsichtbaren Zeichen in der Notiz
-            if notiz_fehler:
-                regel_check = {"erlaubt": False, "grund": notiz_fehler}
+            edited_args = daten.get("edited_args")
+            wurde_editiert = entscheidung == "edit"
+            if wurde_editiert and (not isinstance(edited_args, dict) or not edited_args):
+                grund = "Bei decision='edit' muss edited_args ein JSON-Objekt sein."
+                return self._abweisen("decision.rejected_bad_request", 400, rolle, akteur_id, {"proposal_id": proposal_id, "grund": grund}, now,
+                                      {"error": "bad_request", "grund": grund})
+            # Schema, Ziel, Pflichtgrund und Pflichtinhalt nach den Regeln von jetzt, auch für eine Karte von vor einer Änderung der Regeln
+            stufe = stufe_heute(prop["tool_name"], int(prop["stufe"]))
+            final_args, code, grund = pruefe_vorgang(prop["mandant_id"], prop["tool_name"], {**original_args, **(edited_args or {})}, stufe, notiz)
             zitat = next((z["text"] for z in json.loads(prop["validate_only_json"] or "{}").get("pruefstand") or [] if z["status"] == "zitat"), "")
-            if regel_check["erlaubt"] and int(prop["stufe"]) >= 3 and abgeschrieben(notiz, zitat):
-                regel_check = {"erlaubt": False, "grund": "Das ist der Text des Agenten. Schreib in eigenen Worten, warum es in Ordnung ist."}
-            if not regel_check["erlaubt"]:
-                return self._abweisen(
-                    "decision.note_required_blocked",
-                    400,
-                    rolle,
-                    akteur_id,
-                    {"proposal_id": proposal_id, "stufe": prop["stufe"], "grund": regel_check["grund"]},
-                    now,
-                    {"error": "note_required", "grund": regel_check["grund"]},
-                )
-
-            final_args = dict(original_args)
-            wurde_editiert = False
-            if entscheidung == "edit":
-                edited_args = daten.get("edited_args")
-                if not isinstance(edited_args, dict) or not edited_args:
-                    grund = "Bei decision='edit' muss edited_args ein JSON-Objekt sein."
-                    return self._abweisen(
-                        "decision.rejected_bad_request",
-                        400,
-                        rolle,
-                        akteur_id,
-                        {"proposal_id": proposal_id, "grund": grund},
-                        now,
-                        {"error": "bad_request", "grund": grund},
-                    )
-                final_args.update(edited_args)
-                try:
-                    geprueft, schema_fehler = pruefe_werkzeug_args(prop["tool_name"], final_args)
-                    if schema_fehler or geprueft is None:
-                        raise ValueError(schema_fehler)
-                    final_args = geprueft
-                    ziel_fehler = pruefe_ziel(prop["mandant_id"], prop["tool_name"], final_args)
-                    if ziel_fehler:
-                        raise ValueError(f"Ziel nicht erlaubt: {ziel_fehler}")
-                    erzeuge_payload_hash(prop["mandant_id"], prop["tool_name"], final_args)
-                except ValueError as err:
-                    grund = f"Ungültige edited_args: {err}"
-                    return self._abweisen(
-                        "decision.rejected_bad_request",
-                        400,
-                        rolle,
-                        akteur_id,
-                        {"proposal_id": proposal_id, "grund": grund},
-                        now,
-                        {"error": "bad_request", "grund": grund},
-                    )
-                wurde_editiert = True
-
-            inhalt_fehler = pruefe_genaue_aenderung(prop["tool_name"], final_args, int(prop["stufe"]))
-            if inhalt_fehler:  # Stufe 3 nur mit konkretem Inhalt
-                return self._abweisen(
-                    "decision.inhalt_fehlt", 400, rolle, akteur_id,
-                    {"proposal_id": proposal_id, "stufe": prop["stufe"], "grund": inhalt_fehler}, now,
-                    {"error": "inhalt_fehlt", "grund": inhalt_fehler},
-                )
+            if code != "note_required" and stufe >= 3 and abgeschrieben(notiz, zitat):
+                code, grund = "note_required", "Das ist der Text des Agenten. Schreib in eigenen Worten, warum es in Ordnung ist."
+            if code == "note_required":
+                return self._abweisen("decision.note_required_blocked", 400, rolle, akteur_id, {"proposal_id": proposal_id, "stufe": stufe, "grund": grund}, now,
+                                      {"error": code, "grund": grund})
+            if code == "inhalt_fehlt":  # Stufe 3 nur mit konkretem Inhalt
+                return self._abweisen("decision.inhalt_fehlt", 400, rolle, akteur_id, {"proposal_id": proposal_id, "stufe": stufe, "grund": grund}, now,
+                                      {"error": code, "grund": grund})
+            if code and wurde_editiert:
+                grund = f"Ungültige edited_args: {grund}"
+                return self._abweisen("decision.rejected_bad_request", 400, rolle, akteur_id, {"proposal_id": proposal_id, "grund": grund}, now,
+                                      {"error": "bad_request", "grund": grund})
+            if not wurde_editiert:
+                final_args = original_args  # genau das stand auf der Karte
+            if code:
+                grund = f"Seit dem Vorschlag gelten strengere Regeln. {grund} Bitte neu vorschlagen lassen."
+                return self._abweisen("decision.denied_rule", 409, rolle, akteur_id, {"proposal_id": proposal_id, "code": code, "grund": grund}, now,
+                                      {"error": "regel_strenger", "grund": grund})
 
             campaign_id = str(final_args.get("campaign_id", "")).strip().lower()
             aktueller_zustand = self._lese_ziel_zustand_in_conn(conn, prop["mandant_id"], campaign_id)
@@ -1987,7 +1973,7 @@ class FreigabeGate:
                     )
 
             # Bei Edit muessen Cooldown und validate_only erneut geprueft werden
-            if wurde_editiert and prop["tool_name"].startswith("google_ads."):
+            if wurde_editiert and prop["tool_name"] in WERKZEUGE_MIT_ZIEL:
                 letzte_ts = aktueller_zustand.get("last_budget_change_at") if prop["tool_name"] == "google_ads.set_budget" else None
                 stunden_her = ((now - int(letzte_ts)) / 3600.0) if letzte_ts is not None else None
                 cooldown = pruefe_ads_budget_cooldown(stunden_her, mindest_stunden=12.0)
@@ -2140,7 +2126,7 @@ class FreigabeGate:
         """Senior-Review R3: Freigaben, deren Ticket abgelaufen ist (oder die der Reviewer verwirft) und die nie ausgeführt wurden, auf EXPIRED setzen.
 
         Fund F2 (17.12.): verwirft ein Mensch (akteur gesetzt), steht er mit Grund "verworfen" im Protokoll, nicht system/gate."""
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        now = _uhr(jetzt_ts)
         verworfen: list[str] = []
         with self._connect() as conn:
             rows = conn.execute(
@@ -2185,7 +2171,7 @@ class FreigabeGate:
     ) -> tuple[int, dict[str, Any]]:
         """POST /v1/execute — Erzwingt Token-Auth, HMAC-Siegel, State-Witness und atomaren Einmal-Verbrauch."""
         akteur = self.identifiziere_akteur(token)
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        now = _uhr(jetzt_ts)
         if not akteur:
             return self._abweisen(
                 "execute.unauthorized",
@@ -2211,6 +2197,9 @@ class FreigabeGate:
                 now,
                 {"error": "forbidden", "grund": "Ausführen nur mit Executor-Token."},
             )
+        daten, form_fehler = lies_anfrage(daten, AUSFUEHR_FELDER)
+        if form_fehler:
+            return self._abweisen("execute.bad_request", 400, rolle, akteur_id, {"grund": form_fehler}, now, {"error": "bad_request", "grund": form_fehler})
         ticket = daten.get("ticket")
         mandant_id, tool_name = _bereich(daten)
         raw_args = daten.get("args")
@@ -2239,6 +2228,7 @@ class FreigabeGate:
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("BEGIN IMMEDIATE")
+            now = _uhr(jetzt_ts)
             # Not-Aus (21.12.): in derselben Transaktion wie der Ticket-Verbrauch geprüft, das Ticket bleibt unverbraucht
             stand = self._not_aus_in_conn(conn)
             if stand["aktiv"]:
@@ -2368,6 +2358,14 @@ class FreigabeGate:
                 },
                 )
 
+            # Ein Ja von gestern hebt keine Regel von heute auf (30.12.): Schema, Ziel, Pflichtgrund und Pflichtinhalt gelten auch für ein altes Ticket
+            notiz = conn.execute("SELECT notiz FROM approvals WHERE proposal_id = ?", (proposal_id,)).fetchone()["notiz"]
+            _, code, grund = pruefe_vorgang(mandant_id, tool_name, args, int(vorschlag_zeile["stufe"]), notiz)
+            if code:
+                conn.execute("ROLLBACK")
+                grund = f"Seit der Freigabe gelten strengere Regeln. {grund} Nichts wurde geändert. Bitte neu vorschlagen lassen."
+                return self._abweisen("execute.denied_rule", 409, rolle, akteur_id, {"proposal_id": proposal_id, "code": code, "grund": grund}, now,
+                                      {"error": "regel_strenger", "grund": grund})
             # Kein zweiter Aufruf mit gleichem Inhalt, solange ein anderer Vorgang dieses Inhalts unklar ist (gefunden von modell_gate.py,
             # I_UNKLAR: zwei Geschwister sind freigegeben, der erste wird OUTCOME_UNKNOWN, der zweite sendet sonst noch einmal)
             offen = self._offen_gleicher_inhalt(conn, mandant_id, tool_name, ausfuehr_hash, proposal_id)
@@ -2561,6 +2559,8 @@ class FreigabeGate:
                 conn.execute("ROLLBACK")
                 raise ZielAbgelehnt("Zielzustand hat sich seit der Prüfung geändert")
             neuer_zustand = dict(jetzt)
+            if jetzt.get("campaign_status") == "NEW" and tool_name != "google_ads.set_budget":  # zweite Linie hinter _trockenlauf
+                raise ZielAbgelehnt("Diese Kampagne gibt es nicht. Neu anlegen geht nur mit einem Budget")
             if tool_name == "google_ads.set_budget":
                 neuer_zustand["daily_budget_eur"] = int(args["daily_budget_eur"])
                 neuer_zustand["last_budget_change_at"] = jetzt_ts
@@ -2588,19 +2588,20 @@ class FreigabeGate:
     def gleiche_ab(self, token: str | None, proposal_id: str, *, jetzt_ts: float | None = None) -> tuple[int, dict[str, Any]]:
         """POST /v1/reconcile: reiner Lese-Abgleich eines Vorgangs in OUTCOME_UNKNOWN. Nur Reviewer. Schreibt nie ans Ziel."""
         akteur = self.identifiziere_akteur(token)
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
-        if not _PROPOSAL_ID.fullmatch(proposal_id or ""):  # Review 20.12.: keine fremden Riesen-IDs ins Protokoll
-            return 400, {"error": "bad_request", "grund": "proposal_id hat kein gültiges Format."}
+        now = _uhr(jetzt_ts)
         if not akteur or akteur[0] != "reviewer":
             return self._abweisen(
-                "execute.reconcile_unauthorized" if not akteur else "execute.reconcile_forbidden",
+                "execute.reconcile.unauthorized" if not akteur else "execute.reconcile.forbidden_role",
                 403 if akteur else 401,
                 akteur[0] if akteur else "unbekannt",
                 akteur[1] if akteur else "unbekannt",
-                {"proposal_id": proposal_id, "grund": "Abgleich nur mit Reviewer-Token."},
+                {"grund": "Abgleich nur mit Reviewer-Token."},
                 now,
                 {"error": "forbidden", "grund": "Abgleich nur mit Reviewer-Token."},
             )
+        if not PROPOSAL_ID.fullmatch(proposal_id):  # Review 20.12.: keine fremden Riesen-IDs ins Protokoll
+            grund = "proposal_id hat kein gültiges Format."
+            return self._abweisen("execute.reconcile_bad_request", 400, *akteur, {"grund": grund}, now, {"error": "bad_request", "grund": grund})
         self.hole_verwaiste(jetzt_ts=now)
         return self._gleiche_ab(proposal_id, akteur, now)
 
@@ -2671,19 +2672,20 @@ class FreigabeGate:
         ergebnis "angekommen" ergibt RECONCILED_OK, "nicht_ausgefuehrt" ergibt RECONCILED_NOT_EXECUTED. Zeigt der Lese-Abgleich
         jetzt eindeutig das Gegenteil, wird die Klärung abgelehnt (409). Schreibt nie ans Ziel."""
         akteur = self.identifiziere_akteur(token)
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
-        if not _PROPOSAL_ID.fullmatch(proposal_id or ""):  # Review 20.12.: keine fremden Riesen-IDs ins Protokoll
-            return 400, {"error": "bad_request", "grund": "proposal_id hat kein gültiges Format."}
+        now = _uhr(jetzt_ts)
         if not akteur or akteur[0] != "reviewer":
             return self._abweisen(
-                "execute.resolve_unauthorized" if not akteur else "execute.resolve_forbidden",
+                "execute.resolve.unauthorized" if not akteur else "execute.resolve.forbidden_role",
                 403 if akteur else 401,
                 akteur[0] if akteur else "unbekannt",
                 akteur[1] if akteur else "unbekannt",
-                {"proposal_id": proposal_id, "grund": "Klären nur mit Reviewer-Token."},
+                {"grund": "Klären nur mit Reviewer-Token."},
                 now,
                 {"error": "forbidden", "grund": "Klären nur mit Reviewer-Token."},
             )
+        if not PROPOSAL_ID.fullmatch(proposal_id):  # Review 20.12.: keine fremden Riesen-IDs ins Protokoll
+            grund = "proposal_id hat kein gültiges Format."
+            return self._abweisen("execute.resolve_bad_request", 400, *akteur, {"grund": grund}, now, {"error": "bad_request", "grund": grund})
         ziel_status = {"angekommen": "RECONCILED_OK", "nicht_ausgefuehrt": "RECONCILED_NOT_EXECUTED"}.get(ergebnis.strip().lower())
         notiz = notiz.strip()
         notiz_fehler = pruefe_feldtext("notiz", notiz) or pruefe_begruendung(notiz)
@@ -2745,7 +2747,7 @@ class FreigabeGate:
                        grund: str = "Der Aufruf ist abgebrochen, das Ergebnis wurde nicht gespeichert. Kein Neuversuch, Lese-Abgleich folgt.") -> None:
         """EXECUTING, aber in diesem Prozess läuft kein Aufruf dazu: Das Ergebnis ist unbekannt (Technik-Prüfer, 26.12.).
         Ohne Zielsystem ist es bekannt: Es konnte nichts ankommen, also nur protokolliert."""
-        now = int(time.time() if jetzt_ts is None else jetzt_ts)
+        now = _uhr(jetzt_ts)
         with self._connect() as conn:
             for r in conn.execute("SELECT proposal_id, tool_name FROM proposals WHERE status = 'EXECUTING'").fetchall():
                 pid, ohne_ziel = r["proposal_id"], r["tool_name"] not in WERKZEUGE_MIT_ZIEL

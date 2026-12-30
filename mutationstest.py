@@ -24,7 +24,7 @@ import daten
 from klick_test import LUECKE
 
 HIER = Path(__file__).resolve().parent
-REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_luecken.py", "test_pruefer.py", "test_not_aus.py", "test_fremdpruefer.py", "test_offene_punkte.py", "test_behauptungen.py", "test_live_knoepfe.py", "test_probelauf.py", "test_eingaenge.py", "test_fliesstext.py", "test_technikpruefer.py", "test_zufall.py")
+REIHEN = ("eval_check.py", "demo_connector.py", "test_mcp_proxy.py", "test_review_funde.py", "test_sperre.py", "test_protokoll.py", "test_ausgang.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_luecken.py", "test_pruefer.py", "test_not_aus.py", "test_fremdpruefer.py", "test_offene_punkte.py", "test_behauptungen.py", "test_live_knoepfe.py", "test_probelauf.py", "test_eingaenge.py", "test_fliesstext.py", "test_technikpruefer.py", "test_zufall.py", "test_varianten.py")
 
 # (id, was kaputt gemacht wird, Datei, alt, neu). Die Strings müssen genau einmal vorkommen.
 MUTATIONEN: list[tuple[str, str, str, str, str]] = [
@@ -136,8 +136,8 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
      "    t = sichtbarer_text(t)  # Fremdprüfer", "    t = t  # Fremdprüfer"),
     ("N01", "Gleich aussehende Buchstaben umgehen die Sperre", "rules.py",
      "sichtbar.translate(_DOPPELGAENGER)).translate(_DOPPELGAENGER)", "sichtbar)"),
-    ("N02", "Not-Aus prüft die Aktion vor dem Token", "gate_server.py",
-     "if self._rolle_oder_abweisen(event_prefix=\"not_aus\", pfad=pfad,", "if True or self._rolle_oder_abweisen(event_prefix=\"not_aus\", pfad=pfad,"),
+    ("N02", "Verwerfen und Erneut-Ausführen gehen auch mit dem Token des Agenten", "gate_server.py",
+     'event_prefix=name, pfad=pfad, erlaubte_rollen=("reviewer",),', 'event_prefix=name, pfad=pfad, erlaubte_rollen=("reviewer", "agent"),'),
     # Offene Punkte 23.12.: je Korrektur ein Mutant
     ("O01", "Agent erfährt nach dem Abgleich nicht, dass ausgeführt wurde", "gate_server.py",
      'status in ("EXECUTED", "RECONCILED_OK") and', 'status == "EXECUTED" and'),
@@ -164,8 +164,8 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     # Fließtext-Prüfer (24.12.)
     ("K01", "Antwort des Modells in falscher Form gilt als gelesen", "fliesstext_pruefer.py",
      '    if fehler:\n        raise ModellFehler("form")', "    if fehler:\n        return []"),
-    ("K02", "Tagesbudget mit Quelle cms wird nicht nachgelesen", "fliesstext_pruefer.py",
-     '{**b, "quelle": PRUEFBARE_QUELLE}', "b"),
+    ("K02", "Tagesbudget mit Quelle cms wird nicht nachgelesen", "rules.py",
+     'eintrag["quelle"] = PRUEFBARE_QUELLE', "pass"),
     ("K03", "Vom Modell Gelesenes heißt auf der Karte belegt", "rules.py",
      'zeilen.append({"status": "gelesen", "text": text.replace', 'zeilen.append({"status": "belegt", "text": text.replace'),
     ("K04", "Aussagen aus dem Fließtext werden beim Klick nicht neu nachgelesen", "gate_core.py",
@@ -185,7 +185,7 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("K10", "Ein KI-Aufruf steht nicht im Protokoll", "gate_core.py",
      'self._merke_ki_aufrufe(gelesen.get("aufrufe") or [], ', "self._merke_ki_aufrufe([], "),
     ("K09", "Andere Begründung unter demselben Schlüssel fällt still weg", "gate_core.py",
-     "gleicher_text = alte_begruendung == begruendung", "gleicher_text = True"),
+     "gleich = alte_begruendung == begruendung and", "gleich ="),
     ("L05", "/live verschweigt unklare Ausgänge", "gate_server.py",
      '"unklar": liste_unklare_ausgaenge(gate),', '"unklar": [],'),
     ("L06", "/live zeigt den Not-Aus nicht", "gate_server.py",
@@ -258,8 +258,8 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("R27", "Ticket ohne Vorschlag in der Datenbank wird nicht abgewiesen", "gate_core.py",
      "            if vorschlag_zeile is None:", "            if False:"),
     ("R16", "Großschrift meint einen anderen Bereich", "gate_core.py",
-     'return str(daten.get("mandant_id", "")).strip().lower(), str(daten.get("tool_name", "")).strip().lower()',
-     'return str(daten.get("mandant_id", "")).strip(), str(daten.get("tool_name", "")).strip()'),
+     'return daten.get("mandant_id", "").strip().lower(), daten.get("tool_name", "").strip().lower()',
+     'return daten.get("mandant_id", "").strip(), daten.get("tool_name", "").strip()'),
     ("R17", "Einschalten geht für entzogene Mandanten", "gate_core.py",
      'if ein and not mandant_check["erlaubt"]:', "if False:"),
     ("R18", "Ausschalten mit Vertipper meldet Erfolg", "gate_core.py", 'if ein else stand["seit"] is not None)', "if ein else True)"),
@@ -291,9 +291,9 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("W30", "Veraltete Karte sieht aus wie eine gültige", "gate_core.py",
      '            return "Das Ziel hat sich seit dem Vorschlag geändert."\n', '            return None\n'),
     ("W31", "Unbekanntes Feld beim Entscheiden fällt still weg", "gate_core.py",
-     'if set(daten) - ENTSCHEID_FELDER:', 'if False:'),
+     'lies_anfrage(daten, ENTSCHEID_FELDER)', 'lies_anfrage(daten, daten)'),
     ("W32", "Geänderter Wert ohne „edit“ fällt still weg", "gate_core.py",
-     'elif "edited_args" in daten and art != "edit":', 'elif False:'),
+     'if "edited_args" in daten and art != "edit":', 'if False:'),
     ("W33", "Ältere Fälle ohne Klick bleiben unerreichbar", "gate_server.py",
      'gate.liste_ohne_klick(int(wunsch)),', 'gate.liste_ohne_klick(),'),
     ("W34", "Abgelaufenes Ticket gilt nach einem Worker-Fehler als offen", "gate_server.py",
@@ -423,6 +423,35 @@ MUTATIONEN: list[tuple[str, str, str, str, str]] = [
     ("V09", "Das Zurücknehmen kennt nur die eine Schreibweise der ID", "gate_core.py",
      '{z["proposal_id"]: _id_sperrschluessel(mandant_id, z["vorschlag_id"]) for z in zeilen}', '{z["proposal_id"]: mandant_id + chr(31) + z["vorschlag_id"] for z in zeilen}'),
     ("V10", "Ein Text nur aus unsichtbaren Zeichen gilt als neuer Inhalt", "rules.py", '{k: v for k, v in form.items() if v != ""}', "form"),
+    # Runde 2 vom 30.12.: Funde der erzeugten Varianten und was erzeugte Fehler überlebt hatte
+    ("Y01", "Eine strengere Regel gilt nicht für eine alte Karte", "gate_core.py",
+     '            if code:\n                grund = f"Seit dem Vorschlag', '            if False:\n                grund = f"Seit dem Vorschlag'),
+    ("Y02", "Eine strengere Regel gilt nicht für ein altes Ticket", "gate_core.py",
+     '            if code:\n                conn.execute("ROLLBACK")\n                grund = f"Seit der', '            if False:\n                conn.execute("ROLLBACK")\n                grund = f"Seit der'),
+    ("Y03", "Eine Karte behält ihre alte Stufe, wenn das Werkzeug riskanter eingestuft wird", "rules.py",
+     'return max(gespeichert, bewerte_risiko(bestimme_server_risikofaktoren(tool_name))["stufe"])', "return gespeichert"),
+    ("Y04", "Eine falsch geschriebene Quelle macht aus einer falschen Aussage eine ungeprüfte", "rules.py", '        if eintrag["quelle"] not in QUELLEN:', "        if False:"),
+    ("Y05", "Ein nachgereichtes Risiko fällt bei gleichem Schlüssel still weg", "gate_core.py", ' and alt.get("risiko_agent", gemeldet) == gemeldet', ""),
+    ("Y06", "Eine Liste gilt als Begründung", "rules.py", "        if feld not in KEIN_TEXT and not isinstance(wert, str):\n            return {}, f", "        if False:\n            return {}, f"),
+    ("Y07", "Ein unbekanntes Feld wird still übergangen", "rules.py", "    if set(daten) - set(erlaubt):", "    if False:"),
+    ("Y08", "Eine Abweisung steht nicht im Protokoll", "gate_server.py", 'if self.command == "POST" and 400 <= status_code < 500 and', "if False and"),
+    ("Y09", "Beim Ausführen zählt die Zeit vor dem Warten auf die Datenbank", "gate_core.py",
+     "            now = _uhr(jetzt_ts)\n            # Not-Aus (21.12.)", "            # Not-Aus (21.12.)"),
+    ("Y10", "Springt die Uhr zurück, bleibt das Protokoll stumm", "protokoll.py", "if not 0 <= jetzt - start < 60:", "if jetzt - start >= 60:"),
+    ("Y11", "Zwei Token mit demselben Namen gehen durch", "gate_core.py", "        if len(set(namen)) != len(namen):", "        if False:"),
+    ("Y12", "Ein neues Werkzeug legt eine Kampagne an, die es nicht gibt", "gate_core.py",
+     'if tool_name in WERKZEUGE_MIT_ZIEL and ziel_zustand.get("campaign_status") == "NEW":', 'if tool_name == "google_ads.pause_campaign" and ziel_zustand.get("campaign_status") == "NEW":'),
+    ("Y13", "Zweiter Klick auf etwas Abgeglichenes: die Antwort sagt nicht, was daraus wurde", "gate_server.py", '"OUTCOME_UNKNOWN", "RECONCILED_OK", "ESCALATED_MANUAL")', '"OUTCOME_UNKNOWN", "ESCALATED_MANUAL")'),
+    ("Y14", "Ein Nein für ein Ziel verwirft auch fremde Freigaben", "gate_core.py", '            if ziel_einer_aktion(json.loads(r["final_args_json"])) != ziel:', "            if False:"),
+    ("Y15", "Zurücknehmen verwirft auch eine Freigabe", "gate_core.py", "WHERE p.proposal_id = ? AND p.status = 'REJECTED' AND", "WHERE p.proposal_id = ? AND"),
+    ("Y16", "Wird der erste Aufruf mitten im Vorschlagen unklar, kommt eine zweite Karte", "gate_core.py",
+     "                    or self._offen_gleicher_inhalt(conn, mandant_id, tool_name, sperr_hash)\n", ""),
+    ("Y17", "Ein Ergebnis nach „unklar“ zählt nicht mehr", "gate_core.py", "AND status IN ('EXECUTING', 'OUTCOME_UNKNOWN')\",\n", "AND status IN ('EXECUTING')\",\n"),
+    ("Y18", "Der zweite Abgleich überschreibt den ersten", "gate_core.py", "WHERE proposal_id = ? AND status = 'OUTCOME_UNKNOWN'\"", "WHERE proposal_id = ?\""),
+    ("Y19", "Das Aufräumen macht aus einem fertigen Aufruf einen unklaren", "gate_core.py", "UPDATE proposals SET status = ? WHERE proposal_id = ? AND status = 'EXECUTING'\"", "UPDATE proposals SET status = ? WHERE proposal_id = ?\""),
+    ("Y20", "Ein laufender Aufruf zählt als Abweichung", "gate_core.py", '"EXPIRED", "EXECUTING", "EXECUTED", "LOGGED_ONLY", "RECONCILED_OK"})', '"EXPIRED", "EXECUTED", "LOGGED_ONLY", "RECONCILED_OK"})'),
+    ("Y21", "Ein abgeglichener Fall zählt im Probelauf nicht", "gate_core.py", 'r["status"] in ("EXECUTED", "LOGGED_ONLY", "RECONCILED_OK")', 'r["status"] in ("EXECUTED", "LOGGED_ONLY")'),
+    ("Y22", "Eine Fehlversuchs-Flut füllt das Protokoll", "protokoll.py", 'elif event.endswith(".unauthorized") or event in _GEDROSSELT:', 'elif event.endswith(".unauthorized"):'),
     ("T34", "Der Aufruf ging nie raus, die Meldung sagt das Gegenteil", "gate_core.py", "        if not ging_raus:\n", "        if False:\n"),
 ]
 

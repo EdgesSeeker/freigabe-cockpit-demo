@@ -38,7 +38,7 @@ from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import UNKNOWN_FRIST_SEK, DatenSperre, FreigabeGate
 
-ERWARTETE_ANZAHL = 46
+ERWARTETE_ANZAHL = 52
 MANDANT, KAMPAGNE, ANDERE = "alpenblick-hotel", "skiurlaub-tirol", "winter-spa-tirol"
 T0 = 1_800_000_000
 WARTEZEIT = getattr(gate_core, "ABGLEICH_MINDESTWARTE_SEK", 0)
@@ -898,6 +898,125 @@ def f9_vor_dem_aufruf_klemmt_alles() -> tuple[bool, Any]:
     return aus == [gut, gut, (503, "protokoll_klemmt", "EXECUTING", "EXECUTING", "FAILED_DEFINITE", False, True, 80)], aus
 
 
+# --- 30.12.: was ein erzeugter Fehler überlebt hatte. Parallele Klicks, jeder genau im engen Moment ---------------------
+
+def p_unklar_mitten_im_vorschlag() -> tuple[bool, Any]:
+    """Während der Agent denselben Inhalt noch einmal vorschlägt, wird der erste Aufruf unklar. Dann kommt keine zweite Karte."""
+    g = neues_gate()
+    d = freigabe(g, "erste")
+    echt = g._trockenlauf
+
+    def dazwischen(*a: Any) -> dict:
+        g._trockenlauf = echt  # type: ignore[method-assign]
+        antwort_verloren(g)
+        ausfuehren(g, d)
+        return echt(*a)
+    g._trockenlauf = dazwischen  # type: ignore[method-assign]
+    c, r = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": "zweite", "idempotency_key": "zweite", "args": d["final_args"]}, jetzt_ts=T0)
+    return (c, r.get("code"), status(g, d["pid"])) == (409, "ausfuehrung_unklar", "OUTCOME_UNKNOWN"), f"{c} {r}"
+
+
+def p_ergebnis_nach_unklar() -> tuple[bool, Any]:
+    """Das Gate hielt den Aufruf für abgebrochen, dann kommt sein Ergebnis doch: Es zählt."""
+    g = neues_gate()
+    d = freigabe(g, "doch-noch")
+    echt = g.ziel_schreiben
+
+    def langsam(**k: Any) -> dict:
+        g._laeuft.clear()
+        g.hole_verwaiste(jetzt_ts=T0)
+        assert status(g, d["pid"]) == "OUTCOME_UNKNOWN"
+        return echt(**k)
+    g.ziel_schreiben = langsam  # type: ignore[method-assign]
+    c, r = ausfuehren(g, d)
+    return (c, status(g, d["pid"]), budget(g)) == (200, "EXECUTED", 140), f"{c} {r} {status(g, d['pid'])}"
+
+
+def p_abgleich_zweimal() -> tuple[bool, Any]:
+    """Zwei gleichen denselben Vorgang ab. Wer zu spät kommt, ändert nichts mehr."""
+    g = neues_gate()
+    d = freigabe(g, "abgleich")
+    antwort_verloren(g)
+    ausfuehren(g, d)
+    echt = g._lies_abgleich
+
+    def dazwischen(*a: Any) -> str:
+        with sqlite3.connect(g.db_pfad) as conn:  # der andere war schneller und hat einem Menschen übergeben
+            conn.execute("UPDATE proposals SET status = 'ESCALATED_MANUAL' WHERE proposal_id = ?", (d["pid"],))
+        return echt(*a)
+    g._lies_abgleich = dazwischen  # type: ignore[method-assign]
+    c, r = g.gleiche_ab(REVIEWER, d["pid"], jetzt_ts=T0 + 5000)
+    return (c, r.get("error"), status(g, d["pid"])) == (409, "not_unknown", "ESCALATED_MANUAL"), f"{c} {r} {status(g, d['pid'])}"
+
+
+def p_fertig_beim_aufraeumen() -> tuple[bool, Any]:
+    """Der Aufruf wird genau dann fertig, wenn ein anderer Blick auf die Seite nach abgebrochenen sucht: ausgeführt bleibt ausgeführt."""
+    g = neues_gate()
+    d = freigabe(g, "fertig")
+    with sqlite3.connect(g.db_pfad) as conn:
+        conn.execute("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?", (d["pid"],))
+
+    class Gerade(set):
+        def __contains__(self, pid: object) -> bool:
+            with sqlite3.connect(g.db_pfad) as conn:
+                conn.execute("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?", (pid,))
+            return False
+    g._laeuft = Gerade()  # type: ignore[assignment]
+    g.hole_verwaiste(jetzt_ts=T0)
+    return status(g, d["pid"]) == "EXECUTED", status(g, d["pid"])
+
+
+def p_jeder_stand_beim_zweiten_klick() -> tuple[bool, Any]:
+    """„Erneut ausführen“ zu einem Vorgang, der schon weiter ist: Bei jedem Stand, in dem der Aufruf rausging, sagt die Antwort, was daraus wurde."""
+    raus = {"EXECUTING": 504, "EXECUTED": 409, "LOGGED_ONLY": 409, "OUTCOME_UNKNOWN": 504, "RECONCILED_OK": 409, "ESCALATED_MANUAL": 504}
+    nie = {"REJECTED": 409, "EXPIRED": 409, "FAILED_DEFINITE": 409, "RECONCILED_NOT_EXECUTED": 409}
+    g = neues_gate()
+    d = freigabe(g, "stand", ts=time.time())
+    falsch = {}
+    with server_zu(g) as port:
+        ausfuehren(g, d, ts=time.time())
+        for stand, soll in {**raus, **nie}.items():
+            with sqlite3.connect(g.db_pfad) as conn:
+                conn.execute("UPDATE proposals SET status = ? WHERE proposal_id = ?", (stand, d["pid"]))
+                conn.execute("UPDATE dispatches SET ohne_ziel = ?", (stand == "LOGGED_ONLY",))
+            g._laeuft.add(d["pid"])  # sonst räumt der Blick auf die Seite EXECUTING weg
+            for pfad, mehr in (("/v1/live/retry", {}), ("/v1/live/decide", klick(g, d["pid"]))):
+                c, r = ruf(port, pfad, {"proposal_id": d["pid"], **mehr})
+                sagt = "ausfuehrung" in r and ("schon durch" in r.get("grund", "") or "schon entschieden" in r.get("grund", ""))
+                if c != soll or sagt != (stand in raus):
+                    falsch[f"{stand} {pfad}"] = (c, r)
+    return not falsch, falsch
+
+
+def p_warten_auf_die_datenbank() -> tuple[bool, Any]:
+    """Der Klick wartet auf die Datenbank, und solange läuft die Frist ab. Gemessen wird die Zeit, wenn er dran ist, nicht die beim Klicken."""
+    aus = []
+    echte_uhr = time.time
+    for schritt in ("freigeben", "ausführen"):
+        g = neues_gate()
+        jetzt = [float(T0)]
+        d = freigabe(g, "wartet") if schritt == "ausführen" else {"pid": budget_vorschlag(g, "wartet")}
+        body = klick(g, d["pid"])
+        antwort: list[tuple[int, dict]] = []
+        halt = sqlite3.connect(g.db_pfad, isolation_level=None, check_same_thread=False)
+        halt.execute("BEGIN IMMEDIATE")
+        time.time = lambda jetzt=jetzt: jetzt[0]
+        try:
+            t = threading.Thread(target=lambda: antwort.append(
+                g.entscheide_proposal(REVIEWER, d["pid"], body) if schritt == "freigeben" else
+                g.fuehre_aus(EXECUTOR, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "args": d["final_args"], "ticket": d["ticket"]})))
+            t.start()
+            threading.Event().wait(0.4)
+            jetzt[0] += 3601  # der Vorschlag gilt eine Stunde, das Ticket fünf Minuten
+            halt.execute("ROLLBACK")
+            t.join(20)
+        finally:
+            time.time = echte_uhr
+            halt.close()
+        aus.append((antwort[0][0], antwort[0][1].get("error"), budget(g)))
+    return [a[0] for a in aus] == [410, 410] and all(a[2] == 80 for a in aus), aus
+
+
 def main() -> int:
     print("Funde des Technik-Prüfers: unklar ist unklar, protokolliert ist nicht ausgeführt")
     for name, fall in (
@@ -947,6 +1066,12 @@ def main() -> int:
         ("F8 Eine Freigabe, die während des Auslösens durchgeht, ist auch entwertet", f8_freigabe_mittendrin),
         ("F8 Alte Datenbank ohne den Stempel", f8_alte_datenbank),
         ("F9 Klemmt vor dem Aufruf alles, steht nirgends, der Aufruf sei rausgegangen", f9_vor_dem_aufruf_klemmt_alles),
+        ("Parallel: Wird der erste Aufruf unklar, während derselbe Inhalt neu kommt, gibt es keine zweite Karte", p_unklar_mitten_im_vorschlag),
+        ("Parallel: Kommt das Ergebnis nach „unklar“ doch noch, zählt es", p_ergebnis_nach_unklar),
+        ("Parallel: Zwei Abgleiche zugleich, der zweite ändert nichts", p_abgleich_zweimal),
+        ("Parallel: Wird der Aufruf beim Aufräumen gerade fertig, bleibt er ausgeführt", p_fertig_beim_aufraeumen),
+        ("Zweiter Klick bei jedem Stand: sagt, was aus dem ersten wurde, wenn der Aufruf rausging", p_jeder_stand_beim_zweiten_klick),
+        ("Fristen zählen ab dem Moment, in dem die Datenbank frei ist, beim Freigeben und beim Ausführen", p_warten_auf_die_datenbank),
     ):
         pruefe(name, fall)
     bestanden = sum(1 for _, ok in ergebnisse if ok)

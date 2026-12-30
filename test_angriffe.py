@@ -308,11 +308,11 @@ def angriff_eskalation() -> None:
         c_ag2, _ = http_post(port, "/v1/reconcile", {"proposal_id": pid}, AGENT)
         check("A7.7 Agent darf nicht abgleichen (403)", c_ag2 == 403, str(c_ag2))
         groesse = g.audit_pfad.stat().st_size
-        codes = [http_post(port, pfad, {"proposal_id": "x" * 60_000, "ergebnis": "angekommen", "notiz": "Konto geprüft"}, AGENT)[0]
-                 for pfad in ("/v1/reconcile", "/v1/resolve") for _ in range(5)]
+        codes = [http_post(port, pfad, {"proposal_id": "x" * 60_000, **mehr}, token)[0]
+                 for pfad, mehr in (("/v1/reconcile", {}), ("/v1/resolve", {"ergebnis": "angekommen", "notiz": "Konto geprüft"})) for token in (AGENT, REVIEWER) for _ in range(20)]
         zuwachs = g.audit_pfad.stat().st_size - groesse
-        check("A7.9 Audit-Flut: 10 Aufrufe mit 60 KB proposal_id werden mit 400 abgewiesen, das Log wächst kaum",
-              set(codes) == {400} and zuwachs < 5_000, f"{sorted(set(codes))}, Log +{zuwachs} Byte")
+        check("A7.9 Audit-Flut: 80 Aufrufe mit 60 KB proposal_id werden abgewiesen (Agent 403, Reviewer 400), das Log wächst kaum",
+              codes == [403] * 20 + [400] * 20 + [403] * 20 + [400] * 20 and 0 < zuwachs < 6_000, f"{sorted(set(codes))}, Log +{zuwachs} Byte")
         pid2 = eskaliert(g, 112)
         check("A7.10a Aufbau: zweiter Vorgang steht auf ESCALATED_MANUAL", status_von(g, pid2) == "ESCALATED_MANUAL", status_von(g, pid2))
         c_bidi, _ = http_post(port, "/v1/resolve", {"proposal_id": pid2, "ergebnis": "nicht_ausgefuehrt", "notiz": "Konto \u202egeprüft"}, REVIEWER)

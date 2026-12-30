@@ -19,7 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from rules import PRUEFBARE_QUELLE, gelesener_text, pruefe_behauptungen_form
+from rules import gelesener_text, pruefe_behauptungen_form
 
 HIER = Path(__file__).resolve().parent
 # Version und Prüfsumme gehören zusammen: eine geänderte Prompt-Datei ohne neue Version startet nicht.
@@ -122,9 +122,7 @@ def lese_antwort(antwort: str) -> list[dict[str, Any]]:
     behauptungen, fehler = pruefe_behauptungen_form(daten["behauptungen"])
     if fehler:
         raise ModellFehler("form")
-    # Fall W11 (24.12.): einmal nannte das Modell bei einem Tagesbudget die Quelle „cms“. Dort liest das Gate nicht nach, eine
-    # falsche Zahl wäre durchgegangen. Ein Tagesbudget gibt es nur bei Kampagnen, das muss kein Modell entscheiden.
-    return [{**b, "quelle": PRUEFBARE_QUELLE} if b["aussage"] == "budget_ist" else b for b in behauptungen]
+    return behauptungen
 
 
 class FliesstextPruefer:

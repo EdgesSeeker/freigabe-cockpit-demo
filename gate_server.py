@@ -50,7 +50,7 @@ from urllib.parse import parse_qs, urlsplit
 
 
 from fliesstext_pruefer import FENSTER_SEKUNDEN, FliesstextPruefer, claude_cli, kosten_usd
-from rules import baue_karte, berechne_display_hash, trockenlauf_anzeige, ziel_einer_aktion
+from rules import baue_karte, berechne_display_hash, lies_anfrage, stufe_heute, trockenlauf_anzeige, ziel_einer_aktion
 from gate_core import (
     ABGLEICH_MINDESTWARTE_SEK,
     DEMO_AGENT_TOKEN,
@@ -58,7 +58,9 @@ from gate_core import (
     DEMO_EXECUTOR_TOKEN,
     DEMO_HMAC_SECRET,
     DEMO_REVIEWER_TOKEN,
+    ENTSCHEID_FELDER,
     MAX_OFFENE_VORSCHLAEGE,
+    PROPOSAL_ID,
     UNKNOWN_FRIST_SEK,
     DatenBelegt,
     FreigabeGate,
@@ -220,7 +222,7 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
             "erst_klaeren": erst_klaeren[r["proposal_id"]],  # ein laufender oder ungeklärter Vorgang an derselben Kampagne, oder None
             "wartet_auf_stichprobe": bool(r["wartet_auf_stichprobe"]),  # nur hier, der Agent erfährt es nicht
             "ziel": (ziel_einer_aktion(json.loads(r["args_json"])) or (None, None))[1],  # None: kein Kästchen zum Sperren
-            "stufe": int(r["stufe"]),
+            "stufe": stufe_heute(r["tool_name"], int(r["stufe"])),
             "risiko": json.loads(r["risiko_json"]),
             "validate_only": json.loads(r["validate_only_json"]),
             "created_at": int(r["created_at"]),
@@ -1466,6 +1468,17 @@ def _baue_live_html(nonce: str = "") -> str:
 """
 
 
+# Diese Wege packt der Server selbst aus, die übrigen das Gate. Je Weg: Name im Protokoll, wofür das Token nötig ist, erlaubte Felder.
+NUR_REVIEWER: dict[str, tuple[str, str, frozenset[str]]] = {
+    "/v1/live/discard": ("live.discard", "Verwerfen", frozenset({"proposal_id"})),
+    "/v1/live/retry": ("live.retry", "Erneutes Ausführen", frozenset({"proposal_id"})),
+    "/v1/live/decide": ("live.decide", "Live-Freigabe", ENTSCHEID_FELDER | {"proposal_id"}),
+    "/v1/reconcile": ("execute.reconcile", "Abgleich", frozenset({"proposal_id"})),
+    "/v1/resolve": ("execute.resolve", "Klären", frozenset({"proposal_id", "ergebnis", "notiz"})),
+    "/v1/not-aus": ("not_aus", "Not-Aus", frozenset({"aktion", "grund"})),
+}
+
+
 def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 8787) -> ThreadingHTTPServer:
     """Erstellt einen ThreadingHTTPServer, der direkt mit dem übergebenen FreigabeGate spricht."""
 
@@ -1491,6 +1504,11 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             self.wfile.write(raw)
 
         def _sende_json(self, status_code: int, payload: dict[str, Any]) -> None:
+            if self.command == "POST" and 400 <= status_code < 500 and gate.eintraege_dieses_threads() == self._vor_der_anfrage:
+                # Jede abgewiesene Anfrage steht im Protokoll (30.12.). Hat sie bis hier niemand eingetragen, geschieht es an dieser einen Stelle.
+                akteur = gate.identifiziere_akteur(self.headers.get("X-Api-Token")) or ("unbekannt", "unbekannt")
+                gate._log_audit(event="http.abgewiesen", status_code=status_code, akteur_rolle=akteur[0], akteur_id=akteur[1],
+                                details={"pfad": urlsplit(self.path).path, "fehler": payload.get("error"), "grund": payload.get("grund")})
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status_code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1690,6 +1708,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
             return True
 
         def do_POST(self) -> None:  # noqa: N802
+            self._vor_der_anfrage = gate.eintraege_dieses_threads()
             try:
                 self._do_post()
             except Exception as err:  # noqa: BLE001  Senior-Review k1: immer eine Antwort, immer ein Audit-Eintrag
@@ -1722,21 +1741,22 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 self._sende_json(400, {"error": "invalid_json", "grund": fehler})
                 return
 
-            if pfad == "/v1/live/discard":
-                # Hängende Freigabe vom Reviewer verwerfen (Senior-Review R3)
-                live_akteur = self._rolle_oder_abweisen(
-                    event_prefix="live.discard",
-                    pfad=pfad,
-                    erlaubte_rollen=("reviewer",),
-                    grund="Verwerfen erfordert ein gültiges Reviewer-Token.",
-                )
+            if pfad in NUR_REVIEWER:  # erst das Token, dann die Form (30.12.): Wer hier nichts darf, erfährt auch nicht, was an der Anfrage fehlt
+                name, wofuer, felder = NUR_REVIEWER[pfad]
+                live_akteur = self._rolle_oder_abweisen(event_prefix=name, pfad=pfad, erlaubte_rollen=("reviewer",),
+                                                        grund=f"{wofuer} erfordert ein gültiges Reviewer-Token.")
                 if not live_akteur:
                     return
-                proposal_id = str(daten.get("proposal_id", "")).strip()
-                weg = (
-                    gate.verwerfe_abgelaufene_freigaben(nur_id=proposal_id, sofort=True, akteur=live_akteur)
-                    if re.match(r"^[a-zA-Z0-9_-]{1,64}$", proposal_id) else []
-                )
+                daten, fehler = lies_anfrage(daten, felder)
+                proposal_id = daten.get("proposal_id", "").strip()
+                if not fehler and "proposal_id" in felder and not PROPOSAL_ID.fullmatch(proposal_id):
+                    fehler = "Ungültige proposal_id."
+                if fehler:
+                    self._sende_json(400, {"error": "bad_request", "grund": fehler})
+                    return
+            if pfad == "/v1/live/discard":
+                # Hängende Freigabe vom Reviewer verwerfen (Senior-Review R3)
+                weg = gate.verwerfe_abgelaufene_freigaben(nur_id=proposal_id, sofort=True, akteur=live_akteur)
                 if not weg:
                     self._sende_json(409, {"error": "nothing_to_discard", "grund": "Keine hängende Freigabe mit dieser ID."})
                     return
@@ -1753,16 +1773,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
 
             if pfad == "/v1/live/retry":
                 # Senior-Review W5: hängende Freigabe erneut ausführen (Ticket bleibt serverseitig)
-                live_akteur = self._rolle_oder_abweisen(
-                    event_prefix="live.retry",
-                    pfad=pfad,
-                    erlaubte_rollen=("reviewer",),
-                    grund="Erneutes Ausführen erfordert ein gültiges Reviewer-Token.",
-                )
-                if not live_akteur:
-                    return
-                proposal_id = str(daten.get("proposal_id", "")).strip()
-                gefunden = lese_freigabe_ticket(gate, proposal_id) if re.match(r"^[a-zA-Z0-9_-]{1,64}$", proposal_id) else None
+                gefunden = lese_freigabe_ticket(gate, proposal_id)
                 gate.verwerfe_abgelaufene_freigaben()
                 gefunden = lese_freigabe_ticket(gate, proposal_id) if gefunden else None
                 stand = None if gefunden else lese_proposal_status(gate, proposal_id)
@@ -1791,19 +1802,6 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 return
 
             if pfad == "/v1/live/decide":
-                # Erst Rolle pruefen (401/403 inkl. Audit), dann erst das Format der ID
-                live_akteur = self._rolle_oder_abweisen(
-                    event_prefix="live.decide",
-                    pfad=pfad,
-                    erlaubte_rollen=("reviewer",),
-                    grund="Live-Freigabe erfordert ein gültiges Reviewer-Token.",
-                )
-                if not live_akteur:
-                    return
-                proposal_id = str(daten.get("proposal_id", "")).strip()
-                if not re.match(r"^[a-zA-Z0-9_-]{1,64}$", proposal_id):
-                    self._sende_json(400, {"error": "bad_request", "grund": "Ungültige proposal_id."})
-                    return
                 daten.pop("proposal_id")  # gehört zur Route, das Gate kennt nur die Felder der Entscheidung
                 code, decide_res = gate.entscheide_proposal(token, proposal_id, daten)
                 if code != 200 or decide_res.get("status") != "APPROVED" or not decide_res.get("ticket"):
@@ -1876,21 +1874,18 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
 
             # Punkt 7 (20.12.): Lese-Abgleich und Klärung eines eskalierten Vorgangs über HTTP, nur Reviewer
             if pfad == "/v1/reconcile":
-                code, res = gate.gleiche_ab(token, str(daten.get("proposal_id", "")))
+                code, res = gate.gleiche_ab(token, proposal_id)
                 self._sende_json(code, res)
                 return
 
             # Not-Aus (21.12.): nur Reviewer, mit Grund. Der MCP-Proxy hält nur das Agent-Token und bietet ihn nicht an.
             if pfad == "/v1/not-aus":
-                aktion = str(daten.get("aktion", "")).strip().lower()
+                aktion = daten.get("aktion", "").strip().lower()
                 if aktion not in ("ausloesen", "aufheben"):
-                    # Erst Rolle prüfen (401/403 inkl. Audit), dann erst die Aktion (Gegenaudit 22.12.)
-                    if self._rolle_oder_abweisen(event_prefix="not_aus", pfad=pfad, erlaubte_rollen=("reviewer",),
-                                                 grund="Not-Aus nur mit Reviewer-Token."):
-                        self._sende_json(400, {"error": "bad_request", "grund": "aktion muss 'ausloesen' oder 'aufheben' sein."})
+                    self._sende_json(400, {"error": "bad_request", "grund": "aktion muss 'ausloesen' oder 'aufheben' sein."})
                     return
                 setze = gate.loese_not_aus if aktion == "ausloesen" else gate.hebe_not_aus_auf
-                code, res = setze(token, str(daten.get("grund", "")))
+                code, res = setze(token, daten.get("grund", ""))
                 self._sende_json(code, res)
                 return
 
@@ -1910,8 +1905,7 @@ def erstelle_server(gate: FreigabeGate, host: str = "127.0.0.1", port: int = 878
                 return
 
             if pfad == "/v1/resolve":
-                code, res = gate.klaere_manuell(token, str(daten.get("proposal_id", "")), str(daten.get("ergebnis", "")),
-                                                str(daten.get("notiz", "")))
+                code, res = gate.klaere_manuell(token, proposal_id, daten.get("ergebnis", ""), daten.get("notiz", ""))
                 self._sende_json(code, res)
                 return
 

@@ -27,7 +27,7 @@ from gate_server import erstelle_server, lese_proposal_status, liste_offene_prop
 from mcp_gate_proxy import GateClient, propose_action
 from test_live_knoepfe import ruf
 
-ERWARTETE_ANZAHL = 49
+ERWARTETE_ANZAHL = 50
 T0 = 2_000_000_000
 MANDANT = "alpenblick-hotel"
 ergebnisse: list[tuple[str, bool]] = []
@@ -401,6 +401,12 @@ def main() -> int:
                "Agent gleich Reviewer": {"agent_token": REVIEWER}, "ohne Namen": {"weitere_reviewer_tokens": {"x-token": " "}}, "leeres Token": {"weitere_reviewer_tokens": {"": "anna"}}}
     los = [name for name, mehr in doppelt.items() if startet(**mehr)]
     check("Ein Token für zwei Rollen, ohne Namen oder leer: das Gate startet nicht. Gegenprobe: verschiedene Tokens gehen", not los and startet(weitere_reviewer_tokens=personen), f"startet trotzdem: {los}")
+    # 30.12.: zwei Token, ein Name. Im Protokoll wären zwei Menschen dieselbe Person, und die Drosselung zählte sie zusammen.
+    gleich = {"zwei Reviewer": {"weitere_reviewer_tokens": {"t-1": "anna", "t-2": "anna"}}, "nur anders geschrieben": {"weitere_reviewer_tokens": {"t-1": "Anna", "t-2": "anna "}},
+              "Reviewer heißt wie ein Agent": {"weitere_agent_tokens": {"t-1": "anna"}, "weitere_reviewer_tokens": {"t-2": "anna"}},
+              **{f"heißt wie {n}": {"weitere_reviewer_tokens": {"t-1": n}} for n in ("ad-ops-agent", "account-team@agentur.example", "ausfuehr-worker")}}
+    los = [name for name, mehr in gleich.items() if startet(**mehr)]
+    check("Zwei Token mit demselben Namen: das Gate startet nicht", not los, f"startet trotzdem: {los}")
     lies = getattr(gate_server, "lies_personen", lambda _text: None)
     gelesen = []
     for text in ("", "anna=eins, ben=zwei=drei", "anna", "=eins", "anna=", "anna=eins,ben=eins"):
