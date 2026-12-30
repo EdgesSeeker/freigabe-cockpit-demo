@@ -192,9 +192,9 @@ def liste_offene_proposals(gate: FreigabeGate, *, jetzt_ts: float | None = None)
             )
             -- Lücke 1 (21.12.): reihum zwischen Agenten, innerhalb eines Agenten der Reihe nach
             ORDER BY platz_im_agenten ASC, created_at ASC, proposal_id ASC
-            LIMIT ?
+            LIMIT ? * (SELECT MAX(1, COUNT(DISTINCT mandant_id)) FROM proposals WHERE status = 'PENDING_APPROVAL')
             """,
-            (jetzt, MAX_OFFENE_PROPOSALS * max(1, len(gate.erlaubte_mandanten))),  # Liste fasst jede volle Warteschlange
+            (jetzt, MAX_OFFENE_PROPOSALS),  # Liste fasst jede volle Warteschlange, auch die eines Mandanten, der inzwischen entzogen ist
         ).fetchall()
         neins = _letztes_nein(conn) if rows else {}
         veraltet = {r["proposal_id"]: gate.warum_veraltet(conn, r) for r in rows}

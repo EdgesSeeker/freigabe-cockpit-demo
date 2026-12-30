@@ -15,7 +15,7 @@ window.MUTATIONSTEST = {
   {"reihe": "test_luecken.py", "exit_code": 0, "zeile": "Ergebnis (Lücken): 41/41 Prüfungen bestanden."},
   {"reihe": "test_pruefer.py", "exit_code": 0, "zeile": "Ergebnis (Prüferfunde): 65/65 Prüfungen bestanden."},
   {"reihe": "test_not_aus.py", "exit_code": 0, "zeile": "Ergebnis (Not-Aus): 19/19 Prüfungen bestanden."},
-  {"reihe": "test_fremdpruefer.py", "exit_code": 0, "zeile": "Ergebnis (Fremdprüfer): 54/54 Prüfungen bestanden."},
+  {"reihe": "test_fremdpruefer.py", "exit_code": 0, "zeile": "Ergebnis (Fremdprüfer): 64/64 Prüfungen bestanden."},
   {"reihe": "test_offene_punkte.py", "exit_code": 0, "zeile": "Ergebnis (Offene Punkte): 50/50 Prüfungen bestanden."},
   {"reihe": "test_behauptungen.py", "exit_code": 0, "zeile": "Ergebnis (Behauptungen): 28/28 Prüfungen bestanden."},
   {"reihe": "test_live_knoepfe.py", "exit_code": 0, "zeile": "Ergebnis (Live-Knöpfe): 24/24 Prüfungen bestanden."},
@@ -26,9 +26,9 @@ window.MUTATIONSTEST = {
   {"reihe": "test_zufall.py", "exit_code": 0, "zeile": "Ergebnis (Zufallsfolgen): 3/3 Prüfungen bestanden."},
   {"reihe": "test_varianten.py", "exit_code": 0, "zeile": "Ergebnis (Varianten): 66/66 Prüfungen bestanden."}
  ],
- "erkannt": 217,
+ "erkannt": 224,
  "nur_absturz": 10,
- "gesamt": 218,
+ "gesamt": 225,
  "mutationen": [
   {"id": "M01", "was": "Einmal-Verbrauch: Status-Bedingung beim Verbrauch des Tickets weg", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["eval_check.py", "demo_connector.py", "test_review_funde.py", "test_sperre.py", "test_grenzen.py", "test_offene_punkte.py", "test_zufall.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T16:57Z"},
   {"id": "M02", "was": "Einmal-Verbrauch: Prüfung der Zeilenzahl weg", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["eval_check.py", "demo_connector.py", "test_review_funde.py", "test_sperre.py", "test_grenzen.py", "test_offene_punkte.py", "test_zufall.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T19:44Z"},
@@ -88,7 +88,7 @@ window.MUTATIONSTEST = {
   {"id": "L05", "was": "/live verschweigt unklare Ausgänge", "datei": "gate_server.py", "status": "erkannt", "rot_in": ["test_live_knoepfe.py", "test_technikpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T20:10Z"},
   {"id": "L06", "was": "/live zeigt den Not-Aus nicht", "datei": "gate_server.py", "status": "erkannt", "rot_in": ["test_live_knoepfe.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T16:57Z"},
   {"id": "L07", "was": "Stufe 1 gilt ohne Probelauf", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["eval_check.py", "test_review_funde.py", "test_peec.py", "test_grenzen.py", "test_angriffe.py", "test_pruefer.py", "test_probelauf.py", "test_eingaenge.py", "test_fliesstext.py", "test_technikpruefer.py"], "erkannt_durch": "absturz", "zeit": "2026-12-26T20:10Z"},
-  {"id": "L13", "was": "Pfade dürfen mehrere Schreibweisen haben", "datei": "rules.py", "status": "erkannt", "rot_in": ["test_angriffe.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T21:27Z"},
+  {"id": "L13", "was": "Pfade dürfen mehrere Schreibweisen haben", "datei": "rules.py", "status": "erkannt", "rot_in": ["test_angriffe.py", "test_fremdpruefer.py", "test_varianten.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T21:14Z"},
   {"id": "L14", "was": "Groß geschriebene Kennung gilt als neu", "datei": "rules.py", "status": "erkannt", "rot_in": ["test_sperre.py", "test_angriffe.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T18:21Z"},
   {"id": "L15", "was": "Abgelehnte Seite mit neuem Text läuft auf Stufe 1 durch", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_angriffe.py", "test_probelauf.py", "test_technikpruefer.py"], "erkannt_durch": "absturz", "zeit": "2026-12-30T18:21Z"},
   {"id": "L17", "was": "Agent schreibt eigene Sätze in die Zeile „Geprüft“", "datei": "rules.py", "status": "erkannt", "rot_in": ["test_behauptungen.py", "test_fliesstext.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T19:55Z"},
@@ -133,7 +133,7 @@ window.MUTATIONSTEST = {
   {"id": "K10", "was": "Ein KI-Aufruf steht nicht im Protokoll", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_fliesstext.py"], "erkannt_durch": "absturz", "zeit": "2026-12-26T20:10Z"},
   {"id": "P20", "was": "Peec: ein 401 wird wiederholt", "datei": "peec_connector.py", "status": "erkannt", "rot_in": ["test_peec.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-28T19:19Z"},
   {"id": "K12", "was": "Behauptete Zustimmung ohne Warnung", "datei": "rules.py", "status": "erkannt", "rot_in": ["test_fliesstext.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T21:27Z"},
-  {"id": "K13", "was": "Der Text des Agenten zählt als Begründung des Menschen", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_fliesstext.py", "test_varianten.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T19:55Z"},
+  {"id": "K13", "was": "Der Text des Agenten zählt als Begründung des Menschen", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_fremdpruefer.py", "test_fliesstext.py", "test_varianten.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T21:14Z"},
   {"id": "W12", "was": "Abgelaufenes Ticket heißt weiter freigegeben", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T16:57Z"},
   {"id": "W13", "was": "Gleicher Vorschlag ergibt zwei Karten", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T20:35Z"},
   {"id": "W14", "was": "Veraltete Karte gilt als dieselbe", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T20:35Z"},
@@ -154,7 +154,7 @@ window.MUTATIONSTEST = {
   {"id": "A23", "was": "Beim Ändern gilt die Ausnahme für jeden Betrag", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T20:35Z"},
   {"id": "A24", "was": "Die Pause fällt für jeden Wert weg", "datei": "rules.py", "status": "erkannt", "rot_in": ["eval_check.py", "demo_connector.py", "test_review_funde.py", "test_offene_punkte.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T21:27Z"},
   {"id": "A25", "was": "Die Ausnahme gilt auch für eine andere Kampagne", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_offene_punkte.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-26T20:35Z"},
-  {"id": "A31", "was": "Ein zurückgenommenes Nein kommt beim Neustart wieder", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-27T00:55Z"},
+  {"id": "A31", "was": "Ein zurückgenommenes Nein kommt beim Neustart wieder", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T21:14Z"},
   {"id": "A32", "was": "Nach dem Zurücknehmen lebt eine alte Freigabe wieder auf", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T18:21Z"},
   {"id": "A33", "was": "Eine alte Freigabe unter derselben ID lebt wieder auf", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T18:21Z"},
   {"id": "A34", "was": "Der alte Schlüssel liefert weiter die abgelehnte Karte", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_sperre.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T18:21Z"},
@@ -247,6 +247,13 @@ window.MUTATIONSTEST = {
   {"id": "Y19", "was": "Das Aufräumen macht aus einem fertigen Aufruf einen unklaren", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_technikpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T19:55Z"},
   {"id": "Y20", "was": "Ein laufender Aufruf zählt als Abweichung", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_probelauf.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T19:55Z"},
   {"id": "Y21", "was": "Ein abgeglichener Fall zählt im Probelauf nicht", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_probelauf.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T19:55Z"},
-  {"id": "Y22", "was": "Eine Fehlversuchs-Flut füllt das Protokoll", "datei": "protokoll.py", "status": "erkannt", "rot_in": ["test_protokoll.py", "test_angriffe.py", "test_fremdpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T19:55Z"}
+  {"id": "Y22", "was": "Eine Fehlversuchs-Flut füllt das Protokoll", "datei": "protokoll.py", "status": "erkannt", "rot_in": ["test_protokoll.py", "test_angriffe.py", "test_fremdpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T19:55Z"},
+  {"id": "Z01", "was": "Der Not-Aus direkt vor dem Schreiben zählt nicht mehr", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_fremdpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T21:14Z"},
+  {"id": "Z02", "was": "Ein Nein direkt vor dem Schreiben zählt nicht mehr", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_fremdpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T21:14Z"},
+  {"id": "Z03", "was": "Ein altes Nein geht mit dem alten Standardwert verloren", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_fremdpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T21:14Z"},
+  {"id": "Z04", "was": "Ein doppeltes Feld in einer Protokollzeile fällt nicht auf", "datei": "protokoll.py", "status": "erkannt", "rot_in": ["test_fremdpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T21:14Z"},
+  {"id": "Z05", "was": "Karten eines entzogenen Mandanten verdrängen die anderen aus der Liste", "datei": "gate_server.py", "status": "erkannt", "rot_in": ["test_angriffe.py", "test_fremdpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T21:14Z"},
+  {"id": "Z06", "was": "Eine Mailadresse mit (at) geht ans Modell", "datei": "fliesstext_pruefer.py", "status": "erkannt", "rot_in": ["test_fremdpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T21:14Z"},
+  {"id": "Z07", "was": "Nur die Begründung des Agenten gilt als abgeschrieben, seine übrigen Texte nicht", "datei": "gate_core.py", "status": "erkannt", "rot_in": ["test_fremdpruefer.py"], "erkannt_durch": "pruefung", "zeit": "2026-12-30T21:14Z"}
  ]
 };

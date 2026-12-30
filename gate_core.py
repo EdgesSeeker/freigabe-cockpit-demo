@@ -31,11 +31,13 @@ from typing import Any, Callable, Iterator
 from handoff import erzeuge_payload_hash, erzeuge_sha256_hash, erzeuge_state_witness, pruefe_ticket, signiere_ticket
 from protokoll import DEMO_AUDIT_SECRET, Protokoll
 from rules import (
+    FLIESSTEXT_FELDER,
     OHNE_QUELLE,
     WERKZEUGE_MIT_ZIEL,
     abgeschrieben,
     lies_anfrage,
     pruefe_vorgang,
+    pruefe_werkzeug_args,
     stufe_heute,
     _normalisiere_texte,
     baue_pruefstand,
@@ -479,11 +481,17 @@ class FreigabeGate:
             for r in conn.execute("SELECT rowid, ziel FROM blocked_targets").fetchall():
                 if (neu := gleiche_kennung(r["ziel"])) not in ("", r["ziel"]):
                     conn.execute("UPDATE OR REPLACE blocked_targets SET ziel = ? WHERE rowid = ?", (neu, r["rowid"]))
-            # Ändert sich sperr_form, trägt eine alte Ablehnung noch die alte Form. Hier bekommt sie die neue dazu.
+            # Ändert sich sperr_form oder das Schema, trägt eine alte Ablehnung noch die alte Form. Hier bekommt sie die neue dazu, über denselben
+            # Weg wie ein neuer Vorschlag. Besteht der alte Inhalt das Schema nicht mehr, kann ihn auch niemand mehr vorschlagen.
             for r in conn.execute("SELECT p.mandant_id, p.tool_name, p.args_json, p.vorschlag_id, a.notiz, a.decided_at FROM proposals p "
                                   "JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.status = 'REJECTED' AND a.aufgehoben_am IS NULL").fetchall():
+                roh = json.loads(r["args_json"])
+                try:
+                    neu = erzeuge_sperr_hash(r["mandant_id"], r["tool_name"], pruefe_werkzeug_args(r["tool_name"], roh)[0] or roh)
+                except ValueError:  # etwa eine Kommazahl, die es bis zum 15.12. gab
+                    continue
                 conn.execute("INSERT OR IGNORE INTO blocked_hashes (payload_hash, vorschlag_id, grund, blocked_at) VALUES (?, ?, ?, ?)",
-                             (erzeuge_sperr_hash(r["mandant_id"], r["tool_name"], json.loads(r["args_json"])), r["vorschlag_id"], r["notiz"], r["decided_at"]))
+                             (neu, r["vorschlag_id"], r["notiz"], r["decided_at"]))
 
     def _abweisen(self, event: str, status_code: int, akteur_rolle: str, akteur_id: str,
                   details: dict[str, Any], jetzt_ts: float | None, antwort: dict[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -1933,7 +1941,8 @@ class FreigabeGate:
             stufe = stufe_heute(prop["tool_name"], int(prop["stufe"]))
             final_args, code, grund = pruefe_vorgang(prop["mandant_id"], prop["tool_name"], {**original_args, **(edited_args or {})}, stufe, notiz)
             zitat = next((z["text"] for z in json.loads(prop["validate_only_json"] or "{}").get("pruefstand") or [] if z["status"] == "zitat"), "")
-            if code != "note_required" and stufe >= 3 and abgeschrieben(notiz, zitat):
+            agententexte = "\n".join([zitat, *(str(v) for k, v in original_args.items() if k in FLIESSTEXT_FELDER)])  # jeder Text des Agenten, nicht nur die Begründung
+            if code != "note_required" and stufe >= 3 and abgeschrieben(notiz, agententexte):
                 code, grund = "note_required", "Das ist der Text des Agenten. Schreib in eigenen Worten, warum es in Ordnung ist."
             if code == "note_required":
                 return self._abweisen("decision.note_required_blocked", 400, rolle, akteur_id, {"proposal_id": proposal_id, "stufe": stufe, "grund": grund}, now,
@@ -2434,6 +2443,15 @@ class FreigabeGate:
         finally:
             self._laeuft.discard(proposal_id)
 
+    def _angehalten(self, conn: sqlite3.Connection, mandant_id: str, tool_name: str, args: dict[str, Any], proposal_id: str) -> str | None:
+        """Der letzte Blick, in derselben Transaktion wie das Schreiben (fremder Blick 30.12.): Kam der Not-Aus oder ein Nein, während das Ticket
+        verbraucht und das Protokoll geschrieben wurde? Nur vor dem Aufruf zu fragen reichte nicht, solange zwei auf die Datenbank warten."""
+        if self._not_aus_in_conn(conn)["aktiv"]:
+            return "kurz vor dem Schreiben kam der Not-Aus"
+        zeile = conn.execute("SELECT vorschlag_id FROM proposals WHERE proposal_id = ?", (proposal_id,)).fetchone()
+        vid = zeile["vorschlag_id"] if zeile else ""  # ohne Vorschlag schreibt nur testlauf.py direkt, Not-Aus und Sperre nach Inhalt gelten auch dort
+        return self._sperrgrund_in_conn(conn, mandant_id, vid, erzeuge_sperr_hash(mandant_id, tool_name, args), tool_name, args)
+
     def _sende_einmal(self, mandant_id: str, tool_name: str, args: dict[str, Any], campaign_id: str, aktueller_zustand: dict[str, Any],
                       proposal_id: str, now: int, rolle: str, akteur_id: str) -> tuple[int, dict[str, Any]]:
         """Der Schreibaufruf und sein Ergebnis. Ab hier ist das Ticket verbraucht, der Vorgang steht auf EXECUTING."""
@@ -2558,6 +2576,8 @@ class FreigabeGate:
             if erzeuge_state_witness(jetzt) != erzeuge_state_witness(zustand_vorher):
                 conn.execute("ROLLBACK")
                 raise ZielAbgelehnt("Zielzustand hat sich seit der Prüfung geändert")
+            if grund := self._angehalten(conn, mandant_id, tool_name, args, proposal_id):
+                raise ZielAbgelehnt(grund)
             neuer_zustand = dict(jetzt)
             if jetzt.get("campaign_status") == "NEW" and tool_name != "google_ads.set_budget":  # zweite Linie hinter _trockenlauf
                 raise ZielAbgelehnt("Diese Kampagne gibt es nicht. Neu anlegen geht nur mit einem Budget")

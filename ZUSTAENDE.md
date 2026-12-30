@@ -39,6 +39,7 @@ Kurzfassung für den Gegentest. Quelle ist der Code in `gate_core.py`, nicht ein
 | `EXECUTING` | für das Werkzeug ist kein Zielsystem angeschlossen | `LOGGED_ONLY` | nur protokolliert, `ausgefuehrt` ist falsch. Einträge von vor dem 26.12. heißen noch `EXECUTED` und werden genauso angezeigt |
 | `EXECUTING` | Protokoll nicht beschreibbar, bevor der Aufruf rausgeht | `FAILED_DEFINITE`, 503 `protokoll_klemmt` | der Aufruf ging nie raus. Lässt sich auch das nicht speichern, holt es der nächste Blick auf `/live` nach. Startet das Gate vorher neu, gilt der Vorgang wie jeder abgebrochene |
 | `PENDING_APPROVAL`, `APPROVED` | Freigeben oder Ausführen, während ein anderer Vorgang zu derselben Kampagne läuft, unklar ist oder bei einem Menschen liegt | bleibt, 409 `ziel_unklar` | auch Pausieren wartet dann. Das Ticket bleibt unverbraucht |
+| `EXECUTING` | Not-Aus oder Nein kommt im letzten Moment vor dem Schreiben | `FAILED_DEFINITE`, 409 | nichts geändert, das Ticket ist verbraucht (`_angehalten`) |
 | `EXECUTING` | Ziel lehnt eindeutig ab (`ZielAbgelehnt`) | `FAILED_DEFINITE`, 409 | nichts geändert, Korrektur braucht einen neuen Vorschlag |
 | `EXECUTING` | Zeitüberschreitung, Abbruch, 5xx, unbekannter Fehler | `OUTCOME_UNKNOWN`, 504 | kein Neuversuch |
 | `EXECUTING` | Ergebnis lässt sich nicht speichern | `OUTCOME_UNKNOWN`, 504 | klemmt auch das, holt der nächste Blick auf `/live` oder der nächste Abgleich den Vorgang nach, ohne Neustart. Ohne Zielsystem gibt es nichts nachzulesen, dann wird es `LOGGED_ONLY` |
@@ -74,7 +75,7 @@ Beim Ablehnen kann der Reviewer das Nein auf das ganze Ziel ausdehnen (`reichwei
 
 ## Protokoll (Audit-Kette mit Outbox)
 
-Jeder Zustandswechsel schreibt seinen Eintrag in derselben SQLite-Transaktion in `audit_outbox`. Danach wird er ins hash-verkettete `audit.jsonl` übertragen und aus der Outbox gelöscht. Stürzt das Gate dazwischen ab, trägt der nächste Start ihn nach. Ein Eintrag, der schon im Log steht, aber noch in der Outbox liegt, wird nicht doppelt geschrieben. Der Anker neben dem Log zeigt ein abgeschnittenes Ende. Bricht das Schreiben mitten in einer Zeile ab, ist die Kette bis zum nächsten Eintrag ungültig. Der beginnt auf einer neuen Zeile und hält die Lücke fest (`protokoll.luecke`, mit Prüfsumme des Bruchstücks). Danach ist die Kette gültig, mit gezählter Lücke. Eine unlesbare Zeile ohne diesen Vermerk bleibt ein Fehler.
+Jeder Zustandswechsel schreibt seinen Eintrag in derselben SQLite-Transaktion in `audit_outbox`. Danach wird er ins hash-verkettete `audit.jsonl` übertragen und aus der Outbox gelöscht. Stürzt das Gate dazwischen ab, trägt der nächste Start ihn nach. Ein Eintrag, der als letzter im Log steht, aber noch in der Outbox liegt, wird nicht doppelt geschrieben. Klemmt nur das Löschen und kommt vorher noch eine Abweisung ins Log, steht er zweimal da, mit derselben `outbox_id`. Der Anker neben dem Log zeigt ein abgeschnittenes Ende. Bricht das Schreiben mitten in einer Zeile ab, ist die Kette bis zum nächsten Eintrag ungültig. Der beginnt auf einer neuen Zeile und hält die Lücke fest (`protokoll.luecke`, mit Prüfsumme des Bruchstücks). Danach ist die Kette gültig, mit gezählter Lücke. Eine unlesbare Zeile ohne diesen Vermerk bleibt ein Fehler.
 
 ## Regeln, die immer gelten
 

@@ -77,6 +77,10 @@ def pruefe_audit_kette(audit_pfad: str | Path, schluessel: str = DEMO_AUDIT_SECR
         if genannt != offen:
             return nein(f"Zeile {erste_offene}: unlesbar, und der nächste Eintrag nennt sie nicht als Lücke." if offen
                         else f"Zeile {idx}: nennt eine Lücke, die nicht da ist.")
+        # Verglichen wird die Zeile selbst, nicht nur ihr Inhalt (fremder Blick 30.12.): Bei einem doppelten Feld gilt sonst das letzte, und davor
+        # könnte „Die Chefin hat zugestimmt“ stehen. Unter Windows endet eine Zeile mit CR LF.
+        if zeile.removesuffix(b"\r") != json.dumps(obj, ensure_ascii=False).encode("utf-8", "surrogatepass"):
+            return nein(f"Zeile {idx}: steht nicht so da, wie das Gate sie geschrieben hat (Eintrag manipuliert).")
         if obj.get("prev_hash") != erwarteter_prev:
             return nein(f"Zeile {idx}: prev_hash stimmt nicht (Kette unterbrochen oder Zeile gelöscht).")
         gespeicherter_hash = obj.get("entry_hash")

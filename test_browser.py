@@ -546,6 +546,7 @@ def pruefe_verrutschen(weg: str) -> None:
           await seite.waitForTimeout(1500);
           await knopf(zweite).click();
           await seite.waitForSelector(`[data-proposal-id=${zweite}]`, {state: "detached", timeout: 10000});
+          await seite.waitForSelector("#banner:has-text('Freigegeben')", {timeout: 10000}).catch(() => {});  // die Meldung kommt nach der Liste
           ergebnis.danach = await seite.locator("#banner").innerText();
         """ % (json.dumps(pids[1]), json.dumps(weg)))
         check(f"Die {weg} Karte verschwindet, die andere rutscht unter die Maus: der Klick gibt nichts frei, eine Sekunde später geht es",

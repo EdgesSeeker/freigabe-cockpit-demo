@@ -37,10 +37,10 @@ MAX_GLEICHZEITIG = 3  # so viele Programme laufen höchstens zugleich, wer warte
 
 # Sieht etwas so aus, geht der Text an kein Modell. Lieber einmal zu oft: dann liest der Mensch ohne Hilfe.
 # Namen erkennt das nicht, dafür bräuchte es wieder ein Modell.
-_STRICH = r"[\s().,/\u2010-\u2015\u2212-]"
+_STRICH = r"[\s().,/_|'\u2019\u00b7\u2022\u2010-\u2015\u2043\u2212-]"  # ohne Doppelpunkt, sonst wären Öffnungszeiten eine Nummer
 KONTAKTDATEN = re.compile(
-    r"[^\s@]+@[^\s@]+\.[^\s@]+"  # Mailadresse
-    rf"|\b[a-z]{{2}}\d{{2}}(?=(?:\D{{0,6}}\d){{8}})(?:{_STRICH}?[a-z0-9]{{4}}){{2,}}",  # IBAN: Land, zwei Prüfziffern, Vierergruppen
+    r"[^\s@]+@[^\s@]+\.[^\s@]+|\w\s?@\s?[\w.-]+\.[a-z]{2,}|[\[({]\s?at\s?[\])}]"  # Mailadresse, auch „max @ firma.de“ und „max (at) firma.de“
+    rf"|\b[a-z]{{2}}\d{{2}}(?=(?:\D{{0,6}}\d){{8}})(?:{_STRICH}{{0,3}}[a-z0-9]{{4}}){{2,}}",  # IBAN: Land, zwei Prüfziffern, Vierergruppen
     re.IGNORECASE)
 NUMMER_ANFANG = re.compile(r"(?<!\w)(?<!\d[.,-])[+0]")
 NUMMER = re.compile(rf"[+0](?:{_STRICH}*\d){{7,}}")  # Telefonnummer: beginnt mit + oder 0, dann mindestens sieben Ziffern

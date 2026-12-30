@@ -424,8 +424,8 @@ _DOPPELGAENGER = str.maketrans(
     "\u0425\u04ae\u050c\u04d2\u04e6\u03b1\u03b9\u03ba\u03bd\u03bf\u03c1\u03c5\u0391\u0392\u0395\u0396"
     "\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u0131\u0251\u0261"
     "\u0585\u0578\u057d\u0570\u0581\u0575\u0555\u054d"
-    "\u2018\u2019\u201a\u201b\u2032\u02b9\u02bc\u00b4`\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb",
-    "aceopxykijsdqwhlväöABCEHIJKMOPSTXYGÄÖaikvopuABEZHIKMNOPTYXiag" "onuhgjOU" "'''''''''" '"""""""',
+    "\u2018\u2019\u201a\u201b\u2032\u02b9\u02bc\u00b4`\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb\u2039\u203a",
+    "aceopxykijsdqwhlväöABCEHIJKMOPSTXYGÄÖaikvopuABEZHIKMNOPTYXiag" "onuhgjOU" "'''''''''" '"""""""' "''",
 )
 
 
@@ -464,10 +464,10 @@ PFAD_FELDER = ("page", "slug")
 
 
 def pruefe_pfad(wert: str) -> str | None:
-    """Ein Pfad hat genau eine Schreibweise (fremder Blick 24.12.). Sonst kommt eine abgelehnte Seite als './seite' oder 'seite/' wieder,
-    und '..' führt aus entwurf/ heraus. Abweisen statt umschreiben: ausgeführt wird, was auf der Karte steht."""
+    """Jede Kennung hat genau eine Schreibweise (fremder Blick 24.12., seit 30.12. auch Berichte und Kampagnen). Sonst kommt eine abgelehnte Seite
+    als './seite' oder 'seite/' wieder, und '..' führt aus entwurf/ heraus. Abweisen statt umschreiben: ausgeführt wird, was auf der Karte steht."""
     if any(not teil.strip(".") for teil in wert.split("/")):
-        return "Pfad nur in einfacher Schreibweise: ohne leere Teile, ohne '.' oder '..' als Teil."
+        return "Nur in einfacher Schreibweise: ohne leere Teile, ohne '.' oder '..' als Teil."
     return None
 
 
@@ -548,7 +548,7 @@ def pruefe_werkzeug_args(tool_name: str, args: dict[str, Any]) -> tuple[dict[str
         if typ is int and feld in INT_HOECHSTWERTE and wert > INT_HOECHSTWERTE[feld]:
             return None, f"Feld '{feld}' liegt über dem Höchstwert {INT_HOECHSTWERTE[feld]}."
         if typ is str:
-            text_fehler = pruefe_feldtext(feld, wert) or (pruefe_pfad(wert) if feld in PFAD_FELDER else None)
+            text_fehler = pruefe_feldtext(feld, wert) or (None if feld in FLIESSTEXT_FELDER else pruefe_pfad(wert))
             if text_fehler:
                 return None, text_fehler
     if "campaign_id" in bereinigt:

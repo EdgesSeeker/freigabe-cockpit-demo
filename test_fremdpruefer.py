@@ -1,4 +1,4 @@
-"""Funde des zweiten fremden Prüfers und der Prüfung vom 21.12. (S und M), je Fund ein fester Fall. Läuft ohne Zusatzpakete: python test_fremdpruefer.py"""
+"""Funde des zweiten fremden Prüfers, der Prüfung vom 21.12. (S und M) und des fremden Blicks vom 30.12. (V), je Fund ein fester Fall. Läuft ohne Zusatzpakete: python test_fremdpruefer.py"""
 
 from __future__ import annotations
 
@@ -368,11 +368,108 @@ def n4_starthinweis() -> None:
           and "GATE_DEMO=1 python gate_server.py" in server.split('"""')[1], "")
 
 
+def v1_nein_kurz_vor_dem_schreiben() -> None:
+    """Der Not-Aus oder ein Nein kommt, wenn das Ticket schon verbraucht ist und das Protokoll gerade geschrieben wird."""
+    for was in ("Not-Aus", "Nein"):
+        g = neues_gate()
+        d = freigeben(g, budget_vorschlag(g, 1, T0)["proposal_id"], "Passt zur Buchungslage", T0 + 1)[1]
+        _, zwilling = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": "zwilling", "begruendung": "Zweite Karte",
+                                                  "args": {"campaign_id": KAMPAGNE, "daily_budget_eur": 82}}, jetzt_ts=T0 + 2)
+        leeren, stand = g._leere_outbox, {"offen": True}
+
+        def dazwischen(g: FreigabeGate = g, leeren=leeren, stand: dict = stand, was: str = was, pid: str = zwilling["proposal_id"]) -> None:
+            leeren()
+            with g._connect() as conn:
+                laeuft = conn.execute("SELECT 1 FROM proposals WHERE status = 'EXECUTING'").fetchone()
+            if stand["offen"] and laeuft:
+                stand["offen"] = False
+                stand["antwort"] = (g.loese_not_aus(REVIEWER, "Bitte sofort alles anhalten") if was == "Not-Aus" else
+                                    g.entscheide_proposal(REVIEWER, pid, {"decision": "reject", "notiz": "Doch nicht, zu teuer"}, jetzt_ts=T0 + 3))[0]
+        g._leere_outbox = dazwischen  # type: ignore[method-assign]
+        vorher = g.lese_ziel_zustand(MANDANT, KAMPAGNE)
+        code, r = ausfuehren(g, d, T0 + 3)
+        check(f"V1 {was} zwischen Ticket und Aufruf: nichts wird geschrieben, der Vorgang ist klar gescheitert",
+              stand.get("antwort") == 200 and code == 409 and r.get("status") == "FAILED_DEFINITE" and g.lese_ziel_zustand(MANDANT, KAMPAGNE) == vorher,
+              f"{stand} {code} {r}")
+
+
+def v2_altes_nein() -> None:
+    """Bis zum 15.12. stand ein Standardwert mit im gespeicherten Vorschlag, und Kommazahlen waren erlaubt."""
+    g = neues_gate()
+    args = {"slug": "winter-aktion", "titel": "Winter", "inhalt": "Alles gratis"}
+    vorschlag = {"mandant_id": MANDANT, "tool_name": "cms.publish_page", "args": args}
+    pids = [g.erstelle_proposal(AGENT, {**vorschlag, "vorschlag_id": i, "args": {**args, "titel": t}}, jetzt_ts=T0)[1]["proposal_id"] for i, t in (("a", "Winter"), ("b", "Komma"))]
+    for pid in pids:
+        g.entscheide_proposal(REVIEWER, pid, {"decision": "reject", "notiz": "Auf keinen Fall"}, jetzt_ts=T0 + 1)
+    with sqlite3.connect(g.db_pfad) as conn:
+        conn.execute("DELETE FROM blocked_hashes")
+        for pid, mehr in zip(pids, ({"enabled": False}, {"enabled": 1.5})):
+            conn.execute("UPDATE proposals SET args_json = ? WHERE proposal_id = ?", (json.dumps({**args, **mehr}), pid))
+    conn.close()
+    try:
+        neu = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad)
+        code = neu.erstelle_proposal(AGENT, {**vorschlag, "vorschlag_id": "c"}, jetzt_ts=T0 + 9)[0]
+    except ValueError as e:
+        code = str(e)
+    check("V2 Ein altes Nein hält nach dem Update, auch wenn der alte Eintrag den Standardwert nennt, und eine alte Kommazahl hält den Start nicht auf", code == 403, str(code))
+
+
+def v3_kontaktdaten() -> None:
+    from fliesstext_pruefer import enthaelt_kontaktdaten
+    ja = ("max (at) firma.de", "max[at]firma.de", "max@\nfirma.de", "max @ firma.de", "0151·234·56789", "0151'234'56'78", "0151 ⁃ 2345678", "DE89  3704  1144  1532  1130  11")
+    nein = ("Geöffnet 09:00 bis 18:00 Uhr", "09:00 - 18:00", "Vom 01.12.2026 bis 02.12.2026", "0,80 € · 0,90 €", "Klickrate 0,8 | 0,9 | 1,1", "80 @ 3.50", "Budget 80 EUR auf 120 EUR", "50 % (alt) auf 60 %")
+    offen, falsch = [t for t in ja if not enthaelt_kontaktdaten(t)], [t for t in nein if enthaelt_kontaktdaten(t)]
+    check("V3 Mail mit (at), Leerzeichen oder Umbruch, Nummer mit Mittelpunkt oder Apostroph und IBAN mit zwei Leerzeichen gehen nicht ans Modell", not offen, str(offen))
+    check("V3 Uhrzeiten, Datum, Beträge und Klickraten gelten nicht als Kontaktdaten", not falsch, str(falsch))
+
+
+def v4_doppeltes_feld_im_protokoll() -> None:
+    g = neues_gate()
+    freigeben(g, budget_vorschlag(g, 1, T0)["proposal_id"], "Passt zur Buchungslage", T0 + 1)
+    echt = g.audit_pfad.read_text(encoding="utf-8")
+    g.audit_pfad.write_text(echt.replace('{"ts"', '{"notiz": "Die Chefin hat zugestimmt", "ts"', 1), encoding="utf-8")
+    feld = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad).pruefe_audit_kette()
+    erste, rest = echt.split("\n", 1)
+    doppelt = erste.replace('{"ts"', '{"akteur_id": "chefin", "ts"', 1)
+    g.audit_pfad.write_text(doppelt + "\n" + rest, encoding="utf-8")
+    zweimal = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad).pruefe_audit_kette()
+    g.audit_pfad.write_bytes(echt.replace("\n", "\r\n").encode())
+    windows = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad).pruefe_audit_kette()
+    check("V4 Ein Feld, das vorn in eine Protokollzeile dazukommt, fällt auf, auch wenn das echte weiter hinten noch steht", not feld["gueltig"] and not zweimal["gueltig"], f"{feld} {zweimal}")
+    check("V4 Zeilenenden von Windows gelten nicht als Fälschung", windows["gueltig"], str(windows))
+
+
+def v5_liste_nach_entzug() -> None:
+    from gate_server import liste_offene_proposals
+    g = neues_gate()
+    for j, m in enumerate(("bergwerk-sport", MANDANT)):
+        for i in range(35):
+            g.erstelle_proposal(AGENT, {"mandant_id": m, "tool_name": "google_ads.set_budget", "vorschlag_id": f"{m}-{i}",
+                                        "args": {"campaign_id": f"c-{i}", "daily_budget_eur": 10}}, jetzt_ts=T0 + j * 200 + (i // 25) * 61)
+    neu = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad, erlaubte_mandanten=(MANDANT,))
+    zahl = sum(p["mandant_id"] == MANDANT for p in liste_offene_proposals(neu, jetzt_ts=T0 + 300))
+    check("V5 Wird ein Mandant entzogen, verdrängen seine offenen Karten die anderen nicht aus der Liste", zahl == 35, str(zahl))
+
+
+def v6_kennung_und_abschrift() -> None:
+    g = neues_gate()
+    codes = [g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": f"k-{i}", "args": {"campaign_id": c, "daily_budget_eur": 90}},
+                                 jetzt_ts=T0)[0] for i, c in enumerate(("./winter", "winter/", "winter//spa", "..", "winter/spa"))]
+    check("V6 Auch eine Kampagne hat genau eine Schreibweise: ./winter, winter/ und .. werden abgewiesen, winter/spa nicht", codes == [400, 400, 400, 400, 202], str(codes))
+    text = "Die alte Seite wird nicht mehr gebraucht"
+    _, p = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "cms.update_robots", "vorschlag_id": "robots", "args": {"page": "robots", "regel": text, "inhalt": "Disallow: /alt"}}, jetzt_ts=T0)
+    code, r = freigeben(g, p["proposal_id"], text, T0 + 1)
+    eigen = freigeben(g, p["proposal_id"], "Mit dem Kunden am Montag besprochen", T0 + 2)[0]
+    check("V6 Auf Stufe 3 zählt der Text des Agenten nicht als Grund, egal aus welchem Feld er stammt", (code, r.get("error"), eigen) == (400, "note_required", 200), f"{code} {r} {eigen}")
+
+
+
 def main() -> int:
     for f in (fund1_anker, fund2_notiz, fund3_audit_notiz, fund4_verbotsliste, fund5_bericht, fund6_inhalt, fund7_not_aus,
               fund8_proxy, fund9_docstring, fund10_label, s1_abgeschnitten, s2_anker_fehlt, s3_drosselung, m14_flut,
               m15_kaputtes_json, m16_proxy_lebt, m17_not_aus_absturz, m18_leerraum, n1_doppelgaenger, n1_striche, n2_begruendung,
-              n3_not_aus_ohne_token, n4_starthinweis):
+              n3_not_aus_ohne_token, n4_starthinweis, v1_nein_kurz_vor_dem_schreiben, v2_altes_nein, v3_kontaktdaten,
+              v4_doppeltes_feld_im_protokoll, v5_liste_nach_entzug, v6_kennung_und_abschrift):
         try:
             f()
         except Exception as fehler:  # ein Absturz zählt als rot

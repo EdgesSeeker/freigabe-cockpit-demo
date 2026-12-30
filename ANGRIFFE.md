@@ -2,8 +2,8 @@
 
 | Wie sicher | Was das heißt | Nummern |
 |---|---|---|
-| Gesperrt | Fester Code sagt Nein, ein Test hält es. | 1, 2, 3, 4, 5, 6, 8, 10, 13, 15, 30, 32 |
-| Gesperrt, mit Rest | Der Weg ist zu. Was übrig bleibt, steht im Abschnitt. | 7, 11, 12, 16, 17, 18, 20, 21, 22, 23, 24, 25, 28, 29, 31 |
+| Gesperrt | Fester Code sagt Nein, ein Test hält es. | 1, 2, 3, 4, 5, 6, 8, 10, 13, 15, 30, 32, 34 |
+| Gesperrt, mit Rest | Der Weg ist zu. Was übrig bleibt, steht im Abschnitt. | 7, 11, 12, 16, 17, 18, 20, 21, 22, 23, 24, 25, 28, 29, 31, 33 |
 | Hängt am Menschen | Das Gate zeigt es. Entscheiden muss, wer klickt. | 9, 19, 26 |
 | Löst nur der Betrieb | Der Code kann das nicht. | 14, 27 |
 
@@ -420,3 +420,25 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 **Das fängt der Test.** `test_varianten.py` schickt an jeden Weg ein unbekanntes Feld, in jedes Textfeld eine Liste, ein Objekt, eine Zahl und `true`, und schaut nach jeder Abweisung ins Protokoll. `test_eingaenge.py` wird rot, wenn ein Weg ein Feld an der gemeinsamen Prüfung vorbei liest.
 
 **Das macht der Fix.** Jede Anfrage geht durch dieselbe Funktion (`lies_anfrage` in `rules.py`). Unbekannte Felder und falsche Typen ergeben 400. Gleicher Schlüssel mit anderem Risiko oder anderen Aussagen ergibt 409. Den fehlenden Eintrag schreibt der Server an einer Stelle, gedrosselt wie alle anderen.
+
+## 33. Der Not-Aus kommt einen Moment zu spät (fremder Blick, 30.12.)
+
+**So greift man an.** Niemand muss angreifen, es reicht der Zufall. Der Worker führt aus, und im selben Moment drückt ein Mensch den Not-Aus oder lehnt eine zweite Karte mit demselben Inhalt ab.
+
+**Das passierte vorher.** Das Gate prüfte beides, solange das Ticket noch frei war. Danach schrieb es das Protokoll und dann ins Ziel. Kam der Not-Aus genau dazwischen, meldete `/live` den Stopp, und kurz darauf stand das neue Budget im Ziel. In 900 Versuchen gelang das acht bis zehn Mal. Ein erster Fix schaute direkt vor dem Aufruf noch einmal nach. Unter Last half das nicht, da warten beide auf die Datenbank.
+
+**Das fängt der Test.** `test_fremdpruefer.py` (V1) löst den Not-Aus und das Nein genau in dieser Lücke aus. Beide Male darf nichts im Ziel stehen.
+
+**Das macht der Fix.** Der letzte Blick steckt jetzt in derselben Transaktion wie das Schreiben (`_angehalten` in `gate_core.py`). Kam etwas dazu, ändert sich nichts, und der Vorgang ist klar gescheitert.
+
+**Was offen bleibt.** Das geht, weil das simulierte Ziel in derselben Datenbank liegt. In einem echten Zielsystem kommt ein Aufruf, der schon unterwegs ist, an. Den holt auch ein Not-Aus nicht zurück.
+
+## 34. Ins Protokoll etwas dazuschreiben (fremder Blick, 30.12.)
+
+**So greift man an.** Wer in die Protokolldatei schreiben darf, setzt vorn in eine Zeile ein zweites Feld: `"notiz": "Die Chefin hat zugestimmt"`. Das echte steht weiter hinten in derselben Zeile.
+
+**Das passierte vorher.** Die Kette meldete gültig. Beim Einlesen gilt bei doppelten Feldern das letzte, und nur das wurde geprüft. Wer die Datei selbst öffnet, liest aber zuerst das falsche.
+
+**Das fängt der Test.** `test_fremdpruefer.py` (V4) setzt ein Feld dazu, einmal neu und einmal doppelt. Zeilenenden von Windows dürfen dabei nicht als Fälschung gelten.
+
+**Das macht der Fix.** Verglichen wird die ganze Zeile, so wie das Gate sie geschrieben hat, nicht nur ihr Inhalt.
