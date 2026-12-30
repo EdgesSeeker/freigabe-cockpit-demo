@@ -290,10 +290,12 @@ def main() -> int:
           and ki[1]["antwort_sha256"] == fp.summe(json.dumps({"behauptungen": [budget(80)]})) and ki[0]["antwort_sha256"] != ki[1]["antwort_sha256"], str(ki))
     check("Der Text der Begründung steht nicht im Protokoll", "Beispiel" not in g.audit_pfad.read_text(encoding="utf-8"))
     zahlen = ki_zahlen(g, jetzt_ts=T0)
+    g._merke_ki_aufrufe([{"modell": "claude-haiku-5-5", "ergebnis": "gelesen", "eingabe_token": None, "ausgabe_token": None, "dauer_ms": 1}], MANDANT, "ad-ops-agent", "ohne-token", T0)
+    teilweise = [z["kosten_usd"] for z in ki_zahlen(g, jetzt_ts=T0)]  # ein Teilbetrag darf nicht wie der ganze aussehen
     # Von Hand gerechnet: 18.000 Token zu 0,10 US-Dollar und 400 zu 0,50 je Million sind 0,0018 + 0,0002
     check("Die Zeile in /live zählt richtig und rechnet die Kosten",
           len(zahlen) == 1 and (zahlen[0]["aufrufe"], zahlen[0]["gelesen"], zahlen[0]["ohne_ergebnis"]) == (2, 1, 1) and abs(zahlen[0]["kosten_usd"] - 0.002) < 1e-9
-          and ki_zahlen(g, jetzt_ts=T0 + fp.FENSTER_SEKUNDEN) == [], str(zahlen))
+          and teilweise == [None] and ki_zahlen(g, jetzt_ts=T0 + fp.FENSTER_SEKUNDEN) == [], str((zahlen, teilweise)))
     g, _, _, _, _ = mit_modell(TimeoutError())
     check("Ohne Antwort ist kein Modell und kein Preis bekannt, null Cent steht dort nicht",
           [(z["modell"], z["aufrufe"], z["kosten_usd"]) for z in ki_zahlen(g, jetzt_ts=T0)] == [(None, 2, None)])

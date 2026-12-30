@@ -154,9 +154,11 @@ TOOLS: list[dict[str, Any]] = [
         "title": "Status eines Vorschlags abfragen",
         "description": (
             "Liest den aktuellen Status eines eingereichten Vorschlags beim Freigabe-Gate "
-            "(PENDING_APPROVAL, APPROVED, EXECUTED, REJECTED oder EXPIRED) samt Zielwert. "
-            "LOGGED_ONLY heißt: freigegeben und protokolliert, aber nirgends ausgeführt. "
-            "OUTCOME_UNKNOWN heißt: Ausgang offen, nicht noch einmal vorschlagen. "
+            "(PENDING_APPROVAL, APPROVED, EXECUTING, EXECUTED, REJECTED oder EXPIRED) samt Zielwert. "
+            "AUTO_APPROVED und LOGGED_ONLY heißen: nur vermerkt, nirgends ausgeführt. "
+            "OUTCOME_UNKNOWN und ESCALATED_MANUAL heißen: Ausgang offen, nicht noch einmal vorschlagen. "
+            "RECONCILED_OK heißt: nachträglich geklärt, ist ausgeführt. "
+            "RECONCILED_NOT_EXECUTED und FAILED_DEFINITE heißen: nichts geändert, neu vorschlagen geht. "
             "Liefert nie Freigabe-Tickets oder Reviewer-Daten."
         ),
         "inputSchema": {
@@ -293,7 +295,7 @@ def propose_action(gate: GateClient, argumente: dict[str, Any]) -> dict[str, Any
         if antwort.get("dedupliziert"):
             ergebnis["hinweis"] = "Genau dieser Vorschlag liegt schon beim Menschen, es gibt keine zweite Karte. " + ergebnis["hinweis"]
     elif status == 200 and outcome == "AUTO_APPROVED":
-        ergebnis["hinweis"] = "Routine-Aktion (Stufe 1) automatisch freigegeben, aber noch nicht ausgeführt."
+        ergebnis["hinweis"] = "Routine-Aktion (Stufe 1) ohne Klick vermerkt. Ausgeführt wird dabei nichts. Ein Mensch kann sie später noch ablehnen, dann steht der Status auf REJECTED."
     elif status == 0:
         pass  # Fehlerobjekt des Clients ist bereits selbsterklaerend
     elif status >= 400:

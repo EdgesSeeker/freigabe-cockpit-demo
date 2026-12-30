@@ -245,7 +245,7 @@ def baue_demo_daten() -> dict:
                 "quelle": "Wöchentliche GEO-Prompt-Prüfung (4 KI-Assistenten), 10.12.2026 (Demo, erfunden)",
                 "schritte": [
                     "06:12 Prompt 'Wann hat der Skiservice bei Bergwerk Sport offen?' gegen 4 KI-Systeme geprüft.",
-                    "06:13 Drei Systeme nannten die alte Zeit (17 Uhr) aus einem älteren Verzeichnis-Eintrag; aktuelle Website hatte keinen HTML-Text dazu.",
+                    "06:13 Drei Systeme nannten die alte Zeit (17 Uhr). Die neue stand nur im PDF-Flyer, nicht im Seitentext.",
                     "06:14 Regelprüfung: öffentlich sichtbar, also Stufe 2 (ein Klick zur Übergabe an die Redaktion).",
                 ],
                 "begruendung_lang": "Ein kurzer, klar strukturierter FAQ-Abschnitt direkt im HTML der Service-Seite macht die aktuelle Uhrzeit für Suchmaschinen und KI-Antworten zuverlässig auffindbar. Nach 14 Tagen soll der GEO-Lauf prüfen, ob die neue Zeit übernommen wurde.",
@@ -429,7 +429,7 @@ def baue_demo_daten() -> dict:
             "zeitpunkt": "11.12.2026, 08:15",
             "details": {
                 "quelle": "WordPress Entwurfs-Ordner, 14 Entwürfe geprüft am 11.12.2026",
-                "befund": "Drei interne Links zeigten auf umbenannte Unterseiten (/winter-spa-2025, /skiverleih-alt, /anreise-bus). Alle drei Stellen wurden als Kommentar im Entwurf markiert, nichts wurde live veröffentlicht.",
+                "befund": "Drei interne Links zeigten auf umbenannte Unterseiten (/winter-spa-2025, /skiverleih-alt, /rodeln-2024). Alle drei Stellen wurden als Kommentar im Entwurf markiert, nichts wurde live veröffentlicht.",
                 "rueckweg": "Voll umkehrbar. Nur interne Entwurfs-Kommentare, keine Live-Seite verändert.",
             },
             "laufkosten_demo": {
@@ -448,7 +448,7 @@ def baue_demo_daten() -> dict:
                 "auftrag_kurz": "Täglicher Link-Check über 14 unveröffentlichte Blog-Entwürfe",
                 "auftrag_details": "Planmäßiger Stufe-1-Lauf für Alpenblick Hotel: interne Links in Entwürfen gegen aktuelle URL-Liste prüfen.",
                 "analyse_zeit": "11.12., 08:14",
-                "analyse_kurz": "3 interne 404-Links gefunden (/winter-spa-2025, /skiverleih-alt, /anreise-bus)",
+                "analyse_kurz": "3 interne 404-Links gefunden (/winter-spa-2025, /skiverleih-alt, /rodeln-2024)",
                 "analyse_quelle": "WordPress Entwurfs-Ordner, 14 Entwürfe (erfunden)",
                 "analyse_details": "Alle drei Stellen wurden als QA-Kommentar direkt im Entwurf markiert, nichts wurde live veröffentlicht.",
                 "gate_zeit": "11.12., 08:14",

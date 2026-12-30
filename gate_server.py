@@ -297,7 +297,8 @@ def ki_zahlen(gate: FreigabeGate, *, jetzt_ts: float | None = None) -> list[dict
                    SUM(ergebnis != 'gelesen')   AS ohne_ergebnis,
                    ROUND(AVG(dauer_ms))         AS dauer_ms,
                    SUM(eingabe_token)           AS eingabe_token,
-                   SUM(ausgabe_token)           AS ausgabe_token
+                   SUM(ausgabe_token)           AS ausgabe_token,
+                   SUM(eingabe_token IS NULL OR ausgabe_token IS NULL) AS ohne_token
             FROM ki_aufrufe
             WHERE ts > ?
             GROUP BY modell
@@ -305,7 +306,8 @@ def ki_zahlen(gate: FreigabeGate, *, jetzt_ts: float | None = None) -> list[dict
             """,
             (jetzt - FENSTER_SEKUNDEN,),
         ).fetchall()
-    return [{**dict(z), "kosten_usd": None if z["eingabe_token"] is None or z["ausgabe_token"] is None else kosten_usd(z["modell"], z["eingabe_token"], z["ausgabe_token"])}
+    # Fehlen auch nur bei einem Aufruf die Token, ist die Summe zu klein und sähe trotzdem wie der ganze Betrag aus.
+    return [{**dict(z), "kosten_usd": None if z["ohne_token"] else kosten_usd(z["modell"], z["eingabe_token"], z["ausgabe_token"])}
             for z in zeilen]
 
 
@@ -1008,7 +1010,7 @@ def _baue_live_html(nonce: str = "") -> str:
       card.dataset.haengendId = h.proposal_id;
       card.style.borderColor = "var(--err)";
       card.innerHTML = `<div class="row between"><div><strong>${esc(h.mandant_id)}</strong>${marke(h.mandant_id)} <span class="muted">freigegeben, aber nicht ausgeführt</span></div><span class="pill pill-err">Hängt</span></div>
-        <div class="muted" style="margin:8px 0 12px">Vorschlag ${esc(h.proposal_id)}, Ja von ${esc(h.von)}. Der Worker hat das Ziel nicht erreicht.</div>
+        <div class="muted" style="margin:8px 0 12px">Vorschlag ${esc(h.proposal_id)}, Ja von ${esc(h.von)}. Im Zielsystem ist noch nichts passiert.</div>
         <div class="row"><button type="button" class="btn-approve" data-h="retry">Erneut ausführen</button><button type="button" class="btn-reject" data-h="discard">Verwerfen</button></div>`;
       const b = card.querySelector('[data-h="retry"]');
       const v = card.querySelector('[data-h="discard"]');

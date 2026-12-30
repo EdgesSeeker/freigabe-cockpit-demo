@@ -1309,7 +1309,7 @@
           typ === "freigegeben_mit_auflage"
             ? `Auflage: ${auflage}`
             : notiz || (typ === "freigegeben" ? "Per Klick freigegeben." : "Abgelehnt ohne Zusatznotiz."),
-        live: istFreigabe,
+        live: istFreigabe && !istPeec, // an der echten App wird nichts ausgeführt
         zeitpunkt: jetztString(),
         herkunft: istPeec ? "peec" : "demo",
         // Die Freigabe trägt den Text, den der Mensch gesehen hat, und die Belege (gleiche Regel wie peec_mapping.fuehre_aus)
@@ -1550,7 +1550,7 @@
           schritte: [
             `Fehler für Regel '${regelId}' gemeldet und Änderung zurückgerollt.`,
             "Die Notbremse setzt gezielt nur diese eine Regel zurück auf Stufe 2.",
-            `Neuer Vorfall-Prüffall #${vorfallNr} in den Vorfall-Prüffällen vermerkt. Alle übrigen Stufe-1-Regeln bleiben aktiv.`,
+            `Neuer Vorfall-Prüffall #${vorfallNr} in den Vorfall-Prüffällen vermerkt (simuliert). Alle übrigen Stufe-1-Regeln bleiben aktiv.`,
           ],
           begruendung_lang: "Statt das ganze System anzuhalten, greift die Notbremse gezielt. Nur die betroffene Regel fällt zurück auf Stufe 2, während das übrige Cockpit normal weiterarbeitet.",
         },
@@ -1565,7 +1565,7 @@
         agent: "Notbremse",
         empfehlung: "ablehnen",
         entscheidung: "pausiert_nach_fehler",
-        notiz: `Regel ${regelId} von Stufe 1 auf Stufe 2 zurückgestuft. Nachbar-Regeln bleiben aktiv. Prüffall #${vorfallNr} angelegt.`,
+        notiz: `Regel ${regelId} von Stufe 1 auf Stufe 2 zurückgestuft. Nachbar-Regeln bleiben aktiv. Prüffall #${vorfallNr} vorgemerkt (simuliert).`,
         live: false,
         zeitpunkt: zeit,
         diff_kurz: `regeln.${regelId}: aktiv (Stufe 1) -> pausiert_nach_fehler (Stufe 2)`,
