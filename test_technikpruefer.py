@@ -36,7 +36,7 @@ import mutationstest
 from gate_core import DEMO_AGENT_TOKEN as AGENT
 from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
-from gate_core import UNKNOWN_FRIST_SEK, FreigabeGate
+from gate_core import UNKNOWN_FRIST_SEK, DatenSperre, FreigabeGate
 
 ERWARTETE_ANZAHL = 46
 MANDANT, KAMPAGNE, ANDERE = "alpenblick-hotel", "skiurlaub-tirol", "winter-spa-tirol"
@@ -613,7 +613,7 @@ def f1_sperre_nach_absturz() -> tuple[bool, Any]:
     code = ("import os, sys; sys.path.insert(0, sys.argv[1]); from gate_core import FreigabeGate\n"
             "g = FreigabeGate(sys.argv[2] + '/gate.sqlite', sys.argv[2] + '/audit.jsonl')\nos._exit(9)")
     tot = subprocess.run([sys.executable, "-c", code, str(HIER), str(ordner)], capture_output=True, text=True, timeout=30)
-    liegt = (ordner / "gate.sperre").exists()
+    liegt = DatenSperre.pfad(ordner).exists()  # unter Windows liegt sie nicht im Ordner, das weiß nur der Code
     g = neues_gate(ordner)
     return tot.returncode == 9 and liegt and budget_vorschlag(g, "danach").startswith("prop-"), f"{tot} {liegt}"
 

@@ -19,7 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from rules import PRUEFBARE_QUELLE, pruefe_behauptungen_form
+from rules import PRUEFBARE_QUELLE, gelesener_text, pruefe_behauptungen_form
 
 HIER = Path(__file__).resolve().parent
 # Version und Prüfsumme gehören zusammen: eine geänderte Prompt-Datei ohne neue Version startet nicht.
@@ -53,6 +53,12 @@ DATUM_ODER_BETRAG = re.compile(
 
 
 def enthaelt_kontaktdaten(text: str) -> bool:
+    """Geprüft wird der Text, wie er kam, und so, wie man ihn liest (30.12.): Ein weicher Trennstrich in einer IBAN oder eine arabische Ziffer
+    in einer Telefonnummer versteckt sie nicht. Ein Treffer reicht."""
+    return any(_kontaktdaten_in(t) for t in (text, gelesener_text(text)))
+
+
+def _kontaktdaten_in(text: str) -> bool:
     if KONTAKTDATEN.search(text):
         return True
     ab = 0

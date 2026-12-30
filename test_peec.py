@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import threading
@@ -26,6 +25,7 @@ import daten as dateien  # noqa: E402
 import rules  # noqa: E402
 import peec_connector as pc  # noqa: E402
 from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, PROBELAUF_FAELLE, FreigabeGate  # noqa: E402
+from klick_test import laufe_node  # noqa: E402
 from peec_mapping import fuehre_aus, mappe_aktion  # noqa: E402
 from peec_pipeline import baue_peec_daten  # noqa: E402
 from peec_regeln import _BELEG, pruefe_live_text, pruefe_verbotsliste, gesamt_status  # noqa: E402
@@ -713,7 +713,7 @@ def main() -> int:
     if shutil.which("node"):
         skript = js_quelle + f"\nconst F = {json.dumps({k: v for k, (v, _) in faelle_st.items()})};\n" \
             "const out = {}; for (const k in F) out[k] = bewerteKlasse(F[k]).alarm; console.log(JSON.stringify(out));"
-        lauf = subprocess.run(["node", "-e", skript], capture_output=True, text=True, timeout=30)
+        lauf = laufe_node(skript, zeit=30)
         js_erg = json.loads(lauf.stdout or "{}")
         check("ST Stempel-Alarm geht an und wieder aus", js_erg == {k: soll for k, (_, soll) in faelle_st.items()}, f"{js_erg} {lauf.stderr[-300:]}")
     else:

@@ -217,7 +217,8 @@ def pruefe_stichprobe() -> None:
           zwanzig == {"AUTO_APPROVED"} and (c, d["outcome"]) == (202, "PENDING_APPROVAL"), f"{zwanzig} {c}")
     check("Den Grund liest nur der Mensch, der Agent bekommt dieselbe Antwort wie bei jedem Fall auf Stufe 2",
           warten == {f"p-{TOOL}-normal": False, f"p-{TOOL}-einundzwanzig": True} and set(d) == set(normal) and d["risiko"] == normal["risiko"], f"{warten} {d}")
-    pid = entwurf(g, "seltsam", T0 + 502, seite="entwurf/шnlich")[1]["proposal_id"]
+    klick(g, entwurf(g, "nein", T0 + 501, tool="qa.mark_draft_links", seite="entwurf/umstritten")[1]["proposal_id"], T0 + 501, "reject")
+    pid = entwurf(g, "umstritten", T0 + 502, seite="entwurf/umstritten")[1]["proposal_id"]
     check("Ein Fall, der ohnehin gewartet hätte, nennt die Stichprobe nicht als Grund",
           [p["wartet_auf_stichprobe"] for p in liste_offene_proposals(g, jetzt_ts=T0 + 502) if p["proposal_id"] == pid] == [False])
     klick(g, d["proposal_id"], T0 + 505)

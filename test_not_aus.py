@@ -126,6 +126,58 @@ def teste_gate() -> None:
     check("N15 HMAC-Kette bleibt gültig", kette.get("gueltig") is True, str(kette))
 
 
+def teste_jede_entscheidung() -> None:
+    """30.12.: Der Not-Aus hält jede Entscheidung an, nur Ablehnen nicht. Eine Art, die das Gate noch nicht kennt, steht mit in der Liste:
+    So ist auch eine künftige angehalten, bis jemand sie ausdrücklich ausnimmt."""
+    from gate_core import GRUND_URTEILE, RUECKBLICK_NACH_SEK
+    from test_probelauf import allein, bewaehre, ja_auf_stufe_3, ziehe_an
+
+    def offene_karte(g: FreigabeGate) -> tuple[str, str, int]:
+        pid = vorschlag(g, 1, T0)[1]["proposal_id"]
+        return pid, g.anzeige_hash(pid), T0 + 10
+
+    def stichprobe(g: FreigabeGate) -> tuple[str, str, int]:
+        bewaehre(g, T0)
+        ziehe_an(g, 1)
+        allein(g, 1, T0 + 300)
+        s = g.liste_stichproben()[0]
+        return s["proposal_id"], s["display_hash"], T0 + 310
+
+    def alter_grund(g: FreigabeGate) -> tuple[str, str, int]:
+        ja_auf_stufe_3(g, "a", T0)
+        r = g.liste_rueckblick(jetzt_ts=T0 + RUECKBLICK_NACH_SEK)[0]
+        return r["proposal_id"], r["display_hash"], T0 + RUECKBLICK_NACH_SEK
+
+    def stand(g: FreigabeGate) -> list[tuple]:
+        with sqlite3.connect(g.db_pfad) as conn:
+            return [tuple(z) for t in ("proposals", "approvals", "dispatches", "target_state") for z in conn.execute(f"SELECT * FROM {t}")]
+
+    faelle = [("approve", offene_karte, {"notiz": "geprüft"}), ("edit", offene_karte, {"notiz": "weniger reicht", "edited_args": {"daily_budget_eur": 81}}),
+              ("stimmt", stichprobe, {}), *((art, alter_grund, {}) for art in GRUND_URTEILE), ("neue_art", offene_karte, {}), ("", offene_karte, {})]
+    im_not_aus, danach, veraendert = {}, {}, []
+    for art, aufbau, mehr in faelle:
+        g = neues_gate()
+        pid, gezeigt, jetzt = aufbau(g)
+        daten = {"decision": art, "display_hash": gezeigt, **mehr}
+        g.loese_not_aus(REVIEWER, "Verdacht auf fehlerhafte Läufe", jetzt_ts=jetzt)
+        vorher = stand(g)
+        c, d = g.entscheide_proposal(REVIEWER, pid, daten, jetzt_ts=jetzt)
+        im_not_aus[art] = (c, d.get("error"))
+        if stand(g) != vorher or "ticket" in d:
+            veraendert.append(art)
+        g.hebe_not_aus_auf(REVIEWER, "Ursache geklärt, Läufe geprüft", jetzt_ts=jetzt)
+        danach[art] = g.entscheide_proposal(REVIEWER, pid, daten, jetzt_ts=jetzt)[0]
+    check("N16 Im Not-Aus wird jede Entscheidungsart abgewiesen (423), auch eine unbekannte, und nichts ändert sich",
+          set(im_not_aus.values()) == {(423, "not_aus_aktiv")} and not veraendert, f"{im_not_aus} verändert: {veraendert}")
+    check("N17 Gegenprobe: nach dem Aufheben geht jede bekannte Art mit derselben Anfrage durch",
+          danach == {**{art: 200 for art, _, _ in faelle}, "neue_art": 400, "": 400}, str(danach))
+    g = neues_gate()
+    pid, _, jetzt = offene_karte(g)
+    g.loese_not_aus(REVIEWER, "Verdacht auf fehlerhafte Läufe", jetzt_ts=jetzt)
+    c, _ = g.entscheide_proposal(REVIEWER, pid, {"decision": "reject", "notiz": "Kunde will das nicht"}, jetzt_ts=jetzt)
+    check("N18 Ablehnen geht auch im Not-Aus (200)", c == 200, str(c))
+
+
 def http_json(port: int, methode: str, pfad: str, token: str | None, body: dict | None = None) -> tuple[int, dict]:
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     kopf = {"Host": f"127.0.0.1:{port}", "Content-Type": "application/json"}
@@ -167,6 +219,7 @@ def main() -> int:
     print("Not-Aus")
     teste_gate()
     if hasattr(FreigabeGate, "loese_not_aus"):
+        teste_jede_entscheidung()
         teste_http()
     bestanden = sum(1 for _, ok in ergebnisse if ok)
     print(f"\nErgebnis (Not-Aus): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

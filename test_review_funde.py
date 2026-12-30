@@ -19,8 +19,9 @@ from pathlib import Path
 HIER = Path(__file__).resolve().parent  # Senior-Review n6: unabhängig vom Arbeitsverzeichnis
 
 from gate_core import DEMO_AGENT_TOKEN, DEMO_EXECUTOR_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
+from klick_test import laufe_node
 
-ERWARTETE_ANZAHL = 29
+ERWARTETE_ANZAHL = 31
 
 
 def _neu(tmp: Path) -> FreigabeGate:
@@ -496,8 +497,7 @@ def main() -> int:
                     "await p.waitForTimeout(1500);const r=await p.evaluate(()=>({banner:document.getElementById('banner').textContent,"
                     "aus:[...document.querySelectorAll('button[data-act]')].map(x=>x.disabled)}));console.log(JSON.stringify(r));await b.close();})();"
                 )
-                lauf_w6 = subprocess.run(["node", "-e", skript], capture_output=True, timeout=60)
-                r6 = json.loads(lauf_w6.stdout.decode() or "{}")
+                r6 = json.loads(laufe_node(skript, zeit=60).stdout or "{}")
             finally:
                 server.shutdown()
             check("W6 nach einer Abweisung bleibt die Karte bedienbar (Browser)", r6.get("aus") == [False, False] and "Nicht ausgeführt" in r6.get("banner", ""), f"{r6}")
@@ -538,6 +538,41 @@ def main() -> int:
         (kopie_o / "rules.py").write_text(regeln, encoding="utf-8")
         lauf_o = subprocess.run([sys.executable, "-O", "-c", "import rules"], capture_output=True, cwd=kopie_o, timeout=30)
         check("Schema-Prüfung greift auch unter python -O", lauf_o.returncode != 0 and b"RuntimeError" in lauf_o.stderr, f"Exit={lauf_o.returncode}")
+
+        # 30.12.: ein neues Werkzeug mit Zielsystem, wie in docs/TECHNIK.md beschrieben. Fehlt ein Eintrag, wird „testlauf.py --zahlen“ rot
+        n = "google_ads.enable_campaign"
+        schritte = {
+            "Risiko": ("rules.py", 'WERKZEUG_RISIKO_TABELLE: dict[str, dict[str, bool]] = {\n', f'    "{n}": {{"kostet_geld": True, "unumkehrbar": False, "oeffentlich_oder_kunde": True, "ungetestet": False}},\n'),
+            "Felder": ("rules.py", 'WERKZEUG_ARG_SCHEMA: dict[str, dict[str, tuple[type, bool]]] = {\n', f'    "{n}": {{"campaign_id": (str, True)}},\n'),
+            "Karte": ("rules.py", 'KARTEN_FELDER: dict[str, tuple[tuple[str, str], ...]] = {\n', f'    "{n}": (("campaign_id", "Kampagne"),),\n'),
+            "Zielsystem": ("rules.py", 'WERKZEUGE_MIT_ZIEL = (', f'"{n}", '),
+            "Trockenlauf": ("gate_core.py", '        if tool_name == "google_ads.set_budget":\n            return self._google_ads_validate_only(ziel_zustand, args)\n',
+                            f'        if tool_name == "{n}" and ziel_zustand.get("campaign_status") == "NEW":\n            return {{"validate_only_ok": False, "grund": "Gibt es nicht."}}\n'),
+            "Schreiben": ("gate_core.py", '            elif tool_name == "google_ads.pause_campaign":\n                neuer_zustand["campaign_status"] = "PAUSED"\n',
+                          f'            elif tool_name == "{n}":\n                neuer_zustand["campaign_status"] = "ENABLED"\n'),
+            "Abgleich": ("gate_core.py", '        """Was der Lese-Abgleich im Ziel sieht: angekommen, unveraendert oder unklar."""\n',
+                         f'        if tool == "{n}" and jetzt.get("campaign_status") == "ENABLED" and vorher.get("campaign_status") != "ENABLED":\n            return "angekommen"\n'),
+            "Rückblick": ("gate_core.py", 'tuple[str, str]]] = {\n', f'    "{n}": lambda args, vorher, heute: ("Kampagne einschalten", "läuft" if heute["campaign_status"] == "ENABLED" else "wieder pausiert"),\n'),
+            "Ausnahme": ("testlauf.py", 'OHNE_TEXT_ZUM_LESEN = {', f'"{n}", '),
+        }
+
+        def mit_werkzeug(ohne: str | None) -> tuple[int, str]:
+            ordner = tmp / f"werkzeug-{ohne}"
+            ordner.mkdir()
+            for datei in HIER.glob("*.py"):
+                text = datei.read_text(encoding="utf-8")
+                for schritt, (wo, anker, neu) in schritte.items():
+                    if wo == datei.name and schritt != ohne:
+                        assert text.count(anker) == 1, (schritt, text.count(anker))
+                        text = text.replace(anker, anker + neu)
+                (ordner / datei.name).write_text(text, encoding="utf-8")
+            lauf = subprocess.run([sys.executable, "-c", "import sys, testlauf; f = testlauf.vergessene_eintraege(); print(*f, sep='\\n'); sys.exit(bool(f))"],
+                                  capture_output=True, cwd=ordner, timeout=60)
+            return lauf.returncode, (lauf.stdout + lauf.stderr).decode("utf-8", "replace").strip()[-300:]
+        code, text = mit_werkzeug(None)
+        check("Neues Werkzeug nach der Anleitung in TECHNIK.md: mit allen Einträgen meldet der Zahlenabgleich nichts", code == 0, text)
+        still = [schritt for schritt in schritte if (lauf_w := mit_werkzeug(schritt))[0] == 0 or n not in lauf_w[1] and "RuntimeError" not in lauf_w[1]]
+        check("Fehlt beim neuen Werkzeug ein einziger Eintrag, wird er rot", not still, f"still blieb: {still}")
 
     bestanden = sum(ergebnisse)
     print(f"\nErgebnis (Review-Funde): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

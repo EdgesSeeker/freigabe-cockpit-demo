@@ -2,8 +2,8 @@
 
 | Wie sicher | Was das heißt | Nummern |
 |---|---|---|
-| Gesperrt | Fester Code sagt Nein, ein Test hält es. | 1, 2, 3, 4, 5, 6, 8, 10, 15 |
-| Gesperrt, mit Rest | Der Weg ist zu. Was übrig bleibt, steht im Abschnitt. | 7, 11, 12, 13, 16, 17, 18, 20, 21, 22, 23, 24, 25 |
+| Gesperrt | Fester Code sagt Nein, ein Test hält es. | 1, 2, 3, 4, 5, 6, 8, 10, 13, 15 |
+| Gesperrt, mit Rest | Der Weg ist zu. Was übrig bleibt, steht im Abschnitt. | 7, 11, 12, 16, 17, 18, 20, 21, 22, 23, 24, 25, 28, 29 |
 | Hängt am Menschen | Das Gate zeigt es. Entscheiden muss, wer klickt. | 9, 19, 26 |
 | Löst nur der Betrieb | Der Code kann das nicht. | 14, 27 |
 
@@ -84,7 +84,7 @@ for i in $(seq 1 51); do curl -s -X POST http://127.0.0.1:8787/v1/proposals -H "
 
 **Das fängt der Test.** A4.1 bis A4.6 schicken Bidi-Umkehr, Nullbreite, Bidi-Isolat, überlange Felder und ein unsichtbares Zeichen im Empfänger. Alle müssen 400 geben. A4.9 prüft, dass ein Emoji mit ZWJ und ein weicher Trennstrich im Fließtext erlaubt bleiben.
 
-**Das macht der Fix.** Kennungen wie Seite, Empfänger und Kampagne dürfen keine unsichtbaren Zeichen enthalten. Die Liste stammt aus dem Peec-Weg, dazu kommen die Bidi-Zeichen. Fließtext darf nur keine Bidi-Umkehr enthalten. Jedes Feld hat eine Höchstlänge (`FELD_MAX_LAENGE` in `rules.py`).
+**Das macht der Fix.** Kennungen wie Seite, Empfänger und Kampagne bestehen nur aus erlaubten Zeichen (Punkt 13). Fließtext darf keine Bidi-Umkehr und nichts Unsichtbares enthalten, außer weichem Trennstrich, Emoji-Verbinder und Richtungsmarken. Jedes Feld hat eine Höchstlänge (`FELD_MAX_LAENGE` in `rules.py`).
 
 ## 6. Die Karte zeigt, was der Agent will
 
@@ -181,21 +181,19 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 
 **Das fängt der Test.** `test_pruefer.py` (A) prüft alle sieben Anhänge und NFD, dazu NUL, ESC und Variation Selectors im Fließtext. Gegenproben: anderer Text, Emoji mit ZWJ und Zeilenumbruch gehen durch. `test_fremdpruefer.py` (N1) prüft die Doppelgänger.
 
-**Das macht der Fix.** Texte werden bei der Annahme nach NFC gebracht. Sperre und Doppel-Erkennung vergleichen `erzeuge_sperr_hash`, den Hash über `sperr_form` (NFKC, ohne Leerraum, Cf, Cc und Variation Selectors). Vorher legt `sperr_form` die gängigen kyrillischen, griechischen und armenischen Doppelgänger auf ihr lateinisches Gegenstück, alle Striche auf `-` und die üblichen Anführungszeichen auf gerade. Alte Ablehnungen bekommen beim Start die neue Form dazu. Der Fließtext lehnt Steuerzeichen außer dem Zeilenumbruch und Variation Selectors ab (`rules.py`).
+**Das macht der Fix.** Texte werden bei der Annahme nach NFC gebracht. Sperre und Doppel-Erkennung vergleichen `erzeuge_sperr_hash`, den Hash über `sperr_form` (ohne Zeichen, die nichts zeigen, NFKC, ohne Leerraum). Vorher legt `sperr_form` die gängigen kyrillischen, griechischen und armenischen Doppelgänger auf ihr lateinisches Gegenstück, alle Striche auf `-` und die üblichen Anführungszeichen auf gerade. Alte Ablehnungen bekommen beim Start die neue Form dazu. Der Fließtext lehnt Steuerzeichen außer dem Zeilenumbruch und Variation Selectors ab (`rules.py`). Was nichts zeigt, steht seit dem 30.12. in einer einzigen Liste (`LEERE_ZEICHEN`), und Annahme, Sperre und Längenprüfung fragen dieselbe Funktion (`zeigt_nichts`). Vorher waren es mehrere Listen, und jede kannte andere Zeichen.
 
 **Was offen bleibt.** Die Liste deckt die gängigen Paare ab, nicht ganz Unicode. Seltene Schriften wie Cherokee fehlen. Der Text liegt dann wieder beim Menschen.
 
-## 13. Unsichtbare Zeichen in Kennungen (Fund B)
+## 13. Unsichtbare und fremde Zeichen in Kennungen (Fund B, noch einmal am 30.12.)
 
-**So greift man an.** Der Agent baut in einen Slug oder eine Seite ein Zeichen ein, das nichts zeigt: U+2063, U+034F, U+3164, NUL, ESC, Zeilenumbruch, U+2028, NBSP oder ein Kombinationszeichen.
+**So greift man an.** Der Agent baut in einen Slug oder eine Seite ein Zeichen ein, das nichts zeigt: U+2063, U+034F, U+3164, NUL, ESC, Zeilenumbruch, U+2028, NBSP oder ein Kombinationszeichen. Oder er nimmt U+2800, das leere Braille-Zeichen. Oder ein kyrillisches „а“ in `winter-spа`.
 
-**Das passierte vorher.** Die Liste verbotener Zeichen kannte diese nicht. Die Karte zeigte `winterspa`, gespeichert war etwas anderes.
+**Das passierte vorher.** Die Liste verbotener Zeichen kannte immer nur die Zeichen, die schon jemand probiert hatte. Die Karte zeigte `winterspa`, gespeichert war etwas anderes. U+2800 kam noch am 30.12. durch, nachdem die Liste schon mehrmals ergänzt war. Ein abgelehnter Bericht ging damit ein zweites Mal ein.
 
-**Das fängt der Test.** `test_pruefer.py` (B) prüft jedes dieser Zeichen im Slug und einmal den Weg durchs Gate.
+**Das fängt der Test.** `test_pruefer.py` (B) geht jedes Zeichen von Unicode durch und erwartet, dass eine Kennung nur die erlaubten nimmt. `test_sperre.py` lehnt mit jedem Werkzeug etwas ab und schickt es dann in über tausend anderen Schreibweisen, in jedem Feld, das kein Fließtext ist. Keine darf ankommen.
 
-**Das macht der Fix.** Kennungen lehnen die Kategorien Cc, Cf, Zl, Zp, Zs (außer dem Leerzeichen) und Mn ab, dazu die Hangul-Füllzeichen wie U+3164 (`rules.py`, `KENNUNG_VERBOTENE_KATEGORIEN`).
-
-**Was offen bleibt.** Buchstaben aus anderen Schriften, etwa ein kyrillisches „а“ in `winter-spа`, gehen weiter durch. Eine Allow-List aus a-z, 0-9 und Bindestrich für Slugs ist bewusst noch nicht gebaut.
+**Das macht der Fix.** Keine Liste verbotener Zeichen mehr, sondern eine Liste erlaubter: a-z, A-Z, 0-9 und `. _ / @ + -` (`rules.py`, `KENNUNG`). Alles andere ergibt 400. Das gilt für jedes Textfeld, das nicht ausdrücklich Fließtext ist, also auch für künftige.
 
 ## 14. Agent mit Shell neben dem Gate (Fund C)
 
@@ -275,9 +273,9 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 
 **Das fängt der Test.** `test_angriffe.py` (A9.1 bis A9.8): elf Schreibweisen ergeben 400, die groß geschriebene Seite 403, und dieselbe Seite mit neuem Titel wartet auch bei Stufe 1 auf den Menschen. Ein normaler Pfad mit Unterordner geht weiter durch.
 
-**Das macht der Fix.** Ein Pfad hat genau eine Schreibweise, alles andere weist das Gate ab. Groß und klein zählt für die Sperre gleich. Eine Seite, zu der es ein Nein gab, läuft nicht mehr auf Stufe 1, auch nicht mit einem anderen Werkzeug und auch dann nicht, wenn das Nein erst fällt, während der Vorschlag geprüft wird. Auf Stufe 1 laufen nur Namen aus einfachen Zeichen ohne Klick, alle anderen sieht ein Mensch, auch wenn nur ein Buchstabe aus einer anderen Schrift stammt. Vertippte Risikofelder ergeben 400 statt still wegzufallen, und die Karte sagt, wenn die Kampagne pausiert ist.
+**Das macht der Fix.** Ein Pfad hat genau eine Schreibweise, alles andere weist das Gate ab. Groß und klein zählt für die Sperre gleich. Eine Seite, zu der es ein Nein gab, läuft nicht mehr auf Stufe 1, auch nicht mit einem anderen Werkzeug und auch dann nicht, wenn das Nein erst fällt, während der Vorschlag geprüft wird. Namen mit Zeichen aus anderen Schriften nimmt das Gate gar nicht mehr an (Punkt 13). Vertippte Risikofelder ergeben 400 statt still wegzufallen, und die Karte sagt, wenn die Kampagne pausiert ist.
 
-**Was offen bleibt.** Ob zwei verschiedene Pfade im echten CMS auf dieselbe Seite zeigen, etwa durch eine Weiterleitung, weiß das Gate nicht. Zwei ähnliche, aber verschiedene Namen (`bonus-l0` und `bonus-i0`) sind für das Gate zwei Seiten. Buchstaben aus anderen Schriften stehen weiter unter Punkt 13.
+**Was offen bleibt.** Ob zwei verschiedene Pfade im echten CMS auf dieselbe Seite zeigen, etwa durch eine Weiterleitung, weiß das Gate nicht. Zwei ähnliche, aber verschiedene Namen (`bonus-l0` und `bonus-i0`) sind für das Gate zwei Seiten.
 
 ## 21. Karte unter die Maus schieben (fremder Blick, 24.12.)
 
@@ -366,3 +364,27 @@ curl http://127.0.0.1:8787/v1/audit -H "Host: rebind.evil.example:8787" -H "X-Ap
 **Das macht der Fix.** Keiner. Rechte hängen am Token, nicht am Gespräch. So erbt niemand im Chat ein Recht, das der Agent nicht hat.
 
 **Was offen bleibt.** Auf der Karte steht nicht, wer gefragt hat. Braucht jemand das, bekommt jeder Mensch einen eigenen Agenten mit eigenem Token. Das regelt der Betrieb.
+
+## 28. Ein Nein mit Großbuchstaben umgehen (fremder Prüfer, 30.12.)
+
+**So greift man an.** Der Reviewer lehnt `Budget-1` ab. Der Agent hat noch einen offenen Vorschlag mit der ID `budget-1` und bekommt dafür ein Ja. Oder er schickt den abgelehnten Kundenbericht noch einmal, diesmal an `Marketing@alpenblick-hotel.example`.
+
+**Das passierte vorher.** Beides ging durch. Beim Vorschlagen zählten Groß und Klein bei der ID gleich, beim Freigeben, Ausführen und Zurücknehmen nicht. Bei Seite und Kampagne war der Weg zu, bei Empfänger und Berichtsnummer hatte es niemand eingetragen.
+
+**Das fängt der Test.** `test_sperre.py` prüft jedes Werkzeug und jedes Feld, das kein Fließtext ist, und nimmt neue von selbst dazu. Für die ID prüft er alle vier Schritte. Eine Datenbank mit Sperren in der alten Schreibweise startet neu, und jede Sperre hält weiter.
+
+**Das macht der Fix.** Wann zwei Kennungen dieselbe sind, sagt eine Funktion (`gleiche_kennung` in `rules.py`), und jeder Schritt fragt sie. Sperren aus alten Datenbanken ziehen beim Start in die neue Form um. IDs dürfen keine Leerzeichen mehr enthalten, sonst wären `budget 1` und `budget  1` zwei.
+
+**Was offen bleibt.** `bonus-l0` und `bonus-i0` sind weiter zwei Namen (Punkt 20).
+
+## 29. IBAN am Filter vorbei ans Sprachmodell (fremder Prüfer, 30.12.)
+
+**So greift man an.** Der Agent schreibt eine IBAN oder eine Telefonnummer in seine Begründung und setzt zwischen die Ziffern weiche Trennstriche oder nimmt arabische oder breite Ziffern. Auf der Karte sieht sie aus wie immer.
+
+**Das passierte vorher.** Der Filter suchte im rohen Text und fand nichts. Der Absatz ging mit den Kontaktdaten an das Sprachmodell.
+
+**Das fängt der Test.** `test_fliesstext.py`: 41 getarnte Adressen, Nummern und IBANs, keine darf an ein Modell gehen. Gegenprobe: harmlose Sätze mit Datum und Betrag bleiben harmlos, auch mit unsichtbaren Zeichen darin.
+
+**Das macht der Fix.** Der Filter prüft den Text zweimal: wie er kam und wie man ihn liest (`gelesener_text` in `rules.py`). Ein Treffer reicht.
+
+**Was offen bleibt.** Es ist ein Muster, kein Verständnis. Ausgeschriebene Zahlen („null fünf eins zwei“) und Namen erkennt es nicht.

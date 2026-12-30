@@ -51,16 +51,17 @@ import http.server
 import json
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
 import threading
+
+from klick_test import laufe_node
 
 HIER = pathlib.Path(__file__).resolve().parent
 
 SKRIPT = r"""
 const { chromium, devices } = require('playwright');
-const [, url, nurGruppe = '', nurGroesse = ''] = process.argv;
+const [, , url, nurGruppe = '', nurGroesse = ''] = process.argv;
 const KLEINES = ['Defekter Link', 'Tippfehler', 'Alter Bildtext'];
 const GRUND = 'Budget war oft schon um 15 Uhr leer.';
 const KLEIN_SATZ = 'Drei kleine laufen allein durch.';
@@ -759,7 +760,7 @@ def _lauf(ordner: pathlib.Path = HIER, gruppe: str = "", groesse: str = "") -> d
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
-        lauf = subprocess.run(["node", "-e", SKRIPT, url, gruppe, groesse], capture_output=True, text=True, timeout=420)
+        lauf = laufe_node(SKRIPT, url, gruppe, groesse, zeit=420)
         daten = json.loads(lauf.stdout.strip().splitlines()[-1]) if lauf.stdout.strip() else {"abbruch": lauf.stderr[-300:]}
     finally:
         server.shutdown()

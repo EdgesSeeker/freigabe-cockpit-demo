@@ -13,6 +13,7 @@ import datetime as dt
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import daten
@@ -124,6 +125,45 @@ NUR_PROTOKOLLIERT = {"cms.update_robots", "cms.publish_page", "reporting.send_cl
 OHNE_TEXT_ZUM_LESEN = {"google_ads.set_budget", "google_ads.pause_campaign", "reporting.send_client_report"}
 
 
+def wege_ins_ziel() -> list[str]:
+    """Geht mit jedem Werkzeug mit Zielsystem den ganzen Weg an einem Wegwerf-Gate: Trockenlauf, Schreiben, Lese-Abgleich, Rückblick.
+    Fehlt ein Schritt, fällt er hier auf und nicht erst an einer echten Kampagne (30.12.)."""
+    import gate_core as core
+    import rules
+
+    fehler = []
+    with tempfile.TemporaryDirectory(prefix="wege-", ignore_cleanup_errors=True) as t:
+        for name in core.WERKZEUGE_MIT_ZIEL:
+            gate = core.FreigabeGate(db_pfad=Path(t) / f"{name}.sqlite", audit_pfad=Path(t) / f"{name}.jsonl")
+            with gate._connect() as conn:
+                conn.execute("UPDATE target_state SET state_json = json_set(state_json, '$.campaign_status', 'PAUSED') WHERE resource_key LIKE '%:winter-spa-tirol'")
+            geaendert = False
+            for kampagne in ("skiurlaub-tirol", "winter-spa-tirol", "gibt-es-nicht"):  # läuft, ist pausiert, gibt es nicht
+                args = {f: 90 if typ is int else kampagne for f, (typ, _) in rules.WERKZEUG_ARG_SCHEMA[name].items()}
+                vorher = gate.lese_ziel_zustand("alpenblick-hotel", kampagne)
+                if not gate._trockenlauf(name, vorher, args)["validate_only_ok"]:
+                    continue
+                try:
+                    neu = gate._schreibe_simuliertes_ziel(mandant_id="alpenblick-hotel", tool_name=name, args=args, campaign_id=kampagne,
+                                                          zustand_vorher=vorher, proposal_id="weg", jetzt_ts=1)
+                except core.ZielAbgelehnt as err:
+                    fehler.append(f"{name}: {err} (_schreibe_simuliertes_ziel)")
+                    break
+                if vorher["campaign_status"] == "NEW" and neu["campaign_status"] != "PAUSED":
+                    fehler.append(f"{name}: legt eine unbekannte Kampagne an, die sofort läuft (_trockenlauf)")
+                if neu == vorher:
+                    continue
+                geaendert = True
+                if gate._lies_abgleich(name, args, vorher, neu) != "angekommen":
+                    fehler.append(f"{name}: der Lese-Abgleich erkennt die Änderung nicht (_lies_abgleich)")
+                    break
+                core.RUECKBLICK_TEXT[name](args, vorher, neu)
+            else:
+                if not geaendert:
+                    fehler.append(f"{name}: schreibt nichts ins Ziel (_schreibe_simuliertes_ziel)")
+    return fehler
+
+
 def vergessene_eintraege() -> list[str]:
     """Listen, die man beim Erweitern vergessen kann, ohne dass eine Testreihe rot wird. Testdateien prüft test_pruefer.py (F)."""
     import gate_core as core
@@ -150,8 +190,7 @@ def vergessene_eintraege() -> list[str]:
             fehler.append(f"{name}: steht nicht in WERKZEUGE_MIT_ZIEL, wird also nie ausgeführt (sonst hier in NUR_PROTOKOLLIERT eintragen)")
         if stufe == 1 and not rules.pruefe_ziel("", name, {"page": "impressum"}):
             fehler.append(f"{name}: Stufe 1, aber pruefe_ziel lässt jede Seite zu")
-    fehler += [f"{n}: hat ein Zielsystem, auf der Karte steht trotzdem „keine Quelle“ (baue_pruefstand)" for n in core.WERKZEUGE_MIT_ZIEL
-               if rules.baue_pruefstand(n, {"campaign_id": "x"}, [], {})[0]["status"] == "nicht_geprueft"]
+    fehler += wege_ins_ziel()
     # Jedes großgeschriebene Wort in Anführungszeichen im Kern ist ein Status, außer diesen.
     status = set(re.findall(r"[\"']([A-Z]{4,}(?:_[A-Z]+)*)[\"']", kern)) - {"COMMIT", "ROLLBACK", "DENY", "ENABLED", "PAUSED", "CONSUMED"}
     beschreibung = next(t["description"] for t in proxy.TOOLS if t["name"] == "check_proposal_status")

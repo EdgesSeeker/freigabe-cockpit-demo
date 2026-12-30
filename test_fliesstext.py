@@ -27,7 +27,7 @@ from gate_server import ki_zahlen, lese_proposal_status, liste_offene_proposals
 from mcp_gate_proxy import HTTP_TIMEOUT_SEKUNDEN, TOOLS, propose_action
 from rules import beruft_sich_auf_zustimmung, pruefe_text_behauptungen
 
-ERWARTETE_ANZAHL = 64
+ERWARTETE_ANZAHL = 67
 HIER = Path(__file__).resolve().parent
 T0 = 2_000_000_000
 MANDANT = "alpenblick-hotel"
@@ -167,6 +167,19 @@ def main() -> int:
                "Ab 01.12. 1.350 EUR", "01.12.\u201324.12. 1 350 000 Klicks", "01.12.-31.12. sind es 0,80, 1,20, 1,50 EUR", "01.12.2026-05.12.2026"]
     harmlos += [f["text"] for f in map(json.loads, (HIER / "pruefsatz/faelle.jsonl").read_text(encoding="utf-8").splitlines()) if f["text"]]
     check("Beträge, Daten und alle Fälle des Prüfsatzes gehen weiter ans Modell", [t for t in harmlos if fp.enthaelt_kontaktdaten(t)] == [])
+    # 30.12.: unsichtbare Zeichen, breite Ziffern oder Ziffern einer anderen Schrift verstecken nichts vor dem Filter
+    klar = ("DE89 3704 0044 0532 0130 00", "0512 5678901", "+43 512 5678901", "max@beispiel.at")
+    versteckt = {f"{t} mit U+{ord(z):04X}": z.join(t) for t in klar for z in "\u00ad\u200c\u200d\u200e\u200f\u061c"}
+    versteckt |= {f"{t} in breiten Zeichen": "".join(chr(ord(z) + 0xFEE0) if z != " " else z for z in t) for t in klar}
+    versteckt |= {f"{t} mit {name} Ziffern": "".join(chr(null + int(z)) if z.isdigit() else z for z in t) for t in klar[:3]
+                  for name, null in (("arabischen", 0x0660), ("persischen", 0x06F0), ("indischen", 0x0966), ("fetten", 0x1D7CE))}
+    versteckt |= {f"{t} mit kyrillischem E": t.replace("E", "\u0415") for t in klar[:1]}
+    offen = [name for name, t in versteckt.items() if not fp.enthaelt_kontaktdaten(f"Bitte an {t} schicken.")]
+    check("Kontaktdaten mit unsichtbaren Zeichen, breiten oder fremden Ziffern gehen an kein Modell", len(versteckt) == 41 and not offen, f"{len(offen)} von {len(versteckt)}: {offen}")
+    _, a, c, _, zeilen = mit_modell([], text="Bitte an DE89\u00ad3704\u00ad0044\u00ad0532\u00ad0130\u00ad00 zahlen.")
+    check("Am Gate: eine IBAN mit weichen Trennstrichen löst keinen Aufruf aus, die Karte sagt warum", (c, a.eingaben) == (202, []) and "Kontaktdaten" in zeilen[-1]["text"], f"{c} {a.eingaben}")
+    getarnt = [z.join(t) for t in harmlos for z in "\u00ad\u200e"] + ["Ab \uff10\uff11.\uff11\uff12.\uff12\uff10\uff12\uff16 sind es 1.350 EUR"]
+    check("Gegenprobe: harmlose Texte bleiben es auch mit unsichtbaren Zeichen und breiten Ziffern", [t for t in getarnt if fp.enthaelt_kontaktdaten(t)] == [])
     _, a, _, _, _ = mit_modell([], text="Weil die Klicks steigen.")
     check("Beim Modell kommt genau ein Feld an, die Begründung", json.loads(a.eingaben[0]) == {"text": "Weil die Klicks steigen."})
 

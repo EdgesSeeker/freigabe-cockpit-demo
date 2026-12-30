@@ -13,6 +13,7 @@ Und die Demo-Marke: In jedem Reiter und nach Entscheidungen steht kein erfundene
 Und der Lücken-Wächter: Kein sichtbarer Text sagt, dass Daten, Werte oder Prüfungen fehlen oder ausfallen. Geprüft in allen Reitern, auf jeder
 Karte, nach Entscheidungen und in der Geschichte, alles aufgeklappt. Die Regel selbst (rules.pruefe_messwert, Lücke nie als 0) prüft eval_check D1 bis D3.
 Und der Doppelklick: Der zweite Klick trifft nie die nachgerückte Karte. Dazu zwei Sätze der Demo, gegen das echte Gate geprüft.
+Und der Reiterpfeil: Am Handy schiebt ein Tipp darauf die Leiste weiter, ohne den Reiter zu wechseln.
 Läuft mit Playwright (node) gegen einen lokalen Server auf freiem Port, wie tour_test.py.
 """
 
@@ -38,7 +39,7 @@ LUECKE = (
 
 SKRIPT = r"""
 const { chromium, devices } = require('playwright');
-const url = process.argv[1], luecke = process.argv[2];
+const [, , url, luecke] = process.argv;
 (async () => {
   const b = await chromium.launch(); const out = { faelle: [], fehler: [] };
   const groessen = [['390', devices['iPhone 13']], ['1440', { viewport: { width: 1440, height: 900 } }]];
@@ -330,6 +331,27 @@ const url = process.argv[1], luecke = process.argv[2];
       const text = await p.evaluate(() => { nimmZurueck('monatsbericht-nov-alpenblick'); return state.erledigteIds.includes('monatsbericht-nov-alpenblick'); });
       out.faelle.push({ gr, name: 'verschickt-bleibt-verschickt', reiter_bleibt: undo['monatsbericht-nov-alpenblick'] === 'true,0', bestaetigung: text, naechstes: undo['ads-budget-alpenblick'] === 'true,1', undo });
     } catch (e) { out.faelle.push({ gr, name: 'verschickt-bleibt-verschickt', abbruch: String(e).slice(0, 140) }); }
+    // Reiterpfeil (30.12.): Am Handy schiebt ein Tipp auf den Pfeil die Leiste weiter, bis jeder Reiter einmal frei stand. Gewechselt wird dabei
+    // nicht. Am Ende ist der Pfeil weg, und der letzte Reiter lässt sich antippen. Am Rechner gibt es keinen Pfeil.
+    try {
+      await start('uebersicht');
+      const leiste = () => p.evaluate(() => {
+        const l = document.querySelector('.tabs'), r = l.getBoundingClientRect(), anfang = l.classList.contains('am-anfang'), ende = l.classList.contains('am-ende');
+        const frei = [...l.querySelectorAll('.tab')].filter((t) => { const b = t.getBoundingClientRect(); return b.left >= r.left + (anfang ? -1 : 24) && b.right <= r.right - (ende ? -1 : 40); }).map((t) => t.dataset.tab);
+        const letzter = [...l.querySelectorAll('.tab')].pop().getBoundingClientRect().right - 6;
+        return { x: ende && anfang === false ? letzter : r.right - 10, y: r.top + r.height / 2, links: Math.round(l.scrollLeft), ende, frei, tasten: l.querySelectorAll('button, a, [tabindex], [role]').length };
+      });
+      const tipp = async (s) => { if (gr === '390') await p.touchscreen.tap(s.x, s.y); else await p.mouse.click(s.x, s.y); await p.waitForTimeout(600); };
+      let s = await leiste(), weiter = true, blieb = true, tipps = 0; const gesehen = new Set(s.frei);
+      while (!s.ende && tipps < 8) {
+        const vor = s.links; await tipp(s); tipps += 1; s = await leiste(); s.frei.forEach((t) => gesehen.add(t));
+        weiter = weiter && s.links > vor; blieb = blieb && (await tab()) === 'uebersicht';
+      }
+      await tipp(s);
+      const danach = await tab();
+      out.faelle.push({ gr, name: 'reiterpfeil', reiter_bleibt: blieb, bestaetigung: gr === '390' ? weiter && s.ende && tipps >= 1 && tipps <= 4 : s.ende && tipps === 0,
+        naechstes: gesehen.size === 7 && s.tasten === 7 && danach === (gr === '390' ? 'architektur' : 'uebersicht'), tipps, gesehen: [...gesehen], tasten: s.tasten, danach, links: s.links });
+    } catch (e) { out.faelle.push({ gr, name: 'reiterpfeil', abbruch: String(e).slice(0, 140) }); }
     // Rücknahmen: Protokoll behält beide Zeilen, Kennzahlen gehen zurück, Fokus und Seitenanfang stimmen,
     // die Begründung bleibt, die Lage-Zeile steht nie halb unter der Reiterleiste
     try {
@@ -410,6 +432,12 @@ def pruefe_saetze() -> list[str]:
     return falsch
 
 
+def laufe_node(skript: str, *werte: str, zeit: int) -> subprocess.CompletedProcess[str]:
+    """Das Skript kommt über die Standardeingabe, nicht als „node -e“: Unter Windows darf eine Befehlszeile höchstens 32.767 Zeichen lang sein.
+    process.argv beginnt damit wie bei einer Datei, der erste Wert ist process.argv[2]."""
+    return subprocess.run(["node", "-", *werte], input=skript, capture_output=True, text=True, encoding="utf-8", timeout=zeit)
+
+
 def pruefe_klicks() -> dict:
     if not shutil.which("node"):
         raise RuntimeError("node fehlt")
@@ -426,7 +454,7 @@ def pruefe_klicks() -> dict:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         url = f"http://127.0.0.1:{server.server_address[1]}/index.html"
-        lauf = subprocess.run(["node", "-e", SKRIPT, url, LUECKE], capture_output=True, text=True, timeout=300)
+        lauf = laufe_node(SKRIPT, url, LUECKE, zeit=300)
         d = json.loads(lauf.stdout.strip().splitlines()[-1]) if lauf.stdout.strip() else {"abbruch": lauf.stderr[-300:]}
     finally:
         server.shutdown()
@@ -434,7 +462,7 @@ def pruefe_klicks() -> dict:
         raise RuntimeError(d["abbruch"])
     schlecht = [f for f in d["faelle"] if not (f.get("reiter_bleibt") and f.get("bestaetigung") and f.get("naechstes"))]
     saetze = pruefe_saetze()
-    return {"ok": not schlecht and not d["fehler"] and not saetze and len(d["faelle"]) == 70,
+    return {"ok": not schlecht and not d["fehler"] and not saetze and len(d["faelle"]) == 72,
             "grund": f"{len(d['faelle'])} Fälle, falsche Sätze: {saetze}, nicht erfüllt: {[(f['gr'], f['name'], {k: v for k, v in f.items() if k not in ('gr', 'name')}) for f in schlecht]}, JS-Fehler: {d['fehler']}"}
 
 

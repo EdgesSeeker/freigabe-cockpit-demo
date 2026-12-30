@@ -836,12 +836,11 @@ def _baue_live_html(nonce: str = "") -> str:
       if (status === 200) {
         notizen.delete(p.proposal_id);
         ta?.blur();
-        zeigeBanner(GESEHEN_TEXT[decision] || falschGemeldet(p), "info");
+        await ladeUndMelde(GESEHEN_TEXT[decision] || falschGemeldet(p), "info");
       } else {
-        zeigeBanner(status === 0 ? "Keine Antwort, der Ausgang ist offen. Klick noch einmal. War es schon gespeichert, sagt das Gate es." : `Nicht gespeichert: ${daten.entscheidung?.grund || daten.grund || "HTTP " + status}`, false);
         knoepfe.forEach((b) => { b.disabled = false; });
+        await ladeUndMelde(status === 0 ? "Keine Antwort, der Ausgang ist offen. Klick noch einmal. War es schon gespeichert, sagt das Gate es." : `Nicht gespeichert: ${daten.entscheidung?.grund || daten.grund || "HTTP " + status}`, false);
       }
-      await ladeAlles();
     } finally {
       beschaeftigt.delete(p.proposal_id);
     }
@@ -1019,18 +1018,16 @@ def _baue_live_html(nonce: str = "") -> str:
         if (laeuft || geradeVerrutscht(card, e)) return;
         laeuft = true; v.disabled = true; b.disabled = true;
         const { status, daten } = await api("/v1/live/discard", { method: "POST", body: JSON.stringify({ proposal_id: h.proposal_id }) });
-        zeigeBanner(status === 200 ? "Verworfen. Der Agent muss neu vorschlagen." : `Nicht verworfen: ${daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
         laeuft = false; v.disabled = false; b.disabled = notAus;
-        await ladeAlles();
+        await ladeUndMelde(status === 200 ? "Verworfen. Der Agent muss neu vorschlagen." : `Nicht verworfen: ${daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
       });
       b.addEventListener("click", async (e) => {
         if (laeuft || geradeVerrutscht(card, e)) return;
         laeuft = true; v.disabled = true; b.disabled = true; b.textContent = "Wird ausgeführt …";
         const { status, daten } = await api("/v1/live/retry", { method: "POST", body: JSON.stringify({ proposal_id: h.proposal_id }) });
-        if (status === 200 && (daten.ausgefuehrt || daten.nur_protokolliert)) zeigeBanner(daten.nur_protokolliert ? "Im zweiten Anlauf nur protokolliert. Für dieses Werkzeug ist kein Zielsystem angeschlossen." : "Ausgeführt im zweiten Anlauf.", daten.nur_protokolliert ? "info" : true);
-        else { zeigeBanner(`${ausgang(status, daten)}: ${daten.ausfuehrung?.grund || daten.grund || "HTTP " + status}`, false); }
         laeuft = false; v.disabled = false; b.disabled = notAus; b.textContent = "Erneut ausführen";
-        await ladeAlles();
+        if (status === 200 && (daten.ausgefuehrt || daten.nur_protokolliert)) await ladeUndMelde(daten.nur_protokolliert ? "Im zweiten Anlauf nur protokolliert. Für dieses Werkzeug ist kein Zielsystem angeschlossen." : "Ausgeführt im zweiten Anlauf.", daten.nur_protokolliert ? "info" : true);
+        else await ladeUndMelde(`${ausgang(status, daten)}: ${daten.ausfuehrung?.grund || daten.grund || "HTTP " + status}`, false);
       });
       list.appendChild(card);
     });
@@ -1117,10 +1114,9 @@ def _baue_live_html(nonce: str = "") -> str:
     knoepfe.forEach((b) => { b.disabled = true; });
     const { status, daten } = await api(abgleich ? "/v1/reconcile" : "/v1/resolve", { method: "POST",
       body: JSON.stringify(abgleich ? { proposal_id: id } : { proposal_id: id, ergebnis: was, notiz: card.querySelector("textarea").value }) });
-    if (status === 200) zeigeBanner(`${STATUS_TEXT[daten.status] || daten.status}. ${daten.grund}`, daten.status === "ESCALATED_MANUAL" ? false : "info");
-    else zeigeBanner(`Noch nicht geklärt: ${daten.grund || "HTTP " + status}`, false);
     knoepfe.forEach((b) => { b.disabled = false; });
-    await ladeAlles();
+    if (status === 200) await ladeUndMelde(`${STATUS_TEXT[daten.status] || daten.status}. ${daten.grund}`, daten.status === "ESCALATED_MANUAL" ? false : "info");
+    else await ladeUndMelde(`Noch nicht geklärt: ${daten.grund || "HTTP " + status}`, false);
   }
 
   // Eine Zeile statt eines Diagramms: was die KI getan hat und was es höchstens gekostet hat
@@ -1180,9 +1176,8 @@ def _baue_live_html(nonce: str = "") -> str:
     knopf.disabled = false;
     if (status === 200) {
       leereGrund(feld);
-      zeigeBanner(daten.aktiv ? `${p.tool_name} läuft jetzt auf Stufe 1, ohne Klick.` : `${p.tool_name} wartet wieder auf deinen Klick.`, "info");
-    } else zeigeBanner(`Stufe nicht geändert: ${daten.grund || "HTTP " + status}`, false);
-    await ladeAlles();
+      await ladeUndMelde(daten.aktiv ? `${p.tool_name} läuft jetzt auf Stufe 1, ohne Klick.` : `${p.tool_name} wartet wieder auf deinen Klick.`, "info");
+    } else await ladeUndMelde(`Stufe nicht geändert: ${daten.grund || "HTTP " + status}`, false);
   }
 
   // Sammelbericht: was auf Stufe 1 ohne Klick durchging. "War falsch" ist ein Nein im Nachhinein, der Bereich geht zurück auf Klick.
@@ -1213,8 +1208,7 @@ def _baue_live_html(nonce: str = "") -> str:
         const { status, daten } = await api("/v1/live/decide", { method: "POST", body: JSON.stringify({ proposal_id: f.proposal_id, decision: "reject", notiz: card.querySelector("input").value }) });
         knopf.disabled = false;
         if (status === 200 || status === 409) card.remove();
-        zeigeBanner(status === 0 ? "Keine Antwort, der Ausgang ist offen. Melde den Fall noch einmal. War er schon gemeldet, sagt das Gate es." : status === 200 ? falschGemeldet(f) : `Nicht gemeldet: ${daten.entscheidung?.grund || daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
-        await ladeAlles();
+        await ladeUndMelde(status === 0 ? "Keine Antwort, der Ausgang ist offen. Melde den Fall noch einmal. War er schon gemeldet, sagt das Gate es." : status === 200 ? falschGemeldet(f) : `Nicht gemeldet: ${daten.entscheidung?.grund || daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
       });
       list.insertBefore(card, list.children[i] || null);
     });
@@ -1241,8 +1235,7 @@ def _baue_live_html(nonce: str = "") -> str:
         knopf.disabled = true;
         const { status, daten } = await api("/v1/ziel-sperre", { method: "POST", body: JSON.stringify({ mandant_id: s.mandant_id, tool_name: s.tool_name, ziel: s.ziel, grund: card.querySelector("input").value }) });
         knopf.disabled = false;
-        zeigeBanner(status === 200 ? "Sperre aufgehoben. Der abgelehnte Inhalt selbst bleibt gesperrt." : `Nicht aufgehoben: ${daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
-        await ladeAlles();
+        await ladeUndMelde(status === 200 ? "Sperre aufgehoben. Der abgelehnte Inhalt selbst bleibt gesperrt." : `Nicht aufgehoben: ${daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
       });
       list.appendChild(card);
     });
@@ -1272,28 +1265,37 @@ def _baue_live_html(nonce: str = "") -> str:
         knopf.disabled = true;
         const { status, daten } = await api("/v1/inhalts-sperre", { method: "POST", body: JSON.stringify({ proposal_id: f.proposal_id, grund: card.querySelector("input").value }) });
         knopf.disabled = false;
-        zeigeBanner(status === 200 ? `Nein zurückgenommen. ${daten.ziel_gesperrt ? "Das Ziel selbst ist noch gesperrt." : "Schlägt der Agent es neu vor, entscheidest du neu."}` : `Nicht zurückgenommen: ${daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
-        await ladeAlles();
+        await ladeUndMelde(status === 200 ? `Nein zurückgenommen. ${daten.ziel_gesperrt ? "Das Ziel selbst ist noch gesperrt." : "Schlägt der Agent es neu vor, entscheidest du neu."}` : `Nicht zurückgenommen: ${daten.grund || "HTTP " + status}`, status === 200 ? "info" : false);
       });
       list.insertBefore(card, list.children[i] || null);
     });
   }
 
+  // Erst die neue Liste, dann die Meldung (30.12.): Sonst steht „Als falsch gemeldet“ kurz neben dem alten Stand.
+  // Scheitert das Laden oder dauert es, kommt die Meldung trotzdem und sagt es dazu.
+  async function ladeUndMelde(text, art) {
+    const wer = token;
+    const geladen = await Promise.race([ladeAlles().catch(() => false), new Promise((fertig) => setTimeout(fertig, 4000))]);
+    if (geladen === null || (geladen === undefined && token !== wer)) return;  // inzwischen abgemeldet
+    zeigeBanner(geladen ? text : `${text}${/[.!?]$/.test(text) ? "" : "."} Die Ansicht darunter ist noch nicht neu geladen.`, art);
+  }
+
+  // true: die Ansicht ist neu. false: Laden gescheitert. null: inzwischen abgemeldet.
   async function ladeAlles() {
-    if (!token) return;
+    if (!token) return null;
     const gefragt = token;
     const { status, daten } = await api(`/v1/live/overview?ohne_klick=${ohneKlickZahl}&neins=${neinZahl}`);
-    if (token !== gefragt) return;  // inzwischen abgemeldet
+    if (token !== gefragt) return null;
     if (status === 401 || status === 403) {
       sessionStorage.removeItem(STORAGE_KEY);
       token = "";
       aktualisiereAuthUI();
       zeigeBanner(daten.grund || "Token abgelehnt.", false);
-      return;
+      return false;
     }
     if (status !== 200) {
       zeigeBanner(daten.grund || "Live-Ansicht konnte nicht laden.", false);
-      return;
+      return false;
     }
     const kette = daten.kette || {};
     const pill = $("audit-pill");
@@ -1316,6 +1318,7 @@ def _baue_live_html(nonce: str = "") -> str:
     zeigeNotAus(daten.not_aus || {});
     $("auth-titel").textContent = `Verbunden als ${ich}`;
     ersterLauf = false;
+    return true;
   }
 
   // „Nicht ausgeführt“ nur, wenn es feststeht. Status 0: die Antwort fehlt. Das Gate kann trotzdem ausgeführt haben (24.12.)
@@ -1352,21 +1355,20 @@ def _baue_live_html(nonce: str = "") -> str:
         const ketteOk = daten.kette?.gueltig ? "Audit-Kette gültig" : "Audit-Kette gebrochen";
         notizen.delete(proposalId);
         card.classList.add("karte-weg");
-        if (daten.nur_protokolliert) zeigeBanner(`Freigegeben und nur protokolliert. Für dieses Werkzeug ist kein Zielsystem angeschlossen. ${ketteOk}.`, "info");
-        else zeigeBanner(`Ausgeführt${neu !== undefined ? `: neues Budget ${neu} EUR` : ""}. ${ketteOk}.`, true);
+        if (daten.nur_protokolliert) await ladeUndMelde(`Freigegeben und nur protokolliert. Für dieses Werkzeug ist kein Zielsystem angeschlossen. ${ketteOk}.`, "info");
+        else await ladeUndMelde(`Ausgeführt${neu !== undefined ? `: neues Budget ${neu} EUR` : ""}. ${ketteOk}.`, true);
       } else if (status === 200 && daten.entscheidung?.status === "REJECTED") {
         notizen.delete(proposalId);
         card.classList.add("karte-weg");
-        zeigeBanner(daten.entscheidung.reichweite === "ziel" ? "Abgelehnt. Für dieses Ziel kommt mit diesem Werkzeug nichts mehr, bis du es aufhebst."
+        await ladeUndMelde(daten.entscheidung.reichweite === "ziel" ? "Abgelehnt. Für dieses Ziel kommt mit diesem Werkzeug nichts mehr, bis du es aufhebst."
           : "Abgelehnt. Derselbe Vorschlag ist gesperrt, bis du das Nein zurücknimmst.", "info");
       } else {
         const grund = daten.grund || daten.entscheidung?.grund || daten.ausfuehrung?.grund || `HTTP ${status}`;
-        zeigeBanner(`${ausgang(status, daten)}: ${grund}`, false);
         // Senior-Review W6: Karte bleibt bedienbar, solange der Vorschlag noch offen gelistet ist
         buttons.forEach((b) => { b.disabled = false; });
         btn.textContent = alterText;
+        await ladeUndMelde(`${ausgang(status, daten)}: ${grund}`, false);
       }
-      await ladeAlles();
     } finally {
       beschaeftigt.delete(proposalId);
     }
@@ -1436,11 +1438,10 @@ def _baue_live_html(nonce: str = "") -> str:
     frageNotAus(false);
     if (status === 200) {
       leereGrund($("notaus-grund"));
-      zeigeBanner(ausloesen ? "Not-Aus gilt. Nichts wird freigegeben oder ausgeführt." : "Not-Aus aufgehoben. Tickets von vorher gelten nicht mehr.", ausloesen ? false : "info");
+      await ladeUndMelde(ausloesen ? "Not-Aus gilt. Nichts wird freigegeben oder ausgeführt." : "Not-Aus aufgehoben. Tickets von vorher gelten nicht mehr.", ausloesen ? false : "info");
     } else {
-      zeigeBanner(`Not-Aus nicht geändert: ${daten.grund || "HTTP " + status}`, false);
+      await ladeUndMelde(`Not-Aus nicht geändert: ${daten.grund || "HTTP " + status}`, false);
     }
-    await ladeAlles();
   }
 
   $("logout-btn").addEventListener("click", () => {

@@ -100,15 +100,16 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "args": {
                     "type": "object",
-                    "description": "Argumente für das Werkzeug, bei google_ads.set_budget: campaign_id (Text) und daily_budget_eur (ganze Zahl).",
+                    "description": "Argumente für das Werkzeug, bei google_ads.set_budget: campaign_id (Text) und daily_budget_eur (ganze Zahl). "
+                                   "Namen von Kampagnen, Seiten, Berichten und Empfängern nur aus a-z, A-Z, 0-9 und . _ / @ + -.",
                 },
                 "vorschlag_id": {
                     "type": "string",
-                    "description": "Optional. Eigene fachliche Vorschlags-ID; sonst vergibt der Proxy eine.",
+                    "description": "Optional. Eigene fachliche Vorschlags-ID ohne Leerzeichen, groß und klein zählt gleich; sonst vergibt der Proxy eine.",
                 },
                 "idempotency_key": {
                     "type": "string",
-                    "description": "Optional. Gleicher Schlüssel = gleicher Vorschlag. Ohne Schlüssel erkennt das Gate selbst, wenn genau dieselbe Karte schon wartet.",
+                    "description": "Optional, ohne Leerzeichen. Gleicher Schlüssel = gleicher Vorschlag. Ohne Schlüssel erkennt das Gate selbst, wenn genau dieselbe Karte schon wartet.",
                 },
                 "risiko_faktoren": {
                     "type": "object",

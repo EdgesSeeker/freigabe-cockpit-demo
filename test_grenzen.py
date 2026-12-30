@@ -69,7 +69,7 @@ def status(g: FreigabeGate, pid: str) -> str:
 def vorschlag(g: FreigabeGate, budget: int = 120, *, tool: str = "google_ads.set_budget", args: dict | None = None,
               ttl: int = 3600, jetzt: int = T0) -> tuple[int, dict]:
     args = args if args is not None else {"campaign_id": KAMPAGNE, "daily_budget_eur": budget}
-    vid = f"v-{tool}-{sorted(args.items())}"
+    vid = f"v-{tool}-{sorted(args.items())}".replace(" ", "")
     return g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": tool, "vorschlag_id": vid, "idempotency_key": vid,
                                        "args": args, "proposal_ttl_seconds": ttl}, jetzt_ts=jetzt)
 

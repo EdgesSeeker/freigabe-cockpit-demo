@@ -376,9 +376,9 @@ def angriff_schreibweise() -> None:
     _, d2 = vorschlag(g, "cms.save_draft", {"page": "entwurf/harmlos"}, "a9-h", jetzt=t0 + 900)
     check("A9.6 Abgelehnte Seite mit neuem Titel wartet auch bei Stufe 1 auf den Menschen, andere laufen",
           an == 200 and d.get("outcome") == "PENDING_APPROVAL" and d2.get("outcome") == "AUTO_APPROVED", f"{an} {d.get('outcome')} {d2.get('outcome')}")
-    aus = [vorschlag(g, "cms.save_draft", {"page": f"entwurf/{s}"}, f"a9-z{i}", jetzt=t0 + 900)[1].get("outcome")
+    aus = [vorschlag(g, "cms.save_draft", {"page": f"entwurf/{s}"}, f"a9-z{i}", jetzt=t0 + 900)[0]
            for i, s in enumerate(("winter\u2010aktion", "winter\u2212plan", "s\u043emmer", "s\u0585nne", "herbst aktion"))]
-    check("A9.8 Ungewöhnliche Zeichen im Seitennamen: wartet auch bei Stufe 1 auf den Menschen", aus == ["PENDING_APPROVAL"] * 5, str(aus))
+    check("A9.8 Anderer Strich, fremder Buchstabe oder Leerzeichen im Seitennamen kommt nicht an (400), auch nicht auf Stufe 1", aus == [400] * 5, str(aus))
     # Die Karte sagt, wenn die Kampagne pausiert ist
     with g._connect() as conn:
         conn.execute("UPDATE target_state SET state_json = json_set(state_json, '$.campaign_status', 'PAUSED') WHERE resource_key LIKE '%winter-spa-tirol'")

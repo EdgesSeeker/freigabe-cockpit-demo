@@ -69,7 +69,7 @@ def main() -> int:
                     ("„gibt es“, die Kampagne gibt es aber nicht", sagt("gibt_es", "sommer-tirol")),
                     ("„Budget ist 50“, im Ziel stehen 80", sagt("budget_ist", "skiurlaub-tirol", wert=50)),
                     ("„gibt es nicht“ in anderer Schreibweise", sagt("gibt_es_nicht", " SkiUrlaub-Tirol "))):
-        c, d = vorschlag(g, f"f-{name}".encode("ascii", "ignore").decode(), [b])
+        c, d = vorschlag(g, f"f-{name}".encode("ascii", "ignore").decode().replace(" ", "-"), [b])
         check(f"Widerlegt: {name}, 409", c == 409 and d.get("code") == "behauptung_widerlegt", f"{c} {d}")
     # Das Beispiel aus der README: „von 120 auf 140“, eingestellt sind 80
     beispiel = {"args": {"campaign_id": "skiurlaub-tirol", "daily_budget_eur": 140}, "begruendung": "Tagesbudget von 120 auf 140 EUR."}

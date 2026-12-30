@@ -124,8 +124,8 @@ def teste_kanonisierung() -> None:
     g = neues_gate()
     for name, wert in (("int 2^53", 2 ** 53), ("float", 120.5)):
         code, antwort = g.erstelle_proposal(AGENT, {
-            "mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": f"v-jcs-{name}",
-            "idempotency_key": f"v-jcs-{name}", "args": {"campaign_id": KAMPAGNE, "daily_budget_eur": wert}}, jetzt_ts=T0)
+            "mandant_id": MANDANT, "tool_name": "google_ads.set_budget", "vorschlag_id": f"v-jcs-{name.replace(' ', '-')}",
+            "idempotency_key": f"v-jcs-{name.replace(' ', '-')}", "args": {"campaign_id": KAMPAGNE, "daily_budget_eur": wert}}, jetzt_ts=T0)
         check(f"Gate lehnt Payload mit {name} ab (400)", code == 400, f"{code} {antwort}")
 
 EXECUTOR = "demo-executor-worker-token-77"  # öffentliches Demo-Token wie die anderen beiden

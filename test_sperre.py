@@ -16,8 +16,9 @@ from gate_core import DEMO_AGENT_TOKEN as AGENT
 from gate_core import DEMO_EXECUTOR_TOKEN as EXECUTOR
 from gate_core import DEMO_REVIEWER_TOKEN as REVIEWER
 from gate_core import FreigabeGate
+from rules import FLIESSTEXT_FELDER, WERKZEUG_ARG_SCHEMA, ziel_einer_aktion
 
-ERWARTETE_ANZAHL = 25
+ERWARTETE_ANZAHL = 34
 ergebnisse: list[tuple[str, bool, str]] = []
 
 
@@ -104,14 +105,17 @@ def ziel_nein() -> None:
 
     g = neues_gate()
     seite = {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page"}
-    karten = [g.erstelle_proposal(AGENT, {**seite, "vorschlag_id": f"i{n}", "idempotency_key": f"i{n}", "args": {"slug": "hotels/İzmir", "titel": f"Titel {n}"}})[1]
+    karten = [g.erstelle_proposal(AGENT, {**seite, "vorschlag_id": f"i{n}", "idempotency_key": f"i{n}", "args": {"slug": "hotels/izmir", "titel": f"Titel {n}"}})[1]
               for n in (1, 2)]
     entscheide(g, karten[0]["proposal_id"], "reject", "Seite wird umgebaut", reichweite="ziel")
     entscheide(g, karten[1]["proposal_id"], "reject", "", reichweite="ziel")
     sperren = g.liste_ziel_sperren()
     check("Ein zweites Nein zum selben Ziel löscht den ersten Grund nicht", [s["notiz"] for s in sperren] == ["Seite wird umgebaut"], str(sperren))
-    c, _ = g.hebe_ziel_sperre_auf(REVIEWER, {**seite, "ziel": sperren[0]["ziel"], "grund": "Umbau ist fertig"}) if sperren else (0, {})
-    check("Jede Sperre lässt sich aufheben, auch bei einem Namen mit İ", c == 200, str(c))
+    with sqlite3.connect(g.db_pfad) as conn:  # bis zum 30.12. durfte eine Seite „hotels/İzmir“ heißen
+        conn.execute("UPDATE blocked_targets SET ziel = ?", ("hotels/İzmir".lower(),))
+    ziel = g.liste_ziel_sperren()[0]["ziel"]
+    c, _ = g.hebe_ziel_sperre_auf(REVIEWER, {**seite, "ziel": ziel, "grund": "Umbau ist fertig"})
+    check("Jede Sperre lässt sich aufheben, auch eine alte zu einem Namen mit İ", c == 200, str(c))
 
 
 def nein_zuruecknehmen() -> None:
@@ -174,6 +178,117 @@ def nein_zuruecknehmen() -> None:
     c, _ = aufheben(g, REVIEWER, {"proposal_id": zwei_neu["proposal_id"], "grund": "War ein Fehlklick"})
     c_lauf, d_lauf = fuehre_aus(g, ja)
     check("Ein längst zurückgenommenes Nein zählt nicht mehr mit: die Freigabe unter seiner ID bleibt gültig", (c, c_lauf) == (200, 200) and budget(g) == 95, f"{c} {c_lauf} {d_lauf}")
+
+
+# Zeichen, die nichts oder nur eine Lücke zeigen, aus vielen Ecken von Unicode, dazu ein Leerzeichen
+LEER = ("\u2800\u3164\u115f\u1160\uffa0\u034f\u17b4\u180b\u180f\u2065\u200b\u200d\u2060\ufeff\ufe0f\ufff0\ufffc\u3000\u00a0\u2028\u202e"
+        "\U00013441\U00013442\U00016fe4\U0001d159\U000e0020\U000e0080\U000e0fff ")
+BEISPIEL = {"empfaenger": "marketing@alpenblick-hotel.example", "campaign_id": "skiurlaub-tirol", "page": "entwurf/winter-spa"}
+
+
+def beispiel(tool: str) -> dict[str, object]:
+    """Gültige Werte für jedes Feld. Ein neues Textfeld bekommt von selbst einen."""
+    return {f: BEISPIEL.get(f, "winter-angebot") if typ is str else 90 if typ is int else True for f, (typ, _) in WERKZEUG_ARG_SCHEMA[tool].items()}
+
+
+def schreibweisen(wert: str) -> dict[str, str]:
+    mitte = len(wert) // 2
+    return {"groß und klein vertauscht": wert.swapcase(), "nur der erste Buchstabe groß": wert[0].upper() + wert[1:],
+            "kyrillisches a": wert.replace("a", "\u0430"), "breite Buchstaben": wert.replace("i", "\uff49"), "anderer Strich": wert.replace("-", "\u2011"),
+            **{f"U+{ord(z):04X} {wo}": neu for z in LEER for wo, neu in (("vorn", z + wert), ("in der Mitte", wert[:mitte] + z + wert[mitte:]), ("am Ende", wert + z))}}
+
+
+def kennungen() -> None:
+    """Fund vom 30.12.: Eine Kennung hat genau eine Schreibweise. Geprüft wird jedes Werkzeug und jedes Textfeld, das kein Fließtext ist."""
+    def schicke(g: FreigabeGate, tool: str, vid: str, args: dict[str, object]) -> int:
+        return g.erstelle_proposal(AGENT, {"mandant_id": "alpenblick-hotel", "tool_name": tool, "vorschlag_id": vid, "idempotency_key": vid, "args": args})[0]
+
+    durch: dict[str, list[str]] = {"inhalt": [], "ziel": []}
+    geprueft, frei = 0, []
+    for reichweite in durch:
+        for tool, schema in WERKZEUG_ARG_SCHEMA.items():
+            args = beispiel(tool)
+            if reichweite == "ziel" and not ziel_einer_aktion(args):
+                continue
+            g = neues_gate()
+            _, p = g.erstelle_proposal(AGENT, {"mandant_id": "alpenblick-hotel", "tool_name": tool, "vorschlag_id": "k-nein", "args": args})
+            c, _ = entscheide(g, p["proposal_id"], "reject", "Kunde will das nicht", reichweite=reichweite)
+            assert c == 200, (tool, c)
+            if reichweite == "ziel":  # das Ziel ist gesperrt, also auch mit anderem Betrag und anderem Text
+                args = {**args, **{f: 91 if typ is int else "Anderer Text" for f, (typ, _) in schema.items() if typ is int or f in FLIESSTEXT_FELDER}}
+            for feld in (f for f, (typ, _) in schema.items() if typ is str and f not in FLIESSTEXT_FELDER):
+                for name, neu in schreibweisen(str(args[feld])).items():
+                    geprueft += 1
+                    c = schicke(g, tool, f"k-{geprueft}", {**args, feld: neu})
+                    if c not in (400, 403):
+                        durch[reichweite].append(f"{tool} {feld} {name}: {c}")
+            if reichweite == "inhalt" and tool != "reporting.send_client_report" and tool != "google_ads.pause_campaign":
+                feld = next(f for f in schema if f not in FLIESSTEXT_FELDER)
+                frei.append(schicke(g, tool, "k-frei", {**args, feld: str(args[feld]) + "-2"}))
+    for reichweite, was in (("inhalt", "Nach einem Nein"), ("ziel", "Nach einem Nein für das ganze Ziel")):
+        funde = durch[reichweite]
+        check(f"{was} kommt keine andere Schreibweise einer Kennung an: groß und klein, leere Zeichen, fremde Buchstaben, in jedem Werkzeug",
+              not funde and geprueft > 1000, f"{geprueft} geprüft, durchgekommen {len(funde)}: {'; '.join(funde[:12])}")
+    check("Gegenprobe: eine wirklich andere Kennung geht weiter", set(frei) == {202} and len(frei) == 6, str(frei))
+
+
+def gleiche_id() -> None:
+    """Fund vom 30.12.: „budget-1“ und „Budget-1“ sind dieselbe ID, auch beim Freigeben, Ausführen und Zurücknehmen."""
+    g = neues_gate()
+    _, frei = vorschlag(g, "BUDGET-1", 96, "k3")
+    _, ja = entscheide(g, frei["proposal_id"], "approve")
+    _, nein = vorschlag(g, "Budget-1", 90)
+    _, offen = vorschlag(g, "budget-1", 95, "k2")
+    entscheide(g, nein["proposal_id"], "reject", "Kunde will das nicht")
+    codes = (entscheide(g, offen["proposal_id"], "approve")[0], fuehre_aus(g, ja)[0], vorschlag(g, "bUDGET-1", 97)[0])
+    check("Nach dem Nein zu „Budget-1“ gehen „budget-1“ und „BUDGET-1“ nicht mehr: freigeben, ausführen, neu vorschlagen", codes == (403,) * 3 and budget(g) == 80, str(codes))
+    c, _ = g.hebe_inhalts_sperre_auf(REVIEWER, {"proposal_id": nein["proposal_id"], "grund": "War ein Fehlklick"})
+    codes = (c, entscheide(g, offen["proposal_id"], "approve")[0], fuehre_aus(g, ja)[1].get("error"), vorschlag(g, "BUDGET-1", 98, "k4")[0])
+    check("Das Zurücknehmen gilt für jede Schreibweise: Altes lebt nicht wieder auf, neu vorschlagen geht", codes == (200, 409, "ticket_verworfen", 202), str(codes))
+    g = neues_gate()
+    eins, zwei = (vorschlag(g, vid, b)[1]["proposal_id"] for vid, b in (("Zwei-1", 90), ("zwei-1", 95)))
+    for p in (eins, zwei):
+        entscheide(g, p, "reject", "Kunde will das nicht")
+    g.hebe_inhalts_sperre_auf(REVIEWER, {"proposal_id": eins, "grund": "War ein Fehlklick"})
+    c = vorschlag(g, "ZWEI-1", 97)[0]
+    check("Ein zweites Nein unter derselben ID in anderer Schreibweise hält sie weiter fest", c == 403, str(c))
+    g = neues_gate()
+    entscheide(g, vorschlag(g, "rand-1", 90)[1]["proposal_id"], "reject", "Kunde will das nicht")
+    codes = {repr(v): vorschlag(g, v, 91 + i, f"r{i}")[0] for i, v in enumerate((" rand-1", "rand-1 ", "rand -1", "ra nd-1", "rand-1\u2800", "rand-1\u200b", "\uff52and-1", "r\u0430nd-1"))}
+    codes |= {f"Schlüssel {k!r}": vorschlag(g, "frei-1", 99, k)[0] for k in ("a b", "a\u00a0b", "a\u2800")}
+    check("Ein Leerzeichen, ein leeres Zeichen oder ein fremder Buchstabe macht aus einer ID keine zweite", set(codes.values()) <= {400, 403}, str(codes))
+
+
+def alte_datenbank() -> None:
+    """Sperren von vor dem 30.12. stehen in der alten Schreibweise in der Datenbank. Nach dem Neustart hält jede von ihnen weiter."""
+    g = neues_gate()
+    _, offen = vorschlag(g, "Alt-1", 95, "a2")
+    _, nein = vorschlag(g, "Alt-1", 90)
+    entscheide(g, nein["proposal_id"], "reject", "Kunde will das nicht", reichweite="ziel")
+    report = {"mandant_id": "alpenblick-hotel", "tool_name": "reporting.send_client_report", "vorschlag_id": "Bericht",
+              "args": {"report_id": "NOV-2026", "empfaenger": BEISPIEL["empfaenger"]}}
+    _, b = g.erstelle_proposal(AGENT, report)
+    entscheide(g, b["proposal_id"], "reject", "Zahlen fehlen")
+    with sqlite3.connect(g.db_pfad) as c:
+        c.execute("UPDATE blocked_ids SET vorschlag_id = 'alpenblick-hotel' || char(31) || 'Alt-1' WHERE vorschlag_id LIKE '%lt-1'")
+        c.execute("UPDATE blocked_hashes SET payload_hash = 'alte-form-' || rowid")
+        c.execute("UPDATE blocked_targets SET ziel = 'skiurlaub-tirol\u2800'")  # so stand es da, als U+2800 noch durchkam
+    g = FreigabeGate(db_pfad=g.db_pfad, audit_pfad=g.audit_pfad)
+    with sqlite3.connect(g.db_pfad) as c:  # nur die ID soll halten, darum ist die Sperre des Ziels kurz weg
+        ziele = c.execute("SELECT ziel FROM blocked_targets").fetchall()
+        c.execute("CREATE TABLE weg AS SELECT * FROM blocked_targets")
+        c.execute("DELETE FROM blocked_targets")
+    codes = (entscheide(g, offen["proposal_id"], "approve")[0], vorschlag(g, "alt-1", 96)[0], g.erstelle_proposal(AGENT, {**report, "vorschlag_id": "neu"})[0],
+             g.erstelle_proposal(AGENT, {**report, "vorschlag_id": "neu2", "args": {**report["args"], "report_id": "nov-2026"}})[0])
+    check("Alte Datenbank: die Sperre einer ID mit Großbuchstaben hält beim Freigeben und Vorschlagen, die des Inhalts auch", codes == (403,) * 4, str(codes))
+    with sqlite3.connect(g.db_pfad) as c:
+        c.execute("INSERT INTO blocked_targets SELECT * FROM weg")
+    c_ziel, d_ziel = vorschlag(g, "alt-neu", 97)
+    auf = g.hebe_ziel_sperre_auf(REVIEWER, {"mandant_id": "alpenblick-hotel", "tool_name": "google_ads.set_budget", "ziel": "skiurlaub-tirol", "grund": "Mit dem Kunden geklärt"})[0]
+    zurueck = g.hebe_inhalts_sperre_auf(REVIEWER, {"proposal_id": nein["proposal_id"], "grund": "War ein Fehlklick"})[0]
+    danach = vorschlag(g, "ALT-1", 98)[0]
+    check("Alte Datenbank: das gesperrte Ziel hält, und beide Sperren lassen sich danach ganz aufheben",
+          ziele == [("skiurlaub-tirol",)] and (c_ziel, d_ziel.get("code"), auf, zurueck, danach) == (403, "ziel_gesperrt", 200, 200, 202), f"{ziele} {c_ziel} {auf} {zurueck} {danach}")
 
 
 def main() -> int:
@@ -247,6 +362,9 @@ def main() -> int:
 
     ziel_nein()
     nein_zuruecknehmen()
+    kennungen()
+    gleiche_id()
+    alte_datenbank()
 
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
     print(f"\nErgebnis (Sperre): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")

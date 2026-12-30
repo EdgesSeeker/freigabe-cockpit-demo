@@ -13,6 +13,8 @@ Läuft ohne Zusatzpakete: python test_pruefer.py
 
 from __future__ import annotations
 
+import re
+import string
 import sys
 import tempfile
 import unicodedata
@@ -50,6 +52,8 @@ ANHAENGE = {"U+200B": "\u200b", "LRM": "\u200e", "U+00AD": "\u00ad", "U+2060": "
 
 
 def teste_a_sperre() -> None:
+    import rules
+
     g = neues_gate()
     text = "Café-Wochen im Spa: jetzt buchen."
     c, p = entwurf(g, text, "a-orig")
@@ -68,6 +72,20 @@ def teste_a_sperre() -> None:
     for name, z in (("NUL", "\x00"), ("ESC", "\x1b"), ("U+FE0F", "\ufe0f"), ("U+E0100", "\U000e0100")):
         c, d = entwurf(g, "Text " + z + " Ende", f"a-cc-{name}", T0 + 30)
         check(f"A Fließtext lehnt {name} ab (400)", c == 400, f"{c} {d}")
+    # 30.12.: nicht nur die sieben Anhänge oben. Jedes Zeichen, das nichts oder nur eine Lücke zeigt, an jeder Stelle, auch zwischen Buchstabe und Akzent
+    leer = [z for z in map(chr, range(sys.maxunicode + 1)) if unicodedata.category(z) in ("Cf", "Cc", "Zl", "Zp", "Zs")]
+    leer += list("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u2065\u2800\u3164\uffa0\ufff0\ufff8\ufffc\U00013441\U00013442\U00016fe4\U0001d159\U000e0000\U000e0080\U000e0fff")
+    durch = [f"U+{ord(z):04X}" for z in leer for neu in (f"Caf\u00e9 im{z} Spa", f"Cafe{z}\u0301 im Spa")
+             if rules.pruefe_feldtext("inhalt", neu) is None and rules.sperr_form(neu) != rules.sperr_form("Café im Spa") and not (z.isspace() and "\u0301" in neu)]
+    check("A Kein leeres Zeichen macht aus einem abgelehnten Fließtext einen neuen, auch nicht vor einem Akzent", len(leer) > 200 and not durch, f"{len(leer)} geprüft, durch: {', '.join(durch)}")
+    c, d = entwurf(g, "Cafe\u200d\u0301-Wochen im Spa: jetzt buchen.", "a-akzent", T0 + 25)
+    check("A abgelehnter Inhalt mit Emoji-Verbinder vor dem Akzent bleibt gesperrt (403)", c == 403, f"{c} {d}")
+    ohne = {"mandant_id": MANDANT, "tool_name": "cms.publish_page", "args": {"slug": "winter-spa", "enabled": True}}
+    c, p = g.erstelle_proposal(AGENT, {**ohne, "vorschlag_id": "a-ohne", "idempotency_key": "a-ohne"}, jetzt_ts=T0 + 26)
+    assert g.entscheide_proposal(REVIEWER, p["proposal_id"], {"decision": "reject", "notiz": "nicht jetzt", "display_hash": g.anzeige_hash(p["proposal_id"])}, jetzt_ts=T0 + 27)[0] == 200
+    codes = [g.erstelle_proposal(AGENT, {**ohne, "args": {**ohne["args"], feld: z}, "vorschlag_id": f"a-ohne-{feld}{i}", "idempotency_key": f"a-ohne-{feld}{i}"}, jetzt_ts=T0 + 28)[0]
+             for i, z in enumerate(sorted(rules.ERLAUBT_IM_FLIESSTEXT)) for feld in ("titel", "inhalt")]
+    check("A ein Text nur aus unsichtbaren Zeichen zählt wie kein Text (403)", set(codes) == {403}, str(codes))
     c, d = entwurf(g, "Zeile eins\nZeile zwei", "a-lf", T0 + 40)
     check("A Fließtext erlaubt Zeilenumbruch (202)", c == 202, f"{c} {d}")
 
@@ -83,8 +101,11 @@ def teste_b_kennungen() -> None:
         grund = rules.pruefe_feldtext("slug", "winter" + z + "spa")
         check(f"B Slug mit {name} wird abgelehnt", grund is not None, str(grund))
     check("B Gegenprobe: normaler Slug geht durch", rules.pruefe_feldtext("slug", "winter-spa") is None)
-    # Bewusst offen: das kyrillische а ist ein Buchstabe, kein unsichtbares Zeichen
-    check("B Kyrillisches а im Slug bleibt wie bisher (bewusst offen)", rules.pruefe_feldtext("slug", "winter-sp\u0430") is None)
+    erlaubt = "".join(z for z in map(chr, range(sys.maxunicode + 1)) if rules.pruefe_feldtext("slug", f"a{z}b") is None)
+    check("B Von allen Zeichen in Unicode gehen in einer Kennung nur a-z, A-Z, 0-9 und . _ / @ + -", sorted(erlaubt) == sorted(string.ascii_letters + string.digits + "._/@+-"),
+          f"{len(erlaubt)} erlaubt: {erlaubt[:80]!r}")
+    andere = [f for schema in rules.WERKZEUG_ARG_SCHEMA.values() for f, (typ, _) in schema.items() if typ is str and f not in rules.FLIESSTEXT_FELDER]
+    check("B Das gilt für jedes Textfeld jedes Werkzeugs, das kein Fließtext ist", len(andere) >= 9 and all(rules.pruefe_feldtext(f, "winter-sp\u0430") for f in andere), str(andere))
     g = neues_gate()
     c, d = g.erstelle_proposal(AGENT, {"mandant_id": MANDANT, "tool_name": "cms.publish_page", "vorschlag_id": "b-gate",
                                        "idempotency_key": "b-gate", "args": {"slug": "winter\u3164spa", "titel": "T", "inhalt": "I"}},
@@ -212,6 +233,8 @@ def teste_f_ci() -> None:
     vergessen = {p.name for p in hier.glob("test_*.py")} - {"test_browser.py"} - set(testlauf.REIHEN)
     check("F jede Testdatei läuft in testlauf.py, dieselben Reihen im Mutationstest", not vergessen and mutationstest.REIHEN == testlauf.REIHEN,
           str(vergessen))
+    zeile = [p.name for p in sorted(hier.glob("*.py")) if re.search(r'"node", "-e"' + r', (?!["\'])', p.read_text(encoding="utf-8"))]
+    check("F kein Skript geht als „node -e“ auf die Befehlszeile, dort sind unter Windows nur 32.767 Zeichen erlaubt", not zeile, ", ".join(zeile))
     tot = {d: _unerreichbar(ast.parse((hier / d).read_text(encoding="utf-8"))) for d in ("gate_core.py", "gate_server.py", "rules.py", "handoff.py")}
     tot = {d: z for d, z in tot.items() if z}
     check("F kein unerreichbarer Code nach return oder raise", not tot, str(tot))

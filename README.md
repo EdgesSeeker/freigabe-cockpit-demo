@@ -51,6 +51,12 @@ python eval_check.py
 GATE_DEMO=1 python gate_server.py
 ```
 
+Unter Windows lautet der zweite Befehl in der PowerShell so:
+
+```
+$env:GATE_DEMO=1; python gate_server.py
+```
+
 Der erste Befehl prüft 49 Fälle gegen die Regeln. Der zweite startet das Cockpit auf deinem Rechner. Öffne `http://127.0.0.1:8787/live` und gib das öffentliche Demo-Token `demo-reviewer-approver-token-99` ein. Wie du einen echten Agenten anschließt, steht in [docs/TECHNIK.md](docs/TECHNIK.md#lokal-mit-echtem-agenten-testen-mcp--live).
 
 ## Mehr lesen

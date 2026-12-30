@@ -401,6 +401,7 @@
       .tabs::before { left: 0; flex: 0 0 32px; margin-right: -56px; background: linear-gradient(to left, transparent, var(--bg-canvas) 60%); }
       .tabs::after { content: "›"; right: 0; flex: 0 0 44px; margin-left: -24px; display: flex; align-items: center; justify-content: flex-end; padding: 0 2px 4px 0; font-size: var(--s-titel); line-height: 1; color: var(--marine); background: linear-gradient(to right, transparent, var(--bg-canvas) 55%); }
       .tabs.am-anfang::before, .tabs.am-ende::after { opacity: 0; }
+      .tabs:not(.am-ende)::after { pointer-events: auto; cursor: pointer; } /* ein Tipp auf den Pfeil schiebt die Leiste weiter */
     }
     /* Wunsch des Auftraggebers vom 16.12. (Handy-Test): deckende Reiterleiste, jeder Fall als Karte, mehr Luft */
     .tabs { background: var(--bg-canvas); -webkit-backdrop-filter: none; backdrop-filter: none; top: 0; padding-top: 8px; box-shadow: -24px 0 0 var(--bg-canvas), 24px 0 0 var(--bg-canvas), 0 1px 0 var(--border-subtle); }
@@ -3569,6 +3570,15 @@
         leiste.classList.toggle("am-ende", leiste.scrollLeft + leiste.clientWidth >= leiste.scrollWidth - 4);
       };
       leiste.addEventListener("scroll", pruefe, { passive: true });
+      // Der Pfeil ist kein eigenes Element, ein Klick darauf trifft die Leiste selbst. Wer tabt oder vorlesen lässt, erreicht jeden Reiter ohne ihn.
+      leiste.addEventListener("click", (e) => {
+        const rand = leiste.getBoundingClientRect();
+        if (e.target !== leiste || leiste.classList.contains("am-ende") || e.clientX < rand.right - 44) return;
+        // Der erste Reiter, der noch unter dem Pfeil liegt, rückt nach links. So wird keiner übersprungen.
+        const naechster = [...leiste.querySelectorAll(".tab")].map((t) => t.getBoundingClientRect()).find((t) => t.right > rand.right - 44);
+        const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (naechster) leiste.scrollBy({ left: Math.max(44, naechster.left - rand.left - 32), behavior: ruhig ? "auto" : "smooth" });
+      });
       window.addEventListener("resize", pruefe);
       pruefe();
     })();

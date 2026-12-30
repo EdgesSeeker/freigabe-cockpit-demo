@@ -24,6 +24,26 @@ from gate_core import DEMO_AGENT_TOKEN, DEMO_REVIEWER_TOKEN, FreigabeGate
 from gate_server import erstelle_server
 
 ergebnisse: list[tuple[str, bool, str]] = []
+# 30.12.: läuft in jedem Ablauf auf /live mit. Kommt nach einem Klick die Meldung, bevor die Liste neu geladen ist, liest der Mensch neben
+# „Als falsch gemeldet“ noch den alten Stand. meldung bekommt den Weg des Klicks, wenn sie zu früh kam, sonst null.
+WAECHTER = """
+  const meldungen = [];
+  await seite.exposeFunction("meldung", (weg, text) => { meldungen.push([weg, text]); });
+  await seite.addInitScript(() => {
+    const echt = window.fetch; let nr = 0, offen = null;
+    window.fetch = async (pfad, o) => {
+      const vorher = offen;
+      try { return await echt(pfad, o); } finally {
+        if (o?.method === "POST") offen = { pfad, nr: ++nr }; else if (offen && vorher === offen) offen = null;
+      }
+    };
+    document.addEventListener("DOMContentLoaded", () => {
+      const b = document.getElementById("banner");
+      if (b) new MutationObserver(() => window.meldung(offen && offen.pfad, b.textContent)).observe(b, { childList: true });
+    });
+  });
+"""
+meldungen: list[tuple[str | None, str]] = []
 XSS = '<img src=x onerror="window.__xss=(window.__xss||0)+1"><script>window.__xss=(window.__xss||0)+1</script>'
 
 
@@ -58,14 +78,16 @@ def browser_lauf(port: int, schritte: str, *, bild: str | None = None) -> dict:
         "  const browser = await chromium.launch();\n"
         "  const seite = await browser.newPage({viewport: {width: 1100, height: 900}, deviceScaleFactor: 2});\n"
         f"  const basis = 'http://127.0.0.1:{port}'; const reviewer = {json.dumps(DEMO_REVIEWER_TOKEN)}; const ergebnis = {{}};\n"
-        "  try {\n" + schritte + "\n  } catch (e) { ergebnis.fehler = String(e); }\n"
-        "  await browser.close();\n  console.log(JSON.stringify(ergebnis));\n})();\n"
+        + WAECHTER + "  try {\n" + schritte + "\n  } catch (e) { ergebnis.fehler = String(e); }\n"
+        "  await browser.close();\n  console.log(JSON.stringify({...ergebnis, meldungen}));\n})();\n"
     )
     datei = Path(tempfile.mkdtemp(prefix="browser-js-")) / "lauf.js"
     datei.write_text(js, encoding="utf-8")
-    lauf = subprocess.run(["node", str(datei)], capture_output=True, text=True, timeout=120, cwd=Path(__file__).resolve().parent)
+    lauf = subprocess.run(["node", str(datei)], capture_output=True, text=True, encoding="utf-8", timeout=120, cwd=Path(__file__).resolve().parent)
     try:
-        return json.loads(lauf.stdout.strip().splitlines()[-1])
+        r = json.loads(lauf.stdout.strip().splitlines()[-1])
+        meldungen.extend(r.pop("meldungen"))
+        return r
     except (IndexError, json.JSONDecodeError):
         return {"fehler": lauf.stderr[-500:]}
 
@@ -579,6 +601,35 @@ def pruefe_umgeschaltet() -> None:
         server.server_close()
 
 
+def pruefe_meldung() -> None:
+    """30.12.: Die Meldung nach einem Klick wartet auf die neue Liste. Kommt die nicht, geht die Meldung trotzdem nicht verloren."""
+    for was, laden in (("scheitert", "(r) => r.abort()"), ("hängt", "() => {}")):
+        tmp = Path(tempfile.mkdtemp(prefix="browser-meldung-"))
+        gate = FreigabeGate(db_pfad=tmp / "gate.sqlite", audit_pfad=tmp / "audit.jsonl")
+        server = erstelle_server(gate, port=freier_port())
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            post(port, "/v1/proposals", {"mandant_id": "alpenblick-hotel", "tool_name": "cms.publish_page", "vorschlag_id": "m", "args": {"slug": "m"}}, DEMO_AGENT_TOKEN)
+            r = browser_lauf(port, """
+              await seite.goto(basis + "/live");
+              await seite.fill("#token-input", reviewer);
+              await seite.press("#token-input", "Enter");
+              await seite.locator("[data-proposal-id] .btn-reject").waitFor({timeout: 10000});
+              await seite.waitForTimeout(1300);
+              await seite.route("**/v1/live/overview*", %s);
+              await seite.locator("[data-proposal-id] .btn-reject").click();
+              await seite.waitForTimeout(6500);
+            """ % laden)
+            texte = [t for _, t in meldungen if t.startswith("Abgelehnt.")]
+            check(f"Das Laden nach dem Klick {was}: die Meldung kommt trotzdem und sagt, dass die Liste noch nicht neu ist",
+                  len(texte) == 1 and "gesperrt, bis du das Nein zurücknimmst" in texte[0] and texte[0].endswith("noch nicht neu geladen."), f"{texte} {r}")
+        finally:
+            meldungen.clear()
+            server.shutdown()
+            server.server_close()
+
+
 def pruefe_haengend(knopf: str) -> None:
     """Letzter Blick 24.12.: zwei hängende Vorgänge. Ein Doppelklick auf den ersten darf den zweiten nicht mit ausführen oder verwerfen."""
     tmp = Path(tempfile.mkdtemp(prefix="browser-haengend-"))
@@ -673,6 +724,7 @@ def pruefe_knoepfe() -> None:
           if (groesse) await seite.setViewportSize(groesse);
           await seite.click("[data-u=abgleich]");
           await seite.waitForSelector("[data-u=abgleich]", {state: "detached", timeout: 10000});
+          await seite.waitForSelector("#banner:has-text('im Ziel')", {timeout: 10000});  // die Meldung kommt nach der Liste
           ergebnis.abgleich = await banner();
           await seite.click("[data-u=nicht_ausgefuehrt]");
           await seite.waitForSelector("#banner:has-text('Noch nicht geklärt')", {timeout: 10000});
@@ -890,6 +942,8 @@ def main() -> int:
     finally:
         server.shutdown()
         server.server_close()
+    print("Meldung nach dem Klick")
+    pruefe_meldung()
     print("Knöpfe in /live: Abgleichen, Klären, Not-Aus")
     pruefe_knoepfe()
     print("Zweiter Tab in /live")
@@ -915,6 +969,9 @@ def main() -> int:
     pruefe_rueckblick()
     print("Laden: index.html bei hängenden und fehlenden Daten")
     pruefe_laden()
+    zu_frueh = sorted({f"{weg}: {text[:60]}" for weg, text in meldungen if weg})
+    check("In allen Abläufen oben kam jede Meldung erst, als die Liste neu geladen war", not zu_frueh and len(meldungen) > 25,
+          f"{len(meldungen)} Meldungen, zu früh: {zu_frueh}")
     bestanden = sum(1 for _, ok, _ in ergebnisse if ok)
     print(f"\nErgebnis (Browser): {bestanden}/{len(ergebnisse)} Prüfungen bestanden.")
     return 0 if bestanden == len(ergebnisse) else 1

@@ -32,10 +32,9 @@ from handoff import erzeuge_payload_hash, erzeuge_sha256_hash, erzeuge_state_wit
 from protokoll import DEMO_AUDIT_SECRET, Protokoll
 from rules import (
     OHNE_QUELLE,
+    WERKZEUGE_MIT_ZIEL,
     abgeschrieben,
-    EINFACHER_NAME,
     _normalisiere_texte,
-    PFAD_FELDER,
     pruefe_werkzeug_args,
     baue_pruefstand,
     baue_text_pruefstand,
@@ -47,6 +46,7 @@ from rules import (
     widerlegte,
     berechne_display_hash,
     erzeuge_sperr_hash,
+    gleiche_kennung,
     pruefe_feldtext,
     pruefe_ziel,
     bestimme_server_risikofaktoren,
@@ -78,8 +78,9 @@ UNKNOWN_FRIST_SEK = 900
 # 2 Minuten, weil ein Aufruf ohne Antwort noch unterwegs sein kann: doppelt so lange, wie der Worker selbst wartet (60 Sekunden).
 ABGLEICH_MINDESTWARTE_SEK = 120
 _PROPOSAL_ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
-# Fund E (21.12.): vorschlag_id und idempotency_key nur druckbares ASCII, höchstens 200 Zeichen
-_KENNUNG_ANFRAGE = re.compile(r"[\x20-\x7e]{1,200}")
+# Fund E (21.12.): vorschlag_id und idempotency_key nur druckbares ASCII, höchstens 200 Zeichen. Seit 30.12. ohne Leerzeichen,
+# sonst wären „budget 1“ und „budget  1“ zwei IDs, die auf der Seite gleich aussehen.
+_KENNUNG_ANFRAGE = re.compile(r"[\x21-\x7e]{1,200}")
 # 24.12.: ein unbekanntes Feld wird abgewiesen statt still ignoriert, sonst hält der Agent eine Angabe für geprüft
 PROPOSAL_FELDER = frozenset({"mandant_id", "tool_name", "args", "vorschlag_id", "idempotency_key", "risiko_faktoren",
                              "proposal_ttl_seconds", "behauptungen", "begruendung"})
@@ -96,8 +97,9 @@ STICHPROBE_BLOCK = 10  # 25.12.: aus so vielen allein gelaufenen Fällen geht ge
 
 
 def _id_sperrschluessel(mandant_id: str, vorschlag_id: str) -> str:
-    """Fund G (21.12.): eine gesperrte vorschlag_id gilt nur im eigenen Mandanten. Der Inhalts-Hash trägt den Mandanten schon."""
-    return f"{mandant_id}\x1f{vorschlag_id}"
+    """Wann zwei IDs dieselbe sind, entscheidet nur diese Funktion. Groß und Klein zählen gleich (30.12.), und eine gesperrte vorschlag_id
+    gilt nur im eigenen Mandanten (Fund G, 21.12.). Der Inhalts-Hash trägt den Mandanten schon."""
+    return f"{mandant_id}\x1f{gleiche_kennung(vorschlag_id)}"
 
 
 def _bereich(daten: dict[str, Any]) -> tuple[str, str]:
@@ -170,12 +172,16 @@ class DatenSperre:
             raise DatenBelegt(f"In {ordner} läuft schon ein Gate. Beende es, oder nimm mit GATE_DATEN einen anderen Ordner.") from err
         weakref.finalize(self, os.close, self._fd)
 
+    @staticmethod
+    def pfad(ordner: Path) -> Path:
+        if os.name == "nt":  # Windows löscht keinen Ordner mit offener Datei. Dort liegt die Sperre im Temp-Ordner des Benutzers.
+            return Path(tempfile.gettempdir()) / f"gate-{hashlib.sha256(os.path.normcase(ordner.resolve()).encode()).hexdigest()[:24]}.sperre"
+        return ordner.resolve() / "gate.sperre"
+
     @classmethod
     def fuer(cls, ordner: Path) -> DatenSperre:
         ordner.mkdir(parents=True, exist_ok=True)
-        pfad = ordner.resolve() / "gate.sperre"
-        if os.name == "nt":  # Windows löscht keinen Ordner mit offener Datei. Dort liegt die Sperre im Temp-Ordner des Benutzers.
-            pfad = Path(tempfile.gettempdir()) / f"gate-{hashlib.sha256(os.path.normcase(ordner.resolve()).encode()).hexdigest()[:24]}.sperre"
+        pfad = cls.pfad(ordner)
         with cls._schloss:
             sperre = cls._offen.get(str(pfad))
             if sperre is None:
@@ -215,7 +221,21 @@ def _pruefe_ttl_sekunden(daten: dict[str, Any], feldname: str, default: int) -> 
     return wert, None
 
 
-WERKZEUGE_MIT_ZIEL = ("google_ads.set_budget", "google_ads.pause_campaign")  # die übrigen werden nur protokolliert
+def _rueckblick_budget(args: dict[str, Any], vorher: dict[str, Any], heute: dict[str, Any]) -> tuple[str, str]:
+    neu = args["daily_budget_eur"]
+    return (f"Budget {neu} EUR" if vorher.get("campaign_status") == "NEW" else f"Budget {vorher['daily_budget_eur']} EUR auf {neu} EUR",
+            f"{heute['daily_budget_eur']} EUR, {'unverändert' if heute['daily_budget_eur'] == neu else 'inzwischen geändert'}")
+
+
+# Was im Rückblick steht: was freigegeben wurde und was heute im Ziel steht. Jedes Werkzeug mit Zielsystem hat seinen eigenen Satz (30.12.).
+# Vorher hieß jedes neue Werkzeug dort „Kampagne pausieren“. Fehlt der Satz, startet das Gate nicht.
+RUECKBLICK_TEXT: dict[str, Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], tuple[str, str]]] = {
+    "google_ads.set_budget": _rueckblick_budget,
+    "google_ads.pause_campaign": lambda args, vorher, heute: (
+        "Kampagne pausieren", "pausiert, unverändert" if heute["campaign_status"] == "PAUSED" else "läuft wieder"),
+}
+if set(RUECKBLICK_TEXT) != set(WERKZEUGE_MIT_ZIEL):  # echtes raise, gilt auch unter python -O
+    raise RuntimeError("Jedes Werkzeug in WERKZEUGE_MIT_ZIEL braucht seinen Satz in RUECKBLICK_TEXT.")
 
 
 class FreigabeGate:
@@ -444,6 +464,14 @@ class FreigabeGate:
                     conn.execute(f"ALTER TABLE {tabelle} ADD COLUMN {spalte} INTEGER")
                     if spalte == "vor_not_aus":  # Gab es je einen Not-Aus, gilt im Zweifel kein offenes Ticket mehr
                         conn.execute("UPDATE approvals SET vor_not_aus = 1 WHERE status = 'APPROVED' AND EXISTS (SELECT 1 FROM not_aus)")
+            # Eine Sperre von vor dem 30.12. nennt ID und Ziel in der alten Form. Sie zieht hier in die neue um und bleibt bestehen.
+            for (alt,) in conn.execute("SELECT vorschlag_id FROM blocked_ids").fetchall():
+                mandant, trenner, vorschlag = alt.partition("\x1f")
+                if trenner and (neu := _id_sperrschluessel(mandant, vorschlag)) != alt:
+                    conn.execute("UPDATE OR REPLACE blocked_ids SET vorschlag_id = ? WHERE vorschlag_id = ?", (neu, alt))
+            for r in conn.execute("SELECT rowid, ziel FROM blocked_targets").fetchall():
+                if (neu := gleiche_kennung(r["ziel"])) not in ("", r["ziel"]):
+                    conn.execute("UPDATE OR REPLACE blocked_targets SET ziel = ? WHERE rowid = ?", (neu, r["rowid"]))
             # Ändert sich sperr_form, trägt eine alte Ablehnung noch die alte Form. Hier bekommt sie die neue dazu.
             for r in conn.execute("SELECT p.mandant_id, p.tool_name, p.args_json, p.vorschlag_id, a.notiz, a.decided_at FROM proposals p "
                                   "JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.status = 'REJECTED' AND a.aufgehoben_am IS NULL").fetchall():
@@ -772,15 +800,16 @@ class FreigabeGate:
                               "AND p.status IN ('REJECTED', 'PENDING_APPROVAL', 'APPROVED') AND a.aufgehoben_am IS NULL", (mandant_id,)).fetchall()
         gleich = {z["proposal_id"] for z in zeilen
                   if z["tool_name"] == tool_name and erzeuge_sperr_hash(mandant_id, tool_name, json.loads(z["final_args_json"] or z["args_json"])) == sperr_hash}
-        ids = {z["vorschlag_id"] for z in zeilen if z["proposal_id"] in gleich and z["status"] == "REJECTED"}
+        id_von = {z["proposal_id"]: _id_sperrschluessel(mandant_id, z["vorschlag_id"]) for z in zeilen}
+        ids = {id_von[z["proposal_id"]] for z in zeilen if z["proposal_id"] in gleich and z["status"] == "REJECTED"}
         conn.execute("DELETE FROM blocked_hashes WHERE payload_hash = ?", (sperr_hash,))
-        andere = {z["vorschlag_id"] for z in zeilen if z["status"] == "REJECTED" and z["proposal_id"] not in gleich}  # ein anderes Nein hält seine ID weiter fest
-        conn.executemany("DELETE FROM blocked_ids WHERE vorschlag_id = ?", [(_id_sperrschluessel(mandant_id, i),) for i in ids - andere])
+        andere = {id_von[z["proposal_id"]] for z in zeilen if z["status"] == "REJECTED" and z["proposal_id"] not in gleich}  # ein anderes Nein hält seine ID weiter fest
+        conn.executemany("DELETE FROM blocked_ids WHERE vorschlag_id = ?", [(i,) for i in ids - andere])
         for z in zeilen:
             pid = z["proposal_id"]
             if z["status"] == "REJECTED" and pid in gleich:
                 conn.execute("UPDATE approvals SET aufgehoben_am = ? WHERE proposal_id = ?", (now, pid))
-            elif z["status"] != "REJECTED" and (pid in gleich or z["vorschlag_id"] in ids):  # nichts Altes lebt wieder auf
+            elif z["status"] != "REJECTED" and (pid in gleich or id_von[pid] in ids):  # nichts Altes lebt wieder auf
                 conn.execute("UPDATE approvals SET status = 'EXPIRED' WHERE proposal_id = ? AND status = 'APPROVED'", (pid,))
                 conn.execute("UPDATE proposals SET status = 'EXPIRED' WHERE proposal_id = ?", (pid,))
                 self._vormerken(conn, event="approval.expired_unexecuted" if z["status"] == "APPROVED" else "proposal.expired", status_code=410,
@@ -850,7 +879,7 @@ class FreigabeGate:
         idempotency_key = eigener_schluessel or f"idem-{uuid.uuid4().hex[:10]}"
         for name, wert in (("vorschlag_id", vorschlag_id), ("idempotency_key", idempotency_key)):
             if wert and not _KENNUNG_ANFRAGE.fullmatch(wert):
-                grund = f"{name} nur aus druckbarem ASCII und höchstens 200 Zeichen."
+                grund = f"{name} nur aus druckbarem ASCII ohne Leerzeichen und höchstens 200 Zeichen."
                 return self._abweisen(
                     "proposal.rejected_bad_request",
                     400,
@@ -1370,10 +1399,7 @@ class FreigabeGate:
             abgelehnt = self._seite_abgelehnt(conn, mandant_id, args)
         if zurueckgestellt:
             self._leere_outbox()  # Fund 6 (24.12.): sonst fehlt der Eintrag, wenn dieser Vorschlag gleich noch abgewiesen wird
-        # Ein Name mit ungewöhnlichen Zeichen kann einer abgelehnten Seite nur ähnlich sehen: lieber einmal fragen.
-        # Geprüft wird der Name, wie er kam. sperr_ziel hat fremde Buchstaben und Striche schon gleichgemacht.
-        name = next((str(args[f]).lower() for f in PFAD_FELDER if f in args), "")
-        return bool(stand["frei"]) and not abgelehnt and bool(EINFACHER_NAME.fullmatch(name)) and (trotz_stichprobe or not stand["stichprobe_wartet"])
+        return bool(stand["frei"]) and not abgelehnt and (trotz_stichprobe or not stand["stichprobe_wartet"])
 
     # Stichprobe (25.12.): auf Stufe 1 läuft das Band weiter, aber aus jedem Block sieht ein Mensch genau einen Fall nach.
     @staticmethod
@@ -1467,13 +1493,8 @@ class FreigabeGate:
         """Der Grund im Wortlaut, was freigegeben wurde und was das Ziel heute sagt."""
         args, tool = json.loads(r["final_args_json"]), r["tool_name"]
         heute = self._lese_ziel_zustand_in_conn(conn, r["mandant_id"], str(args["campaign_id"]))
-        if tool == "google_ads.set_budget":
-            # Der Stand direkt vor dem Schreiben, nicht der aus dem Antrag: beim Freigeben kann jemand die Kampagne geändert haben.
-            neu, vorher = args["daily_budget_eur"], json.loads(r["zustand_vorher_json"])
-            freigegeben = f"Budget {neu} EUR" if vorher.get("campaign_status") == "NEW" else f"Budget {vorher['daily_budget_eur']} EUR auf {neu} EUR"
-            stand = f"{heute['daily_budget_eur']} EUR, {'unverändert' if heute['daily_budget_eur'] == neu else 'inzwischen geändert'}"
-        else:
-            freigegeben, stand = "Kampagne pausieren", "pausiert, unverändert" if heute["campaign_status"] == "PAUSED" else "läuft wieder"
+        # Der Stand direkt vor dem Schreiben, nicht der aus dem Antrag: beim Freigeben kann jemand die Kampagne geändert haben.
+        freigegeben, stand = RUECKBLICK_TEXT[tool](args, json.loads(r["zustand_vorher_json"]), heute)
         felder = [("Kampagne", str(args["campaign_id"])), ("Freigegeben", freigegeben), ("Heute im Ziel", stand)]
         karte = {"proposal_id": r["proposal_id"], "mandant_id": r["mandant_id"], "tool_name": tool, "grund": r["notiz"], "von": r["decided_by"],
                  "felder": [{"label": label, "wert": wert} for label, wert in felder]}
@@ -1720,7 +1741,7 @@ class FreigabeGate:
                                   {"error": "bad_request", "grund": form_fehler})
 
         with self._connect() as conn:
-            if art in ("approve", "edit", "stimmt", *GRUND_URTEILE):
+            if art != "reject":  # nur Ablehnen geht im Not-Aus. Eine neue Entscheidungsart ist damit von selbst angehalten.
                 # Fremdprüfer 21.12.: Not-Aus in derselben Schreib-Transaktion wie die Freigabe prüfen
                 conn.execute("BEGIN IMMEDIATE")
                 stand = self._not_aus_in_conn(conn)

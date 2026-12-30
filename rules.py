@@ -88,35 +88,24 @@ WERKZEUG_ARG_SCHEMA: dict[str, dict[str, tuple[type, bool]]] = {
 if set(WERKZEUG_ARG_SCHEMA) != set(WERKZEUG_RISIKO_TABELLE):  # echtes raise, gilt auch unter python -O
     raise RuntimeError("Jedes Werkzeug in WERKZEUG_RISIKO_TABELLE braucht ein Schema in WERKZEUG_ARG_SCHEMA.")
 
-# Karten und Felder (20.12.): unsichtbare Zeichen wie im Peec-Weg (peec_regeln._UNSICHTBAR) plus Bidi-Steuerzeichen.
-# Sie können auf der Karte etwas anderes zeigen, als ausgeführt wird. Darum lehnt das Gate sie bei der Annahme ab.
-_UNSICHTBAR_PEEC = "\u00ad\u200b\u200c\u200d\u2060\ufeff\u180e"
-_BIDI = "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u061c"
-# Unicode-Tags U+E0000 bis U+E007F (ASCII Smuggling): unsichtbar, ein Modell liest sie aber als Text. Verboten in jedem Feld,
-# auch im Fließtext. Folge: Flaggen-Emoji mit Tag-Folge (etwa England) gehen nicht durch, das ist bewusst.
-_TAGS = "".join(chr(c) for c in range(0xE0000, 0xE0080))
-VERBOTENE_ZEICHEN = frozenset(_UNSICHTBAR_PEEC + _BIDI + _TAGS + "".join(chr(c) for c in range(0xFE00, 0xFE10))
-                              + "".join(chr(c) for c in range(0xE0100, 0xE01F0)))
-# Variation Selectors U+FE00 bis U+FE0F und U+E0100 bis U+E01EF: unsichtbar, ändern nur die Darstellung (Fund A, 21.12.).
-_VARIATION = "".join(chr(c) for c in range(0xFE00, 0xFE10)) + "".join(chr(c) for c in range(0xE0100, 0xE01F0))
-# Fließtext darf weiche Trennstriche, Emoji-ZWJ, Richtungsmarken (LRM, RLM) und den Zeilenumbruch tragen. Verboten sind dort
-# Bidi-Überschreibungen und Isolate (sie drehen die Anzeige um), Unicode-Tags, Variation Selectors und Steuerzeichen (Cc)
-# außer dem Zeilenumbruch. Kennungen (Seite, Empfänger, Kampagne) bleiben ganz ohne unsichtbare Zeichen.
-# Damit ein abgelehnter Inhalt nicht mit erlaubtem unsichtbarem Anhang wiederkommt, vergleicht die Sperre eine eigene Form
-# (sperr_form): NFKC, ohne Leerraum, ohne Zeichen der Kategorien Cf und Cc, ohne Variation Selectors, Doppelgänger auf Latein gelegt.
+# Diese schreiben an eine Kampagne im (simulierten) Google Ads, die übrigen werden nur protokolliert. Die einzige Liste dafür.
+WERKZEUGE_MIT_ZIEL = ("google_ads.set_budget", "google_ads.pause_campaign")
+
+# Kennungen (30.12.): alles, was kein Fließtext ist, also Seite, Kampagne, Empfänger, Bericht und jedes neue Feld. Eine Liste erlaubter
+# Zeichen statt einer Liste verbotener. Die verbotenen wurden dreimal ergänzt (ANGRIFFE.md 12, 13 und 20) und waren nie vollständig.
 FLIESSTEXT_FELDER = frozenset({"inhalt", "titel", "regel", "aenderung", "notiz", "begruendung"})
-# Fremdprüfer 21.12.: auch Nullbreite, Wortverbinder, unsichtbare Operatoren, Grapheme Joiner und Hangul-Füllzeichen.
-# Sie zeigen nichts und zählen sonst als Zeichen einer Begründung oder zerlegen ein Wort der Verbotsliste.
-FUELLZEICHEN = frozenset("\u200b\u2060\u2061\u2062\u2063\u2064\u034f\u180e\ufeff\u3164\uffa0\u115f\u1160\u2800\u17b4\u17b5")
-# 23.12.: veraltete Formatzeichen, Anmerkungs-, Noten- und Kurzschrift-Steuerzeichen, dazu Zeilen- und Absatztrenner
-_FORMAT_REST = "".join(chr(c) for a, b in ((0x206A, 0x206F), (0xFFF9, 0xFFFB), (0x1D173, 0x1D17A), (0x1BCA0, 0x1BCA3), (0x2028, 0x2029))
-                       for c in range(a, b + 1))
-VERBOTEN_IM_FLIESSTEXT = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069" + _TAGS + _VARIATION + _FORMAT_REST) | FUELLZEICHEN
-ERLAUBTE_STEUERZEICHEN_IM_FLIESSTEXT = frozenset("\n")
-# Kennungen (alles außer Fließtext): Kategorien Cc, Cf, Zl, Zp, Zs (außer dem Leerzeichen), Mn und die Hangul-Füllung U+3164,
-# die wie ein Buchstabe zählt und nichts zeigt. Eine Allow-List nur aus a-z, 0-9 und Bindestrich ist das noch nicht.
-KENNUNG_VERBOTENE_KATEGORIEN = frozenset({"Cc", "Cf", "Zl", "Zp", "Zs", "Mn"})
-KENNUNG_VERBOTENE_EXTRA = frozenset("\u3164\uffa0\u115f\u1160")
+NAMENSFELDER = frozenset({"name", "agent_id"})  # so nennt der Betreiber Menschen und Agenten, auch mit Umlaut und Leerzeichen
+KENNUNG = re.compile(r"[a-zA-Z0-9._/@+-]*")
+# Fließtext darf alles Sichtbare. Was nichts oder nur eine Lücke zeigt, ist dort verboten, außer diesen: weicher Trennstrich, Emoji-Verbinder
+# und sein Gegenstück, Richtungsmarken und Zeilenumbruch. Emoji mit Variation Selector oder Tag-Folge gehen darum nicht durch, das ist bewusst.
+ERLAUBT_IM_FLIESSTEXT = frozenset("\u00ad\u200c\u200d\u200e\u200f\u061c\n")
+# Zeichen ohne Bild, deren Unicode-Kategorie das nicht verrät. Die einzige Liste dafür: Annahme, Sperr-Vergleich, Längenprüfung und Protokoll
+# fragen alle zeigt_nichts. Grundlage ist Default_Ignorable_Code_Point aus Unicode, auch für noch nicht vergebene Plätze.
+# Dazu Leerstellen, die als Symbol oder Buchstabe zählen: U+2800 Braille, U+13441 und U+13442 Hieroglyphen-Leerfeld, U+16FE4 Khitan-Füller,
+# U+1D159 Note ohne Kopf, U+FFFC Platzhalter für ein Objekt (Chromium zeichnet nichts). U+303F fehlt mit Absicht: Es zeigt ein Kästchen.
+LEERE_ZEICHEN = frozenset(chr(c) for a, b in (
+    (0x034F, 0x034F), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x2065, 0x2065), (0x2800, 0x2800), (0x3164, 0x3164), (0xFE00, 0xFE0F),
+    (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0xFFFC, 0xFFFC), (0x13441, 0x13442), (0x16FE4, 0x16FE4), (0x1D159, 0x1D159), (0xE0000, 0xE0FFF)) for c in range(a, b + 1))
 # Längenlimit je Feld bei der Annahme. Ohne Eintrag gilt FELD_MAX_STANDARD.
 FELD_MAX_LAENGE: dict[str, int] = {"inhalt": 20_000, "titel": 300, "regel": 1_000, "aenderung": 2_000, "notiz": 1_000, "begruendung": 2_000}
 FELD_MAX_STANDARD = 200
@@ -138,19 +127,21 @@ if set(KARTEN_FELDER) != set(WERKZEUG_ARG_SCHEMA) or any(
     raise RuntimeError("Jedes Werkzeug braucht Kartenfelder für genau die Felder seines Schemas.")
 
 
+def zeigt_nichts(z: str) -> bool:
+    """Ein Zeichen ohne Bild: aus LEERE_ZEICHEN oder ein Format- oder Steuerzeichen."""
+    return z in LEERE_ZEICHEN or unicodedata.category(z) in ("Cf", "Cc")
+
+
 def pruefe_feldtext(feld: str, wert: str) -> str | None:
-    """Gibt den Grund zurück, wenn ein Text unsichtbare oder Bidi-Zeichen enthält oder zu lang ist."""
-    verboten = VERBOTEN_IM_FLIESSTEXT if feld in FLIESSTEXT_FELDER else VERBOTENE_ZEICHEN
-    if any(z in verboten for z in wert):
-        return f"Feld '{feld}' enthält unsichtbare oder Bidi-Steuerzeichen."
-    if feld not in FLIESSTEXT_FELDER and any(
-        (unicodedata.category(z) in KENNUNG_VERBOTENE_KATEGORIEN and z != " ") or z in KENNUNG_VERBOTENE_EXTRA for z in wert
-    ):  # Fund B (21.12.): Kennungen ohne Steuer-, Format-, Trenn- und Kombinationszeichen. Nur das normale Leerzeichen bleibt.
-        return f"Feld '{feld}' enthält unsichtbare, Steuer- oder Kombinationszeichen."
-    if feld in FLIESSTEXT_FELDER and any(
-        unicodedata.category(z) == "Cc" and z not in ERLAUBTE_STEUERZEICHEN_IM_FLIESSTEXT for z in wert
-    ):
-        return f"Feld '{feld}' enthält Steuerzeichen."
+    """Gibt den Grund zurück, wenn ein Text Zeichen enthält, die in diesem Feld nicht erlaubt sind, oder wenn er zu lang ist."""
+    if feld in FLIESSTEXT_FELDER:
+        if any((zeigt_nichts(z) or z in "\u2028\u2029") and z not in ERLAUBT_IM_FLIESSTEXT for z in wert):
+            return f"Feld '{feld}' enthält unsichtbare Zeichen oder Steuerzeichen."
+    elif feld in NAMENSFELDER:
+        if any(zeigt_nichts(z) or not z.isprintable() for z in wert):
+            return f"Feld '{feld}' enthält unsichtbare Zeichen oder Steuerzeichen."
+    elif not KENNUNG.fullmatch(wert):
+        return f"Feld '{feld}' darf nur Buchstaben von a bis z, Ziffern und . _ / @ + - enthalten, keine Leerzeichen und keine Umlaute."
     grenze = FELD_MAX_LAENGE.get(feld, FELD_MAX_STANDARD)
     if len(wert) > grenze:
         return f"Feld '{feld}' ist länger als {grenze} Zeichen."
@@ -158,17 +149,14 @@ def pruefe_feldtext(feld: str, wert: str) -> str | None:
 
 
 def sichtbarer_text(text: str) -> str:
-    """Eine Stelle für alle Wort- und Längenprüfungen (Fremdprüfer 21.12.): NFKC, ohne Format- und Steuerzeichen,
-    ohne Variation Selectors und Füllzeichen. Nur zum Prüfen, nie zum Ausführen."""
-    t = unicodedata.normalize("NFKC", text or "")
-    return "".join(z for z in t if z not in FUELLZEICHEN and z not in _VARIATION and z not in _TAGS
-                   and (unicodedata.category(z) not in ("Cf", "Cc") or z in "\n\t"))
+    """Eine Stelle für alle Wort- und Längenprüfungen (Fremdprüfer 21.12.): NFKC, ohne Zeichen, die nichts zeigen.
+    Nur zum Prüfen, nie zum Ausführen."""
+    return "".join(z for z in unicodedata.normalize("NFKC", text or "") if z in "\n\t" or not zeigt_nichts(z))
 
 
 def zeige_unsichtbares(text: str) -> str:
     """Fürs Protokoll einer Abweisung (24.12.): unsichtbare, Richtungs- und Steuerzeichen als Code zeigen statt durchreichen."""
-    return "".join(f"\\u{ord(z):04x}" if z in FUELLZEICHEN or z in _VARIATION or z in _TAGS
-                   or (unicodedata.category(z) in ("Cf", "Cc", "Zl", "Zp") and z not in "\n\t") else z for z in text)
+    return "".join(f"\\u{ord(z):04x}" if (zeigt_nichts(z) or z in "\u2028\u2029") and z not in "\n\t" else z for z in text)
 
 
 _PLATZHALTER = re.compile(r"(?:none|null|nil|undefined|nan|n/?a|tbd|todo|test|x+|-+)", re.IGNORECASE)
@@ -211,7 +199,7 @@ KARTEN_VORLAGE_VERSION = "karte-v4"  # v2 (24.12.): die Karte zeigt den Prüfsta
 PRUEFBARE_QUELLE = "google_ads"
 AUSSAGEN: dict[str, str] = {"gibt_es": "gibt es", "gibt_es_nicht": "gibt es nicht", "budget_ist": "hat ein Tagesbudget von"}
 MAX_BEHAUPTUNGEN = 5
-EINFACHER_NAME = re.compile(r"[a-z0-9äöüß._/-]+")  # für Aussagen und für Seiten, die auf Stufe 1 ohne Klick laufen
+EINFACHER_NAME = re.compile(r"[a-z0-9äöüß._/-]+")  # für Aussagen. Im Ziel kann ein Name mit Umlaut stehen, den das Gate selbst nie anlegt.
 
 
 def pruefe_behauptungen_form(roh: Any) -> tuple[list[dict[str, Any]], str | None]:
@@ -232,9 +220,6 @@ def pruefe_behauptungen_form(roh: Any) -> tuple[list[dict[str, Any]], str | None
             wert = _normalisiere_texte(b[feld])
             if not isinstance(wert, str) or not wert:
                 return [], f"Feld '{feld}' muss ein Text sein."
-            fehler = pruefe_feldtext(feld, wert)
-            if fehler:
-                return [], fehler
             wert = wert.lower()
             # Fremder Blick 24.12.: die Zeile steht unter „Geprüft“. Ein Satz des Agenten hat darin nichts zu suchen.
             if not EINFACHER_NAME.fullmatch(wert) or len(wert) > 100:
@@ -257,7 +242,7 @@ def baue_pruefstand(tool_name: str, args: dict[str, Any], behauptungen: list[dic
     belegt, widerlegt, nicht_geprueft oder hinweis. `kampagnen` sind die Kampagnen dieses Mandanten im Zielsystem."""
     zeilen = []
     # Zuerst, was das Gate ohne Zutun des Agenten weiß. Ein Agent, der schweigt, kommt so nicht besser weg.
-    if tool_name not in ("google_ads.set_budget", "google_ads.pause_campaign"):
+    if tool_name not in WERKZEUGE_MIT_ZIEL:
         zeilen.append({"status": "nicht_geprueft", "text": OHNE_QUELLE})
     elif str(args.get("campaign_id", "")) in kampagnen:
         pausiert = kampagnen[str(args["campaign_id"])].get("campaign_status") == "PAUSED"
@@ -317,7 +302,7 @@ ZUSTIMMUNG = re.compile(r"(?<!\w)(?:(?:genehmigt|freigegeben|abgesegnet|abgenick
 
 def beruft_sich_auf_zustimmung(text: str) -> bool:
     # Gelesen wird, was auf der Karte zu sehen ist: ein unsichtbarer Trennstrich oder ein kyrillisches „a“ schaltet die Warnung nicht ab
-    return bool(ZUSTIMMUNG.search(" ".join(sichtbarer_text(text).translate(_DOPPELGAENGER).split())))
+    return bool(ZUSTIMMUNG.search(" ".join(gelesener_text(text).split())))
 
 
 def abgeschrieben(notiz: str, begruendung: str) -> bool:
@@ -436,17 +421,26 @@ _DOPPELGAENGER = str.maketrans(
     "\u2018\u2019\u201a\u201b\u2032\u02b9\u02bc\u00b4`\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb",
     "aceopxykijsdqwhlväöABCEHIJKMOPSTXYGÄÖaikvopuABEZHIKMNOPTYXiag" "onuhgjOU" "'''''''''" '"""""""',
 )
+
+
+def gelesener_text(text: str) -> str:
+    """Der Text, wie ihn ein Mensch oder ein Modell liest: sichtbarer_text, dazu Doppelgänger auf Latein und jede Ziffer als 0 bis 9."""
+    return "".join(str(unicodedata.decimal(z, z)) for z in sichtbarer_text(text).translate(_DOPPELGAENGER))
+
+
 _STRICHE = frozenset("\u2212\u2043")  # Minuszeichen und Listenstrich, die übrigen Striche tragen die Kategorie Pd
 
 
 def sperr_form(wert: Any) -> Any:
-    """Form für den Sperr-Vergleich (Fund A): Anführungszeichen gerade, NFKC, ohne Leerraum, Cf, Cc und Variation Selectors,
+    """Form für den Sperr-Vergleich (Fund A): ohne Zeichen, die nichts zeigen, Anführungszeichen gerade, NFKC, ohne Leerraum,
     Doppelgänger auf Latein gelegt, jeder Strich als '-'. Nur zum Vergleichen, nie zum Ausführen."""
     if isinstance(wert, str):
+        # Unsichtbares zuerst, sonst hält es einen Buchstaben und seinen Akzent auseinander, und NFKC setzt sie nicht zusammen.
         # Zweimal übersetzen: NFKC zerlegt manche Anführungszeichen (U+00B4 in Leerraum und Akzent, U+2033 in zwei Striche)
+        sichtbar = "".join(z for z in wert if not zeigt_nichts(z))
         return "".join("-" if z in _STRICHE or unicodedata.category(z) == "Pd" else z
-                       for z in unicodedata.normalize("NFKC", wert.translate(_DOPPELGAENGER)).translate(_DOPPELGAENGER)
-                       if unicodedata.category(z) not in ("Cf", "Cc") and z not in _VARIATION and not z.isspace())
+                       for z in unicodedata.normalize("NFKC", sichtbar.translate(_DOPPELGAENGER)).translate(_DOPPELGAENGER)
+                       if not z.isspace())
     if isinstance(wert, list):
         return [sperr_form(el) for el in wert]
     if isinstance(wert, dict):
@@ -454,38 +448,44 @@ def sperr_form(wert: Any) -> Any:
     return wert
 
 
+def gleiche_kennung(wert: Any) -> str:
+    """Vergleichsform jeder Kennung, auch der vorschlag_id: Groß und Klein zählen gleich. Die sperr_form ändert an den heute erlaubten Zeichen
+    nichts. Sie steht hier für Sperren aus alten Datenbanken, als Kennungen noch andere Zeichen tragen durften."""
+    return str(sperr_form(wert)).lower()
+
+
 PFAD_FELDER = ("page", "slug")
 
 
 def pruefe_pfad(wert: str) -> str | None:
-    """Ein Pfad hat genau eine Schreibweise (fremder Blick 24.12.). Sonst kommt eine abgelehnte Seite als './seite', 'seite/' oder
-    'se%69te' wieder, und '%2e%2e' führt aus entwurf/ heraus. Abweisen statt umschreiben: ausgeführt wird, was auf der Karte steht."""
-    form = unicodedata.normalize("NFKC", wert)
-    if any(z in form for z in "%?#\\") or any(not teil.strip(". ") for teil in form.split("/")):
-        return "Pfad nur in einfacher Schreibweise: ohne %, ?, # und \\, ohne leere Teile, ohne '.' oder '..' als Teil."
+    """Ein Pfad hat genau eine Schreibweise (fremder Blick 24.12.). Sonst kommt eine abgelehnte Seite als './seite' oder 'seite/' wieder,
+    und '..' führt aus entwurf/ heraus. Abweisen statt umschreiben: ausgeführt wird, was auf der Karte steht."""
+    if any(not teil.strip(".") for teil in wert.split("/")):
+        return "Pfad nur in einfacher Schreibweise: ohne leere Teile, ohne '.' oder '..' als Teil."
     return None
 
 
 def sperr_ziel(args: dict[str, Any]) -> str | None:
-    """Die Seite einer Aktion in der Form für den Sperr-Vergleich, Groß und Klein gleich. None, wenn es keine Seite gibt."""
+    """Die Seite einer Aktion in der Form für den Sperr-Vergleich. None, wenn es keine Seite gibt."""
     seite = next((args[f] for f in PFAD_FELDER if f in args), None)
-    return None if seite is None else str(sperr_form(seite)).lower()
+    return None if seite is None else gleiche_kennung(seite)
 
 
 def ziel_einer_aktion(args: dict[str, Any]) -> tuple[str, str] | None:
     """Art und Name dessen, was geändert wird: ("seite", ...) oder ("kampagne", ...). None ohne beides, etwa bei einem Bericht."""
     if seite := sperr_ziel(args):
         return "seite", seite
-    kampagne = str(sperr_form(args.get("campaign_id") or "")).lower()
+    kampagne = gleiche_kennung(args.get("campaign_id") or "")
     return ("kampagne", kampagne) if kampagne else None
 
 
 def erzeuge_sperr_hash(mandant_id: str, tool_name: str, args: dict[str, Any]) -> str:
-    """Inhalts-Hash für Sperre und Doppel-Erkennung, über sperr_form statt über den rohen Text."""
+    """Inhalts-Hash für Sperre und Doppel-Erkennung: Fließtext über sperr_form, jedes andere Textfeld über gleiche_kennung.
+    Ein Text, von dem nichts übrig bleibt, zählt wie kein Text."""
     from handoff import erzeuge_payload_hash  # hier, damit rules.py allein importierbar bleibt
 
-    form = {k: v.lower() if k in PFAD_FELDER and isinstance(v, str) else v for k, v in sperr_form(args).items()}
-    return erzeuge_payload_hash(mandant_id, tool_name, form)
+    form = {k: gleiche_kennung(v) if isinstance(v, str) and k not in FLIESSTEXT_FELDER else sperr_form(v) for k, v in args.items()}
+    return erzeuge_payload_hash(mandant_id, tool_name, {k: v for k, v in form.items() if v != ""})
 
 
 def _normalisiere_texte(wert: Any) -> Any:
